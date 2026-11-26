@@ -25,24 +25,31 @@ Live end-to-end quality-assurance walk of the real DreamStudio window: every wid
 
 ## Phases
 1. **Scaffolding** — `harness.py` primitives, suite `conftest.py` fixtures, window smoke tests.
-2. **Shell & layout** — `test_shell_chrome.py`, `test_layout_glitches.py`.
-3. **Panels, editor, dock, menus** — `test_side_panels.py`, `test_panel_float.py`, `test_editor_interaction.py`, `test_bottom_dock.py`, `test_menus.py`.
-4. **Services** — `test_services.py`, `test_search_service.py`, `test_source_control.py`, `test_explorer_flow.py`.
+2. **Shell & layout** — `test_shell_chrome.py`, `test_layout_glitches.py`, `test_native_terminal.py`.
+3. **Panels, editor, dock, menus** — `test_side_panels.py`, `test_panel_float.py`, `test_properties_theme.py`, `test_problems_icons.py`, `test_editor_interaction.py`, `test_bottom_dock.py`, `test_menus.py`.
+4. **Services** — `test_services.py`, `test_search_service.py`, `test_source_control.py`, `test_source_control_live.py`, `test_explorer_flow.py`.
 5. **Editor batteries** — `test_code_editor_core.py`, `test_code_editor_markers.py`, `test_code_editor_navigation.py`, `test_code_editor_completion.py`, `test_code_editor_dressing.py`.
 6. **Races & widget battery** — `test_race_conditions.py`, `test_widget_battery.py`, README finalization.
 
 ## Latest Run
 
-- **Run ID**: 20261120T084800Z-69b0e25-dirty
-- **Timestamp**: 2026-11-20T08:48:00Z
+- **Run ID**: 20261126T191128Z-9ae1996-dirty
+- **Timestamp**: 2026-11-26T19:11:28Z
 - **Verdict**: FAILED
-- **Passed**: 368 | **Failed**: 9 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261120T084800Z-69b0e25-dirty/report.md)
+- **Passed**: 404 | **Failed**: 9 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261126T191128Z-9ae1996-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261126T191128Z-9ae1996-dirty | 2026-11-26T19:11:28Z | FAILED | 404 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261126T191128Z-9ae1996-dirty/report.md) |
+| 20261126T162322Z-9ae1996-dirty | 2026-11-26T16:23:22Z | FAILED | 403 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261126T162322Z-9ae1996-dirty/report.md) |
+| 20261126T160042Z-9ae1996-dirty | 2026-11-26T16:00:42Z | FAILED | 403 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261126T160042Z-9ae1996-dirty/report.md) |
+| 20261126T151527Z-9ae1996-dirty | 2026-11-26T15:15:27Z | FAILED | 401 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261126T151527Z-9ae1996-dirty/report.md) |
+| 20261126T150342Z-9ae1996-dirty | 2026-11-26T15:03:42Z | FAILED | 401 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261126T150342Z-9ae1996-dirty/report.md) |
+| 20261126T131207Z-9ae1996-dirty | 2026-11-26T13:12:07Z | FAILED | 373 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261126T131207Z-9ae1996-dirty/report.md) |
+| 20261126T124812Z-9ae1996-dirty | 2026-11-26T12:48:12Z | FAILED | 373 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261126T124812Z-9ae1996-dirty/report.md) |
 | 20261120T084800Z-69b0e25-dirty | 2026-11-20T08:48:00Z | FAILED | 368 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261120T084800Z-69b0e25-dirty/report.md) |
 | 20261120T082016Z-69b0e25-dirty | 2026-11-20T08:20:16Z | INTERRUPTED | 0 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261120T082016Z-69b0e25-dirty/report.md) |
 | 20261120T075846Z-69b0e25-dirty | 2026-11-20T07:58:46Z | FAILED | 363 | 12 | 0 | 1 | 0 | [Report](../reports/runs/20261120T075846Z-69b0e25-dirty/report.md) |

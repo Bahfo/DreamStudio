@@ -1,10 +1,10 @@
 [
     {
         "id":"btn",
-        "icon_path":"assets/system/info.png",
+        "icon_path":"assets/menus/info.png",
         "tooltip":"Toggle Properties",
         "size":[40, 40],
-        "icon_size":[27, 27],
+        "icon_size":[29, 29],
         "callback": "_toggle_properties"
     },
     {
@@ -22,6 +22,22 @@
         "size":[40, 40],
         "icon_size":[27, 27],
         "callback": "_toggle_server_explorer"
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/database.png",
+        "tooltip":"Databases",
+        "size":[40, 40],
+        "icon_size":[28, 28],
+        "callback": false
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/mobile.png",
+        "tooltip":"Devices and Virtual Machines",
+        "size":[40, 40],
+        "icon_size":[28, 28],
+        "callback": false
     },
     {
         "id":"btn",

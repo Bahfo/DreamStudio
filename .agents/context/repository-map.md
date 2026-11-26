@@ -213,13 +213,14 @@ Persistence: `~/.dreamstudio/plugins/plugins.json` — the saved file owns **onl
 | `OutputsWidget/output_widget.py` | Captured stdout/stderr view. |
 | `ProcessesViewer/ports_widget.py` | `PortsWidget` — process/port table (psutil + `ss` fallback), hosted in the System Monitor tab. |
 
-### 5.9 `editor/utils/` — Panels & Utilities (10 subpackages)
+### 5.9 `editor/utils/` — Panels & Utilities (11 subpackages)
 
 | Subpackage | Key classes |
 |---|---|
 | `explorer/` | `SolutionExplorer(PanelShell)` (`explorer.py:75`), `ExplorerAPI` (`api.py:14`), `ExplorerFilterProxy` (`proxy.py:9`), `ExplorerDelegate` (`proxy.py:204`), `DreamTreeView` (`proxy.py:228`), `GitIgnoreService` (`gitignore.py:118`), `ExplorerClickMenu` (`menu.py:184`), `DreamStudioIconProvider` (`icons.py:5`), `DependenciesView` (`packages.py:7`), `menu.json`. |
 | `solution/` | `SolutionStartWindow(QMainWindow)` (`startup_window.py:39`), `ScaffoldController` (`QScafoldController.py:19`), `WorkspaceService` (`workspace_service.py:29`), `paths.py` (`.ds/` layout), `solution_marker.py`, `manifests_scanner.py`, `recent_projects_scanner.py`, `theme.py`, `dialogs.py`, `project_card.py`, `QDreamDialog.py`. |
-| `git_control/` | `GitVersionControl(PanelShell)` (`source_control.py:172`), `GitCommitHistory` (`source_control.py:13`), `git_control.py` (GitPython wrappers), `status_service.py` (`GitStatusService`, `_ScanWorker`). |
+| `git_control/` | `GitVersionControl(PanelShell)` (`source_control.py:230`), `GitCommitHistory` (`source_control.py:71`), `_ChangedFilesWorker` (`source_control.py:15`), `git_control.py` (GitPython wrappers), `status_service.py` (`GitStatusService`, `_ScanWorker`). |
+| `terminal/` | `native_terminal.py` (`open_native_terminal`, `find_terminal_command`, `NativeTerminalResult`) — starts the host's native terminal emulator detached in the workspace directory. |
 | `file_properties/` | `TreeOutline(PanelShell)` (`tree_outline.py:29`), `outline.py` (`build_outline`, `register_parser`, `SymbolKind`). |
 | `properties/` | `PropertiesExplorer(PanelShell)` (`properties.py:16`), `properties_dialog.py`, `env.py`, `project_data_engine.py`. |
 | `notifications/` | `NotificationManager(QObject)` (`notification_manager.py:47`), `NotificationsPanel` (`notifications_panel.py:101`). |

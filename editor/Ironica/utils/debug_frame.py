@@ -39,7 +39,7 @@ class StackInfoFrame(QFrame):
 class DebugControlFrame(QFrame):
     """A compact horizontal frame containing debug action buttons."""
 
-    _ASSET_BASE = resource_path("assets/system")
+    _ASSET_BASE = resource_path("assets/menus")
 
     def __init__(self, parent=None):
         super().__init__(parent)

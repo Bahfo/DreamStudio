@@ -41,15 +41,17 @@ class ResourceManager:
         self._base_dir = base_dir
         self._qss_dir = os.path.join(base_dir, "editor", "qss")
         self._assets_dir = os.path.join(base_dir, "assets")
-        self._system_icons_dir = os.path.join(self._assets_dir, "system")
         self._menu_icons_dir = os.path.join(self._assets_dir, "menus")
+        # The former "assets/system" directory was consolidated into
+        # "assets/menus"; the "system" category stays available as an alias
+        # of that directory so existing callers keep resolving their icons.
+        self._system_icons_dir = self._menu_icons_dir
         self._type_icons_dir = os.path.join(self._assets_dir, "types")
         self._editor_icons_dir = os.path.join(self._assets_dir, "editor")
 
         self._theme_cache: dict[str, str] = {}
         self._missing: list[str] = []
         logger.info("ResourceManager initialized for %s", base_dir)
-
 
     def load_theme(self, theme_name: str = "dark") -> str:
         """Load a QSS theme by name."""
@@ -84,7 +86,6 @@ class ResourceManager:
             return []
         return sorted(f.replace(".qss", "") for f in files if f.endswith(".qss"))
 
-
     def get_icon_path(self, icon_name: str, category: str = "system") -> Optional[str]:
         """Resolve an icon path."""
         dir_map = {
@@ -106,7 +107,6 @@ class ResourceManager:
         logger.warning("Icon not found: %s/%s", category, icon_name)
         return None
 
-
     def verify_assets(self) -> dict[str, bool]:
         """Verify that key asset directories exist."""
         checks = {
@@ -125,7 +125,6 @@ class ResourceManager:
     def missing_resources(self) -> list[str]:
         """Return list of resources that were requested but not found."""
         return list(self._missing)
-
 
     def _read_file(self, path: str) -> Optional[str]:
         try:

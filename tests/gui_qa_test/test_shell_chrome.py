@@ -8,6 +8,7 @@ the real DreamStudio window, driven with QTest events.
 from __future__ import annotations
 
 import json
+import unittest.mock
 from pathlib import Path
 
 import pytest
@@ -386,8 +387,17 @@ class TestStatusBarToggles:
 
     def test_poke_status_bar_clean(self, qapp, qa_window):
         """A full status-bar click sweep records no failure."""
+        from editor.utils.terminal import native_terminal
+        from editor.utils.terminal.native_terminal import NativeTerminalResult
+
+        def _fake_open(working_dir: str = "", **kwargs) -> NativeTerminalResult:
+            return NativeTerminalResult(ok=True, command=("konsole",))
+
         sweep = Sweep("status bar poke")
-        poke(qapp, qa_window.status_bar, sweep)
+        with unittest.mock.patch.object(
+            native_terminal, "open_native_terminal", side_effect=_fake_open
+        ):
+            poke(qapp, qa_window.status_bar, sweep)
         sweep.finish()
         assert_alive(qapp, qa_window)
 

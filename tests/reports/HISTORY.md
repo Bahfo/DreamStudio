@@ -206,3 +206,123 @@
 - **Console**: `tests/reports/runs/20261120T085847Z-69b0e25-dirty/console.log`
 - **Summary**: `tests/reports/runs/20261120T085847Z-69b0e25-dirty/summary.json`
 
+## 20261126T124812Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T12:48:12Z
+- **Suites**: gui_qa
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 582s
+- **Verdict**: FAILED
+- **Passed**: 373 | **Failed**: 9 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T124812Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T124812Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T124812Z-9ae1996-dirty/summary.json`
+
+## 20261126T130100Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T13:01:00Z
+- **Suites**: bootstrap
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 2s
+- **Verdict**: PASSED
+- **Passed**: 38 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T130100Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T130100Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T130100Z-9ae1996-dirty/summary.json`
+
+## 20261126T130102Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T13:01:02Z
+- **Suites**: editor
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 5s
+- **Verdict**: FAILED
+- **Passed**: 43 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T130102Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T130102Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T130102Z-9ae1996-dirty/summary.json`
+
+## 20261126T130347Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T13:03:47Z
+- **Suites**: navigation
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 3s
+- **Verdict**: FAILED
+- **Passed**: 28 | **Failed**: 3 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T130347Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T130347Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T130347Z-9ae1996-dirty/summary.json`
+
+## 20261126T131207Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T13:12:07Z
+- **Suites**: gui_qa
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 604s
+- **Verdict**: FAILED
+- **Passed**: 373 | **Failed**: 9 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T131207Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T131207Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T131207Z-9ae1996-dirty/summary.json`
+
+## 20261126T150342Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T15:03:42Z
+- **Suites**: gui_qa
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 606s
+- **Verdict**: FAILED
+- **Passed**: 401 | **Failed**: 9 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T150342Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T150342Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T150342Z-9ae1996-dirty/summary.json`
+
+## 20261126T151527Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T15:15:27Z
+- **Suites**: bootstrap, cpp, editor, gui_qa, navigation, python, terminal
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 673s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 644 | **Failed**: 13 | **Errors**: 8 | **Skipped**: 2 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T151527Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T151527Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T151527Z-9ae1996-dirty/summary.json`
+
+## 20261126T160042Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T16:00:42Z
+- **Suites**: bootstrap, cpp, editor, gui_qa, navigation, python, terminal
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 642s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 644 | **Failed**: 15 | **Errors**: 8 | **Skipped**: 2 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T160042Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T160042Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T160042Z-9ae1996-dirty/summary.json`
+
+## 20261126T162322Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T16:23:22Z
+- **Suites**: bootstrap, cpp, editor, gui_qa, navigation, python, terminal
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 634s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 646 | **Failed**: 13 | **Errors**: 8 | **Skipped**: 2 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T162322Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T162322Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T162322Z-9ae1996-dirty/summary.json`
+
+## 20261126T191128Z-9ae1996-dirty
+
+- **Timestamp**: 2026-11-26T19:11:28Z
+- **Suites**: gui_qa
+- **Git**: 9ae1996 (dirty)
+- **Duration**: 622s
+- **Verdict**: FAILED
+- **Passed**: 404 | **Failed**: 9 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261126T191128Z-9ae1996-dirty/report.md`
+- **Console**: `tests/reports/runs/20261126T191128Z-9ae1996-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261126T191128Z-9ae1996-dirty/summary.json`
+

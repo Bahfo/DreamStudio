@@ -133,7 +133,7 @@ def _toggle_my_panel(self) -> None:
 ```json
 {
     "id": "btn",
-    "icon_path": "assets/system/info.png",
+    "icon_path": "assets/menus/info.png",
     "tooltip": "Toggle My Panel",
     "size": [40, 40],
     "icon_size": [27, 27],

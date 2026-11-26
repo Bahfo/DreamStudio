@@ -298,6 +298,7 @@ class DreamStudio(MenusAPI, EditorAPI, QMainWindow):
         self.status_bar.errorsBtn.clicked.connect(self._toggle_problems)
         self.status_bar.warningBtn.clicked.connect(self._toggle_problems)
         self.status_bar.checksBtn.clicked.connect(self._show_problem_checks)
+        self.status_bar.terminalWindow.clicked.connect(self._open_native_terminal)
         self._bind_problem_counts()
         main_layout.addWidget(self.status_bar)
 

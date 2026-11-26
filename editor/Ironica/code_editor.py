@@ -1466,11 +1466,9 @@ class CodeEditor(QsciScintilla):
         line_y = self.SendScintilla(QsciScintilla.SCI_POINTYFROMPOSITION, 0, char_pos)
         line_height = self.SendScintilla(QsciScintilla.SCI_TEXTHEIGHT, line_idx)
 
-        margin_offset = sum(
-            self.marginWidth(i) for i in range(5) if self.marginWidth(i) > 0
-        )
-
-        frame_x = margin_offset + 10
+        # SCI_POINTYFROMPOSITION already includes left margins, so do not add
+        # a separate margin_offset here (was a 1px/width regression).
+        frame_x = 10
         frame_y = line_y + line_height + 2
         frame_width = max(300, self.viewport().width() - frame_x - 35)
         frame_height = 55

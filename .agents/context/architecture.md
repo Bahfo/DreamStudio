@@ -272,7 +272,12 @@ editor.dirty_state_changed ─┬─▶ tabBar().mark_dirty(i, is_dirty)
                              └─▶ GitStatusService.request_scan("editor:dirty_true")
 
 notification_manager.notification_added ─▶ NotificationsPanel._on_notification_added
-git_status_service.statuses_updated ─▶ ExplorerFilterProxy.apply_vcs_index
+git_status_service.statuses_updated ─┬─▶ ExplorerFilterProxy.apply_vcs_index
+                                    └─▶ GitVersionControl._on_statuses_updated
+                                         └─▶ [250 ms QTimer] ─▶ _reload_changed_files
+                                              └─▶ _ChangedFilesWorker (daemon thread)
+                                                   ├─▶ _status_payload_ready (queued) ─▶ changes tree
+                                                   └─▶ _status_reload_finished (queued) ─▶ next reload
 gitignore_service.patterns_updated ─▶ ExplorerFilterProxy.apply_gitignore_patterns
 
 solution_start_window.solution_selected ─▶ phase_solution_prompt._complete_selection
@@ -292,6 +297,7 @@ solution_start_window.prompt_cancelled ─▶ QEventLoop.quit
 | External providers (Ruff/Pyright) | `_WorkspaceProviderThread` (`problems_widget.py:308`) | `QThread` |
 | Terminal PTY reads | `PtyReader` (`terminal/Emulator/emulator.py:277`) | daemon thread → Qt signal |
 | Git status scan | `_ScanWorker` (`git_control/status_service.py:26`) | worker |
+| Source-control changed-file reload | `_ChangedFilesWorker` (`git_control/source_control.py:15`) | daemon thread → queued panel signal |
 | **C++ navigation (go-to-definition, references)** | **synchronous clang parse** | **GUI thread (blocking)** |
 
 ---

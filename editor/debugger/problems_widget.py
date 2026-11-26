@@ -82,16 +82,69 @@ _LAZY_BATCH_SIZE = 24
 _LAZY_BATCH_GAP_MS = 40
 _LAZY_WATCH_INTERVAL_MS = 4000
 _PROJECT_ROOT = Path(resource_path("."))
-_ASSETS_SYSTEM = Path(resource_path("assets/system"))
-CATEGORY_ICONS = {
+_ASSETS_ICONS = Path(resource_path("assets/menus"))
+
+#: Icon asset painted for every diagnostic severity.
+SEVERITY_ICONS: Dict[ProblemSeverity, str] = {
+    ProblemSeverity.ERROR: "problem.png",
+    ProblemSeverity.WARNING: "warning.png",
+    ProblemSeverity.CHECK: "bug.png",
+    ProblemSeverity.TYPO: "spell_check.png",
+    ProblemSeverity.INFO: "info.png",
+}
+
+#: Icon asset painted for every presentation category.
+CATEGORY_ICONS: Dict[str, str] = {
     "syntax": "problem.png",
     "check": "bug.png",
-    "name": "bug.png",
+    "name": "problem.png",
     "type": "problem.png",
     "unused": "info.png",
-    "style": "spell_check.png",
+    "style": "warning.png",
     "marker": "warning.png",
 }
+
+#: Severity family every category icon belongs to. A category icon is only
+#: painted when the diagnostic carries that very severity, so an error never
+#: shows up with the spelling or the information icon.
+CATEGORY_SEVERITIES: Dict[str, ProblemSeverity] = {
+    "syntax": ProblemSeverity.ERROR,
+    "check": ProblemSeverity.CHECK,
+    "name": ProblemSeverity.ERROR,
+    "type": ProblemSeverity.ERROR,
+    "unused": ProblemSeverity.INFO,
+    "style": ProblemSeverity.WARNING,
+    "marker": ProblemSeverity.WARNING,
+}
+
+
+def icon_asset_for(problem: Problem) -> str:
+    """Return the asset file name of the icon representing *problem*.
+
+    The severity decides the icon family. A category icon may only refine it
+    when the category belongs to the very same severity, so an error is never
+    painted with the spelling or the information icon.
+
+    Args:
+        problem: Diagnostic to classify.
+
+    Returns:
+        File name of the icon inside ``assets/menus``.
+    """
+    severity = ProblemSeverity.coerce(problem.severity)
+    try:
+        from editor.analysis.providers import diagnostic_category
+
+        category = diagnostic_category(problem)
+    except Exception:
+        category = ""
+
+    expected = CATEGORY_SEVERITIES.get(category)
+    if expected is not None and expected == severity:
+        asset = CATEGORY_ICONS.get(category)
+        if asset:
+            return asset
+    return SEVERITY_ICONS.get(severity, "problem.png")
 
 
 def _supported_suffixes() -> tuple[str, ...]:
@@ -110,8 +163,8 @@ def _python_suffixes() -> tuple[str, ...]:
 
 
 def _load_icon(filename: str) -> QIcon:
-    """Load a ``QIcon`` from ``assets/system``."""
-    path = _ASSETS_SYSTEM / filename
+    """Load a ``QIcon`` from ``assets/menus``."""
+    path = _ASSETS_ICONS / filename
     if path.is_file():
         return QIcon(str(path))
     return QIcon()
@@ -309,15 +362,16 @@ class ProblemsWidget(QWidget):
         super().__init__(parent)
         self.setObjectName("ProblemsWidget")
         self._problems: List[Problem] = []
+        self._asset_icons: Dict[str, QIcon] = {
+            asset: _load_icon(asset) for asset in set(SEVERITY_ICONS.values())
+        }
         self._icons: Dict[ProblemSeverity, QIcon] = {
-            ProblemSeverity.ERROR: _load_icon("problem.png"),
-            ProblemSeverity.WARNING: _load_icon("warning.png"),
-            ProblemSeverity.CHECK: _load_icon("bug.png"),
-            ProblemSeverity.TYPO: _load_icon("spell_check.png"),
-            ProblemSeverity.INFO: _load_icon("info.png"),
+            severity: self._asset_icons[asset]
+            for severity, asset in SEVERITY_ICONS.items()
         }
         self._category_icons: Dict[str, QIcon] = {
-            category: _load_icon(asset) for category, asset in CATEGORY_ICONS.items()
+            category: self._asset_icons[asset]
+            for category, asset in CATEGORY_ICONS.items()
         }
         self._file_icons: Dict[str, QIcon] = {}
         self._enabled_groups: set = set(SEVERITY_GROUPS)
@@ -373,6 +427,8 @@ class ProblemsWidget(QWidget):
         self._summary_label = QLabel("No problems", header)
         self._summary_label.setObjectName("ProblemsSummaryLabel")
         h_layout.addWidget(self._summary_label)
+
+        h_layout.addSpacing(20)
 
         self._filter_label = QLabel("Filter by", header)
         self._filter_label.setObjectName("ProblemsFilterLabel")
@@ -1696,17 +1752,23 @@ class ProblemsWidget(QWidget):
         super().closeEvent(event)
 
     def _icon_for(self, problem: Problem) -> QIcon:
-        """Return the icon representing *problem*'s type."""
-        try:
-            from editor.analysis.providers import diagnostic_category
+        """Return the icon representing *problem*'s type.
 
-            category = diagnostic_category(problem)
-        except Exception:
-            category = ""
-        icon = self._category_icons.get(category)
+        The severity decides the icon family; a category icon may only refine
+        it when the category belongs to the very same severity. An error is
+        therefore never painted with the spelling or the information icon.
+
+        Args:
+            problem: Diagnostic to classify.
+
+        Returns:
+            The icon that represents the diagnostic.
+        """
+        asset = icon_asset_for(problem)
+        icon = self._asset_icons.get(asset)
         if icon is not None and not icon.isNull():
             return icon
-        return self._icons.get(problem.severity) or self._icons[ProblemSeverity.ERROR]
+        return self._icons.get(ProblemSeverity.ERROR) or QIcon()
 
     def _on_item_clicked(self, item: QTreeWidgetItem, column: int) -> None:
         """Handle single click on a diagnostic row."""

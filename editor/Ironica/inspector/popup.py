@@ -226,14 +226,16 @@ class ElfInfoPopup(QFrame):
                 screen = QGuiApplication.primaryScreen()
             if screen is not None:
                 avail = screen.availableGeometry()
-                if global_pos.x() + pw > avail.right() - 8:
-                    global_pos.setX(max(avail.left() + 8, avail.right() - pw - 8))
-                if global_pos.y() + ph > avail.bottom() - 8:
+                # avail.right()/bottom() are inclusive; add +1 so the margin
+                # leaves the correct amount of space on the inclusive edge.
+                if global_pos.x() + pw > avail.right() - 8 + 1:
+                    global_pos.setX(max(avail.left() + 8, avail.right() - pw - 8 + 1))
+                if global_pos.y() + ph > avail.bottom() - 8 + 1:
                     above = anchor_widget.mapToGlobal(QPoint(0, -ph - 4))
                     if above.y() >= avail.top() + 8:
                         global_pos = above
                     else:
-                        global_pos.setY(max(avail.top() + 8, avail.bottom() - ph - 8))
+                        global_pos.setY(max(avail.top() + 8, avail.bottom() - ph - 8 + 1))
 
             if editor_widget is not None:
                 try:

@@ -1,0 +1,19 @@
+{
+  "run_id": "20261126T131207Z-9ae1996-dirty",
+  "timestamp": "2026-11-26T13:12:07Z",
+  "suites": [
+    "gui_qa"
+  ],
+  "git_revision": "9ae1996",
+  "dirty": true,
+  "duration_seconds": 604,
+  "exit_code": 1,
+  "verdict": "FAILED",
+  "counts": {
+    "passed": 373,
+    "failed": 9,
+    "skipped": 1,
+    "blocked": 0,
+    "errors": 0
+  }
+}

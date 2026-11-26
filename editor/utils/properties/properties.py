@@ -5,6 +5,7 @@ from editor.utils.properties.env import *
 from editor.utils.panel_shell import PanelShell
 from editor.Ironica.code_editor import CodeEditor
 from editor.utils.properties.env import LanguageAnalyzer
+from editor.utils.properties.theme import PropertiesTheme
 from editor.widgets.QToolBox import ExplorerToolbar, ToolbarButton
 from editor.utils.properties.properties_dialog import (
     FilePropertiesGrid,
@@ -22,6 +23,7 @@ class PropertiesExplorer(PanelShell):
 
     def __init__(self, parent=None):
         self.current_project_dir = None
+        self._theme = PropertiesTheme()
         super().__init__(parent)
         self.setMinimumWidth(235)
 
@@ -34,6 +36,33 @@ class PropertiesExplorer(PanelShell):
             QTimer.singleShot(0, self._wire_editor_tracking)
         except Exception:
             pass
+
+    def set_theme(self, bg: str, fg: str, sel: str) -> None:
+        """Re-colour the Properties window for the active IDE theme.
+
+        The panel is registered with the side-stack manager, which pushes the
+        active theme tokens into every panel that exposes ``set_theme``. The
+        properties grids used to hard-code dark colours, so they stayed dark
+        (and unreadable) under the light theme.
+
+        Args:
+            bg: Theme background colour.
+            fg: Theme foreground colour.
+            sel: Theme selection colour.
+        """
+        self._theme = PropertiesTheme(bg, fg, sel)
+        for grid in (
+            getattr(self, "config_grid", None),
+            getattr(self, "file_grid", None),
+        ):
+            if grid is None:
+                continue
+            setter = getattr(grid, "set_theme", None)
+            if callable(setter):
+                setter(bg, fg, sel)
+        analyzer = self._language_analyzer()
+        if analyzer is not None and hasattr(analyzer, "set_theme"):
+            analyzer.set_theme(bg, fg, sel)
 
     def _setup_focus_tracking(self) -> None:
         QApplication.instance().focusChanged.connect(self._on_app_focus_changed)
@@ -348,6 +377,7 @@ class PropertiesExplorer(PanelShell):
         except Exception:
             pass
         analysis_widget = LanguageAnalyzer()
+        analysis_widget.set_theme(*self._theme.tokens)
         analysis_widget.analyze_directory(target)
         return analysis_widget
 
@@ -365,6 +395,16 @@ class PropertiesExplorer(PanelShell):
                     widget = None
                 return item, child
         return None, None
+
+    def _language_analyzer(self) -> LanguageAnalyzer | None:
+        """Return the embedded language analyzer widget, when it exists."""
+        found = self._find_languages_items()
+        if not found or found[1] is None:
+            return None
+        try:
+            return self.env_tree.itemWidget(found[1], 0)
+        except Exception:
+            return None
 
     @staticmethod
     def _languages_fingerprint() -> tuple:

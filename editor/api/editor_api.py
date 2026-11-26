@@ -7,6 +7,8 @@ from editor.terminal.PythonConsole.console import PythonShell
 from docs.doc_panel import DocumentationWindow
 from editor.utils.node_editor.ui_build import NodeBuilder
 
+logger = logging.getLogger(__name__)
+
 
 class EditorAPI:
     """Mixin holding all editor API callbacks (toggles, theme setters, file
@@ -70,6 +72,50 @@ class EditorAPI:
 
     def _toggle_terminal(self) -> None:
         self._toggle_lower_panel("terminal_window", switch_tab=True)
+
+    def _workspace_root_path(self) -> str:
+        """Return the workspace root the IDE currently points at.
+
+        Returns:
+            The absolute workspace directory, or an empty string when no
+            workspace is open.
+        """
+        root = getattr(self, "currentDirectory", "") or ""
+        if not root:
+            root = getattr(getattr(self, "title_bar", None), "directory", "") or ""
+        return str(root)
+
+    def _open_native_terminal(self) -> None:
+        """Open a native OS terminal in the workspace directory.
+
+        When no native terminal emulator is installed the built-in terminal
+        dock is opened instead so the request never silently does nothing.
+        """
+        from editor.utils.notifications.notification_manager import (
+            get_notification_manager,
+        )
+        from editor.utils.terminal.native_terminal import open_native_terminal
+
+        root = self._workspace_root_path()
+        try:
+            result = open_native_terminal(root)
+        except Exception as exc:
+            logger.warning("Native terminal launch failed: %s", exc)
+            result = None
+
+        if result is not None and result.ok:
+            return
+
+        reason = result.error if result is not None else "The terminal could not start."
+        try:
+            get_notification_manager().add_warning(
+                "Native Terminal Unavailable",
+                f"{reason} Opening the built-in terminal instead.",
+                "Terminal",
+            )
+        except Exception as exc:
+            logger.debug("Terminal notification failed: %s", exc)
+        self._toggle_terminal()
 
     def _toggle_python_process_output(self) -> None:
         """Show the terminal dock on its captured-output tab."""
