@@ -9,6 +9,64 @@ from editor.widgets.QToolBox import ExplorerToolbar, ToolbarButton
 from editor.utils.git_control.status_service import get_status_service
 from editor.utils.git_control.commit_history import GitGraph, compute_commit_graph
 
+logger = logging.getLogger(__name__)
+
+
+class _ChangedFilesWorker:
+    """Background reader of a repository's changed-file list.
+
+    The worker owns its own repository handle so a GitPython ``Repo`` object
+    is never shared between the GUI thread and a worker thread. It is a
+    plain Python object on purpose: it is never a ``QObject``, so it can
+    never be destroyed by Qt while its thread is still running inside it.
+
+    Attributes:
+        root_path: Workspace directory holding the repository.
+    """
+
+    def __init__(self, root_path: str, publish, finish) -> None:
+        """Store the repository root and the two completion callbacks.
+
+        Args:
+            root_path: Workspace directory holding the repository.
+            publish: Callable receiving the loaded payload; it must hand the
+                payload to the GUI thread.
+            finish: Callable invoked once the payload was handed over.
+        """
+        self.root_path = root_path
+        self._publish = publish
+        self._finish = finish
+
+    def load(self) -> None:
+        """Read the changed files and branch name without touching widgets."""
+        payload = {
+            "files": [],
+            "branch": "",
+            "has_repo": False,
+            "error": "",
+        }
+        repo = git_control.return_repository(self.root_path)
+        if repo is None:
+            payload["error"] = "No repository"
+        else:
+            payload["has_repo"] = True
+            payload["files"] = git_control.get_changed_files(repo)
+            try:
+                payload["branch"] = repo.active_branch.name
+            except (TypeError, ValueError):
+                # A detached or unborn HEAD has no branch name to show.
+                payload["branch"] = ""
+
+        try:
+            self._publish(payload)
+        except RuntimeError:
+            logger.debug("Source-control panel vanished before the reload landed")
+        finally:
+            try:
+                self._finish()
+            except RuntimeError:
+                pass
+
 
 class GitCommitHistory(QFrame):
     """
@@ -176,12 +234,26 @@ class GitVersionControl(PanelShell):
 
     TITLE_TEXT = "Source Control"
 
+    #: Delay between a published status snapshot and the panel reload.
+    STATUS_RELOAD_DEBOUNCE_MS = 250
+
+    #: Carries a worker payload from the worker thread into the GUI thread.
+    _status_payload_ready = pyqtSignal(dict)
+
+    #: Signals that the worker thread finished its reload.
+    _status_reload_finished = pyqtSignal()
+
     def __init__(self, parent=None):
         self._repo = None
         self._root_path = ""
         self._all_checked = True
+        self._status_worker: Optional[_ChangedFilesWorker] = None
+        self._status_thread: Optional[threading.Thread] = None
+        self._status_reload_running = False
+        self._status_reload_pending = False
         super().__init__(parent)
         self._setup_focus_tracking()
+        self._setup_status_tracking()
 
     def _build_shell(self) -> None:
         self._main_layout = QVBoxLayout(self)
@@ -271,7 +343,8 @@ class GitVersionControl(PanelShell):
         self.commit_btn = QPushButton("Commit Changes")
         self.commit_btn.clicked.connect(self._do_commit)
 
-        self.commit_btn.setStyleSheet("""
+        self.commit_btn.setStyleSheet(
+            """
             QPushButton {
                 background-color: #0078d4;
                 color: white;
@@ -280,7 +353,8 @@ class GitVersionControl(PanelShell):
                 border-radius: 4px;}
             QPushButton:hover {background-color: #106ebe;}
             QPushButton:pressed {background-color: #005a9e;}
-        """)
+        """
+        )
 
         commit_side_layout.addWidget(self.commit_input, 1)
         commit_side_layout.addWidget(self.commit_btn, 0)
@@ -312,13 +386,25 @@ class GitVersionControl(PanelShell):
         layout.setSpacing(6)
 
         toolbar_layout = QHBoxLayout()
-        self.refresh_btn = QPushButton("Refresh")
+        self.refresh_btn = QPushButton()
+        self.refresh_btn.setIcon(QIcon("assets/menus/restart.png"))
+        self.refresh_btn.setToolTip("Refresh Source Control")
+        self.refresh_btn.setFixedWidth(30)
         self.refresh_btn.clicked.connect(self._refresh)
-        self.check_all_btn = QPushButton("Toggle Check")
+        self.check_all_btn = QPushButton("")
+        self.check_all_btn.setIcon(QIcon("assets/menus/testing.png"))
+        self.check_all_btn.setToolTip("Check All Changes")
+        self.check_all_btn.setFixedWidth(30)
         self.check_all_btn.clicked.connect(self._toggle_check_all)
-        self.expand_btn = QPushButton("Expand All")
+        self.expand_btn = QPushButton("")
+        self.expand_btn.setIcon(QIcon("assets/menus/expand.png"))
+        self.expand_btn.setToolTip("Expand All Changes")
+        self.expand_btn.setFixedWidth(30)
         self.expand_btn.clicked.connect(self._expand_all)
-        self.collapse_btn = QPushButton("Collapse All")
+        self.collapse_btn = QPushButton("")
+        self.collapse_btn.setIcon(QIcon("assets/menus/collapse.png"))
+        self.collapse_btn.setToolTip("Collapse All Changes")
+        self.collapse_btn.setFixedWidth(30)
         self.collapse_btn.clicked.connect(self._collapse_all)
 
         toolbar_layout.addWidget(self.refresh_btn)
@@ -394,6 +480,122 @@ class GitVersionControl(PanelShell):
         self._refresh()
         get_status_service().set_root(root_path)
 
+    def _setup_status_tracking(self) -> None:
+        """Subscribe the panel to the status snapshots published by the broker."""
+        self._status_timer = QTimer(self)
+        self._status_timer.setSingleShot(True)
+        self._status_timer.setInterval(self.STATUS_RELOAD_DEBOUNCE_MS)
+        self._status_timer.timeout.connect(self._reload_changed_files)
+        self._status_payload_ready.connect(self._on_changed_files_loaded)
+        self._status_reload_finished.connect(self._on_status_reload_finished)
+        try:
+            get_status_service().statuses_updated.connect(self._on_statuses_updated)
+        except RuntimeError as exc:
+            logger.debug("Source-control status tracking unavailable: %s", exc)
+
+    def _on_statuses_updated(self, repo_root: str, snapshot: dict) -> None:
+        """Schedule a reload after the broker published a status snapshot.
+
+        Args:
+            repo_root: Repository root the snapshot belongs to.
+            snapshot: Mapping of changed paths to their status letters.
+        """
+        if not self._root_path:
+            return
+        if repo_root and self._repo is not None:
+            current = getattr(self._repo, "working_dir", "") or ""
+            if current and not self._same_repository(current, repo_root):
+                return
+        try:
+            self._status_timer.start()
+        except RuntimeError:
+            pass
+
+    @staticmethod
+    def _same_repository(first: str, second: str) -> bool:
+        """Return ``True`` when both paths point at the same repository.
+
+        Args:
+            first: First repository path.
+            second: Second repository path.
+
+        Returns:
+            True when the normalized paths are equal.
+        """
+        try:
+            left = os.path.normcase(os.path.abspath(first))
+            right = os.path.normcase(os.path.abspath(second))
+        except (OSError, ValueError):
+            return False
+        return left == right
+
+    def _reload_changed_files(self) -> None:
+        """Start a background reload of the repository's changed files."""
+        root = self._root_path
+        if not root:
+            return
+        if self._status_reload_running:
+            self._status_reload_pending = True
+            return
+
+        worker = _ChangedFilesWorker(
+            root,
+            self._status_payload_ready.emit,
+            self._status_reload_finished.emit,
+        )
+        self._status_worker = worker
+        self._status_reload_running = True
+        thread = threading.Thread(
+            target=worker.load,
+            name="DreamStudio-VcsPanel",
+            daemon=True,
+        )
+        self._status_thread = thread
+        thread.start()
+
+    def _on_status_reload_finished(self) -> None:
+        """Release the finished worker and honour a pending reload."""
+        self._status_reload_running = False
+        self._status_worker = None
+        self._status_thread = None
+        if self._status_reload_pending:
+            self._status_reload_pending = False
+            self._reload_changed_files()
+
+    def _on_changed_files_loaded(self, payload: dict) -> None:
+        """Publish a freshly loaded changed-file list into the tree.
+
+        The slot always runs in the GUI thread because the payload is
+        delivered through a queued signal.
+
+        Args:
+            payload: Mapping with ``files``, ``branch``, ``has_repo`` and
+                ``error`` entries produced by :class:`_ChangedFilesWorker`.
+        """
+        try:
+            if not payload.get("has_repo"):
+                self._repo = None
+                self._status_label.setText("Branch: Uninitialized")
+                self.view_stack.setCurrentIndex(0)
+                self._render_changed_files([], "")
+            else:
+                if self._repo is None:
+                    self._repo = git_control.return_repository(self._root_path)
+                    self.view_stack.setCurrentIndex(1)
+                branch = payload.get("branch") or ""
+                if branch:
+                    self._status_label.setText(f"Branch: {branch}")
+                self._render_changed_files(
+                    payload.get("files") or [], payload.get("error") or ""
+                )
+        except RuntimeError:
+            return
+        except Exception as exc:
+            # PyQt6 aborts the process on an unhandled exception raised from
+            # a slot, so the guard has to stay broad here.
+            logger.debug("Source-control reload failed: %s", exc)
+            return
+
     def _refresh(self) -> None:
         if not self._root_path:
             return
@@ -436,16 +638,34 @@ class GitVersionControl(PanelShell):
             pass
 
     def _load_changed_files(self):
-        self.tree.clear()
         if self._repo is None:
-            self.tree.setColumnCount(1)
+            self._render_changed_files([], "")
             return
 
         try:
             files = git_control.get_changed_files(self._repo)
         except Exception:
+            self._render_changed_files([], "Error reading git changes")
+            return
+
+        self._render_changed_files(files, "")
+
+    def _render_changed_files(self, files: list, error: str = "") -> None:
+        """Fill the changes tree with *files* or an *error* placeholder.
+
+        Args:
+            files: Changed-file records produced by the git helpers.
+            error: Optional message shown instead of the file list.
+        """
+        states = self._capture_check_states()
+        self.tree.clear()
+        if self._repo is None:
+            self.tree.setColumnCount(1)
+            return
+
+        if error:
             item = QTreeWidgetItem(self.tree)
-            item.setText(0, "Error reading git changes")
+            item.setText(0, error)
             return
 
         if not files:
@@ -462,26 +682,47 @@ class GitVersionControl(PanelShell):
         added = [f for f in files if f["status"] in ("U", "A")]
 
         if modified:
-            self._create_parent_category("Changes", modified)
+            self._create_parent_category("Changes", modified, states)
         if deleted:
-            self._create_parent_category("Deleted", deleted)
+            self._create_parent_category("Deleted", deleted, states)
         if added:
-            self._create_parent_category("Added", added)
+            self._create_parent_category("Added", added, states)
 
-    def _create_parent_category(self, title: str, files: list):
+    def _capture_check_states(self) -> dict:
+        """Return the check state of every listed file.
+
+        Returns:
+            Mapping of repository-relative path to its check state.
+        """
+        states: dict = {}
+        for i in range(self.tree.topLevelItemCount()):
+            parent = self.tree.topLevelItem(i)
+            for j in range(parent.childCount()):
+                child = parent.child(j)
+                path = child.data(0, Qt.ItemDataRole.UserRole)
+                if path:
+                    states[path] = child.checkState(0)
+        return states
+
+    def _create_parent_category(
+        self, title: str, files: list, states: dict | None = None
+    ):
         parent = QTreeWidgetItem(self.tree)
         parent.setText(0, f"{title} ({len(files)})")
         parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
         parent.setExpanded(True)
         for f in files:
-            self._add_file_child(parent, f)
+            self._add_file_child(parent, f, states or {})
 
-    def _add_file_child(self, parent: QTreeWidgetItem, file_info: dict):
+    def _add_file_child(
+        self, parent: QTreeWidgetItem, file_info: dict, states: dict | None = None
+    ):
         item = QTreeWidgetItem(parent)
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-        item.setCheckState(0, Qt.CheckState.Checked)
 
         path = file_info["path"]
+        state = (states or {}).get(path)
+        item.setCheckState(0, state if state is not None else Qt.CheckState.Checked)
         additions = file_info.get("additions", 0)
         deletions = file_info.get("deletions", 0)
 

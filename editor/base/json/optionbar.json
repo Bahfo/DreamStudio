@@ -1,7 +1,7 @@
 [
     {
         "id":"btn",
-        "icon_path":"assets/system/new.png",
+        "icon_path":"assets/menus/new.png",
         "tooltip":"Create a new file",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -9,7 +9,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/open.png",
+        "icon_path":"assets/menus/open.png",
         "tooltip":"Open an existing file",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -20,7 +20,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/newsol.png",
+        "icon_path":"assets/menus/newsol.png",
         "tooltip":"New Solution",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -28,7 +28,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/opensol.png",
+        "icon_path":"assets/menus/opensol.png",
         "tooltip":"Open an existing solution",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -36,7 +36,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/newDir.png",
+        "icon_path":"assets/menus/newDir.png",
         "tooltip":"Open a template",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -47,7 +47,7 @@
     }, 
     {
         "id":"btn",
-        "icon_path":"assets/system/cut.png",
+        "icon_path":"assets/menus/cut.png",
         "tooltip":"Cut selected text",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -55,7 +55,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/copy.png",
+        "icon_path":"assets/menus/copy.png",
         "tooltip":"Copy selected text",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -63,7 +63,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/paste.png",
+        "icon_path":"assets/menus/paste.png",
         "tooltip":"Paste text",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -71,7 +71,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/undo.png",
+        "icon_path":"assets/menus/undo.png",
         "tooltip":"Undo action",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -79,7 +79,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/redo.png",
+        "icon_path":"assets/menus/redo.png",
         "tooltip":"Redo action",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -90,15 +90,15 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/save.png",
+        "icon_path":"assets/menus/save.png",
         "tooltip":"Save current file",
         "size":[30, 30],
-        "icon_size":[26, 26],
+        "icon_size":[23, 23],
         "callback": "_save_file"
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/saveall.png",
+        "icon_path":"assets/menus/saveall.png",
         "tooltip":"Save all files",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -110,7 +110,7 @@
     {
         "id": "menu",
         "text": "Run",
-        "icon_path": "assets/system/run.png",
+        "icon_path": "assets/menus/run.png",
         "tooltip": "Configure Run Options",
         "size": [80, 30],
         "icon_size": [16, 16],
@@ -128,14 +128,14 @@
             },
             {
                 "text": "Configure Run Options ...",
-                "icon_path": "assets/system/config.png",
+                "icon_path": "assets/menus/config.png",
                 "callback": "_config_run_options"
             }
         ]
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/bug.png",
+        "icon_path":"assets/menus/bug.png",
         "tooltip":"Debug Current File",
         "size":[160, 30],
         "text":"  Debug Current File",
@@ -145,24 +145,24 @@
     {
         "id": "menu",
         "text": "Select Running Architecture",
-        "icon_path": "assets/system/edit_menu.png",
+        "icon_path": "assets/menus/edit_menu.png",
         "tooltip": "Select OS architecture to run on",
         "size": [180, 30],
         "icon_size": [16, 16],
         "options": [
             {
                 "text": "Android x86 Architecture",
-                "icon_path": "assets/system/android.png",
+                "icon_path": "assets/menus/android.png",
                 "callback": false
             },
             {
                 "text": "GreenLeaf x86 Architecture",
-                "icon_path": "assets/system/greenleaf.png",
+                "icon_path": "assets/menus/greenleaf.png",
                 "callback": false
             },
             {
                 "text": "Local Operating System",
-                "icon_path": "assets/system/local.png",
+                "icon_path": "assets/menus/local.png",
                 "callback": false
             }
         ]
@@ -173,10 +173,10 @@
     {
         "id": "menu",
         "text": "Change Theme",
-        "icon_path": "assets/system/theme.png",
+        "icon_path": "assets/menus/theme.png",
         "tooltip": "Select a theme",
         "size": [180, 30],
-        "icon_size": [16, 16],
+        "icon_size": [22, 22],
         "options": [
             {
                 "text": "Dark",
@@ -239,7 +239,7 @@
             },
             {
                 "text": "Custom Gradient...",
-                "icon_path": "assets/system/theme.png",
+                "icon_path": "assets/menus/theme.png",
                 "callback": "_set_titlebar_gradient"
             }
         ]
@@ -252,7 +252,7 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/system/ai.png",
+        "icon_path":"assets/menus/ai_chat.png",
         "tooltip":"Ether AI",
         "size":[30, 30],
         "icon_size":[22, 22],
@@ -260,7 +260,7 @@
     }, 
     {
         "id":"btn",
-        "icon_path":"assets/system/lock.png",
+        "icon_path":"assets/menus/lock.png",
         "tooltip":"Make File Read-Only",
         "size":[30, 30],
         "icon_size":[22, 22],

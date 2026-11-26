@@ -547,9 +547,21 @@ class DocumentationFlyout(QFrame):
         self.setFixedHeight(height)
 
     def show_at(self, global_pos: QPoint) -> None:
+        """Show the flyout at *global_pos*, clamped to the containing screen.
+
+        The position is adjusted so the flyout remains fully visible on the
+        screen that contains *global_pos*. If *global_pos* falls in a gap
+        between screens (e.g. multi-monitor dead zones), the primary screen
+        is used as a fallback.
+        """
         self._update_size()
 
-        screen = QApplication.screenAt(global_pos) or QApplication.primaryScreen()
+        # Determine the target screen. Use the screen containing the anchor
+        # position; if the anchor lies in a dead zone between screens, fall
+        # back to the primary screen.
+        screen = QApplication.screenAt(global_pos)
+        if screen is None:
+            screen = QApplication.primaryScreen()
         if screen is None:
             self.move(global_pos)
             self.show()
@@ -561,13 +573,18 @@ class DocumentationFlyout(QFrame):
         width = self.width()
         height = self.height()
 
+        # Clamp horizontal position so the flyout stays within the screen
+        # with the specified margin. area.right() is inclusive, so the
+        # maximum left coordinate is right - width - margin + 1.
         max_x = area.right() - width - margin + 1
         x = max(area.left() + margin, min(global_pos.x(), max_x))
 
+        # Prefer showing below the anchor; if there is insufficient space,
+        # show above. Clamp to screen bounds as a last resort.
         if global_pos.y() + height <= area.bottom() - margin + 1:
             y = global_pos.y()
         else:
-            above = global_pos.y() - height - margin
+            above = global_pos.y() - height - margin + 1
             if above >= area.top() + margin:
                 y = above
             else:

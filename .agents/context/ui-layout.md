@@ -162,6 +162,7 @@ Right bar buttons: **Toggle Properties** (`_toggle_properties`), **TODOs Search*
 | Problem counters | `set_problem_counts(errors, warnings, checks)` (427) |
 | Diagnostics menu | `build_diagnostics_menu` (350), `_set_group_shown` (392), `_set_group_underlined` (397), `_reset_display_options` (422) |
 | Workspace / git | `set_workspace(directory)` (446), `get_branch()` (455), `get_repo_name()` (473), `show_branches_menu()` (489), `handle_branch_switch(branch)` (542) |
+| Native terminal | `terminalWindow` button → `EditorAPI._open_native_terminal` (`editor/api/editor_api.py:88`) → `editor/utils/terminal/native_terminal.py`; falls back to the built-in terminal dock when no native emulator is installed |
 | Attachments | `attach_problems_panel(panel)` (276), `attach_cpp_indexer(indexer)` (298) |
 | Debug styling | `set_debug_background()` (265), `reset_background()` (272) |
 
@@ -281,7 +282,7 @@ All 23 keys are required — a missing key means the token falls back to a hard-
 
 1. Add an entry to `editor/base/json/optionbar.json` (or `leftbar.json` / `rightbar.json`).
 2. Implement the method on the window (or in `EditorAPI` / `MenusAPI`), named exactly as the `callback` string.
-3. Icons live under `assets/system/` (chrome) or `assets/menus/` (menu items).
+3. Icons live under `assets/menus/` (chrome and menu items).
 
 ### 6.2 A new menu item
 
@@ -320,6 +321,7 @@ All 23 keys are required — a missing key means the token falls back to a hard-
 - Widgets that need custom painting (title bar, tab bar, status bar, explorer tree) paint in `paintEvent` and read the theme colors from the palette, **not** from hard-coded hex values.
 - Icons are resolved through `ResourceManager`, which also rewrites `url()` references for the frozen build (`sys._MEIPASS`).
 - `editor/Ironica/inspector/binding.py` and other native-backed widgets need explicit background colors because QSS does not affect native child windows.
+- The Properties **Project Metadata** grid (`SolutionPropertiesGrid._tree_style`) paints **no** separator line between its rows — the options read as one continuous list. The sibling **File Properties** grid (`FilePropertiesGrid._tree_style`) still draws a `border-bottom` per row.
 
 ---
 

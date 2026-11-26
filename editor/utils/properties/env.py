@@ -1,5 +1,6 @@
 from editor import *
 
+from editor.utils.properties.theme import PropertiesTheme
 from editor.widgets.QSegmentedProgressBar import (
     SegmentedProgressBar,
     FlowLayout,
@@ -38,8 +39,29 @@ def get_interpreter_info() -> dict:
 
 
 class LanguageBadge(QWidget):
-    def __init__(self, name: str, percentage: float, color_hex: str, parent=None):
+    """A single language share entry rendered in the analyzer legend.
+
+    Attributes:
+        _name: Display name of the language.
+        _percentage: Share of the workspace taken by the language.
+        _color_hex: Language colour taken from the language registry.
+        _theme: Resolved colours used to paint the badge text.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        percentage: float,
+        color_hex: str,
+        parent=None,
+        theme: PropertiesTheme | None = None,
+    ):
         super().__init__(parent)
+        self._name = name
+        self._percentage = percentage
+        self._color_hex = color_hex
+        self._theme = theme or PropertiesTheme()
+
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 8, 0)
         layout.setSpacing(6)
@@ -48,22 +70,47 @@ class LanguageBadge(QWidget):
         dot.setFixedSize(8, 8)
         dot.setStyleSheet(f"background-color: {color_hex}; border-radius: 4px;")
 
-        text = QLabel(
-            f"<span style='color: #c9d1d9; font-weight: 600;'>{name}</span> "
-            f"<span style='color: #8b949e;'>{percentage:.1f}%</span>"
-        )
-        text.setTextFormat(Qt.TextFormat.RichText)
-        text.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
+        self.text = QLabel()
+        self.text.setTextFormat(Qt.TextFormat.RichText)
+        self.text.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
+        self._refresh_text()
 
         layout.addWidget(dot)
-        layout.addWidget(text)
+        layout.addWidget(self.text)
+
+    def _refresh_text(self) -> None:
+        """Rebuild the rich-text label from the current theme colours."""
+        self.text.setText(
+            "<span style='color: %s; font-weight: 600;'>%s</span> "
+            "<span style='color: %s;'>%.1f%%</span>"
+            % (
+                self._theme.fg,
+                self._name,
+                self._theme.muted,
+                self._percentage,
+            )
+        )
+
+    def set_theme(self, theme: PropertiesTheme) -> None:
+        """Re-colour the badge for the active IDE theme.
+
+        Args:
+            theme: Resolved theme colours.
+        """
+        self._theme = theme
+        self._refresh_text()
 
 
 class LanguageAnalyzer(QWidget):
-    """Visual breakdown of project languages by bytes on disk."""
+    """Visual breakdown of project languages by bytes on disk.
+
+    Attributes:
+        _theme: Resolved colours used to paint the legend and empty state.
+    """
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._theme = PropertiesTheme()
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(4, 8, 4, 8)
         self.main_layout.setSpacing(10)
@@ -77,7 +124,7 @@ class LanguageAnalyzer(QWidget):
         self.legend_layout = FlowLayout(self.legend_container, margin=0, spacing=8)
 
         self.empty_label = QLabel("No recognized source files")
-        self.empty_label.setStyleSheet("color: #8b949e; background: transparent;")
+        self.empty_label.setStyleSheet(self._empty_style())
         self.empty_label.setVisible(False)
 
         self.main_layout.addWidget(self.bar)
@@ -85,6 +132,23 @@ class LanguageAnalyzer(QWidget):
         self.main_layout.addWidget(self.empty_label)
 
         self.setStyleSheet("font-family: Segoe UI, Inter, sans-serif; font-size: 12px;")
+
+    def _empty_style(self) -> str:
+        """Build the empty-state stylesheet from the resolved theme colours."""
+        return "color: %s; background: transparent;" % self._theme.muted
+
+    def set_theme(self, bg: str, fg: str, sel: str) -> None:
+        """Re-colour the analyzer for the active IDE theme.
+
+        Args:
+            bg: Theme background colour.
+            fg: Theme foreground colour.
+            sel: Theme selection colour.
+        """
+        self._theme = PropertiesTheme(bg, fg, sel)
+        self.empty_label.setStyleSheet(self._empty_style())
+        for badge in self.legend_container.findChildren(LanguageBadge):
+            badge.set_theme(self._theme)
 
     def _get_ignore_patterns(self, target_dir: str) -> list:
         """Parses .gitignore if it exists, otherwise uses sensible defaults."""
@@ -146,7 +210,9 @@ class LanguageAnalyzer(QWidget):
             legend_height = self.legend_layout.heightForWidth(legend_width)
         except Exception:
             legend_height = 0
-        empty_height = self.empty_label.sizeHint().height() if self.empty_label.isVisible() else 0
+        empty_height = (
+            self.empty_label.sizeHint().height() if self.empty_label.isVisible() else 0
+        )
         total = (
             margins.top()
             + bar_height
@@ -171,7 +237,9 @@ class LanguageAnalyzer(QWidget):
         except Exception:
             LanguageRegistry = None
         extensions = LanguageRegistry.get_all_extensions() if LanguageRegistry else {}
-        normalized_extensions = {str(ext).lower(): lang for ext, lang in extensions.items()}
+        normalized_extensions = {
+            str(ext).lower(): lang for ext, lang in extensions.items()
+        }
         language_details: dict = {}
         if LanguageRegistry is not None:
             for extension, lang_id in normalized_extensions.items():
@@ -229,7 +297,9 @@ class LanguageAnalyzer(QWidget):
 
             bar_data.append((percentage, QColor(color_hex)))
 
-            badge = LanguageBadge(display_name, percentage, color_hex)
+            badge = LanguageBadge(
+                display_name, percentage, color_hex, theme=self._theme
+            )
             self.legend_layout.addWidget(badge)
             visible += 1
 

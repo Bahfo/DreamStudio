@@ -160,7 +160,12 @@ class DreamTabbedEditor(QDreamTabEditor):
     def _on_editor_tab_changed(self, index: int) -> None:
         """Update the status bar and route analysis focus on tab change."""
         self.return_file_info()
-        should_show = self.count() > 0 and index >= 0
+        # Only show minimap toggle when the current tab holds a CodeEditor
+        code_editor = None
+        if self.count() > 0 and index >= 0:
+            widget = self.widget(index)
+            code_editor = self._unwrap_code_editor(widget)
+        should_show = code_editor is not None
         if self._minimap_toggle.isVisible() != should_show:
             self._minimap_toggle.setVisible(should_show)
             QTimer.singleShot(0, self.updateGeometry)

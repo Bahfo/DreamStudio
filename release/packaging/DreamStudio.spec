@@ -120,6 +120,8 @@ a = Analysis(
     ],
     hiddenimports=[
         "editor.utils.notifications.notification_manager",
+        # Imported inside the status-bar handler; invisible to static analysis.
+        "editor.utils.terminal.native_terminal",
         "editor.Ironica.plugins.registration",
         "editor.Ironica.plugins.python.provider",
         "editor.Ironica.plugins.cpp.provider",

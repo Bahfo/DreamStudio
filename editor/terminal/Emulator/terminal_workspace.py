@@ -94,7 +94,7 @@ class _EmptyTerminalPlaceholder(QWidget):
         self._icon = QLabel()
         self._icon.setObjectName("terminalPlaceholderIcon")
         self._icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        pixmap = QPixmap(resource_path("assets/system/sleeping.png"))
+        pixmap = QPixmap(resource_path("assets/menus/sleeping.png"))
         if not pixmap.isNull():
             self._icon.setPixmap(
                 pixmap.scaled(

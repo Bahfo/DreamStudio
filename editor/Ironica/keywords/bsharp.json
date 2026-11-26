@@ -1,7 +1,7 @@
 {
     "lang": "bsharp",
     "display_name": "BSharp",
-    "badge_color": "#3572A5",
+    "badge_color": "#2D9A15",
     "comment_style": "c",
     "extensions": ["bsharp", "b#"],
     "styles": {

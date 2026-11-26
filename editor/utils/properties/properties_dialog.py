@@ -1,10 +1,53 @@
 from editor import *
 
 from editor.Ironica.code_editor import CodeEditor
+from editor.utils.properties.theme import PropertiesTheme
 
 
 class PropertyGridDelegate(QStyledItemDelegate):
-    """Custom delegate providing themed editors tailored to field data length."""
+    """Custom delegate providing themed editors tailored to field data length.
+
+    Attributes:
+        _theme: Resolved colours used to paint the inline editors.
+    """
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._theme = PropertiesTheme()
+
+    def set_theme(self, bg: str, fg: str, sel: str) -> None:
+        """Re-colour the inline editors for the active IDE theme.
+
+        Args:
+            bg: Theme background colour.
+            fg: Theme foreground colour.
+            sel: Theme selection colour.
+        """
+        self._theme = PropertiesTheme(bg, fg, sel)
+        parent = self.parent()
+        if not isinstance(parent, QWidget):
+            return
+        for editor in parent.findChildren((QLineEdit, QTextEdit)):
+            self._apply_editor_style(editor)
+
+    def _apply_editor_style(self, editor: QWidget) -> None:
+        """Apply the theme colours to an inline editor.
+
+        The single-line editor has no local styling so the global theme QSS
+        owns its colours; the multi-line editor has no global rule and is
+        painted from the resolved theme tokens instead.
+
+        Args:
+            editor: Inline editor widget to style.
+        """
+        if isinstance(editor, QTextEdit):
+            editor.setStyleSheet(
+                "QTextEdit { background-color: %s; color: %s; "
+                "border: 1px solid %s; }"
+                % (self._theme.surface, self._theme.fg, self._theme.border)
+            )
+        else:
+            editor.setStyleSheet("")
 
     def createEditor(self, parent, option, index):
         if index.column() != 1:
@@ -17,17 +60,11 @@ class PropertyGridDelegate(QStyledItemDelegate):
             editor = QTextEdit(parent)
             editor.setMinimumHeight(90)
             editor.setAcceptRichText(False)
-            editor.setStyleSheet(
-                "QTextEdit { background-color: #3F3F46; color: #F1F1F1; "
-                "border: 1px solid #007ACC;"
-            )
+            self._apply_editor_style(editor)
             return editor
         else:
             editor = QLineEdit(parent)
-            editor.setStyleSheet(
-                "QLineEdit { background-color: #3F3F46; color: #F1F1F1; "
-                "border: 1px solid #007ACC; padding: 2px;"
-            )
+            self._apply_editor_style(editor)
             return editor
 
     def setEditorData(self, editor, index):
@@ -54,8 +91,16 @@ class PropertyGridDelegate(QStyledItemDelegate):
 
 
 class SolutionPropertiesGrid(QTreeWidget):
+    """Editable grid of solution metadata rows.
+
+    Attributes:
+        _theme: Resolved colours used to paint the grid chrome.
+        _delegate: Delegate that paints the inline editors.
+    """
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._theme = PropertiesTheme()
         self.setColumnCount(2)
         self.setHeaderHidden(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -66,12 +111,7 @@ class SolutionPropertiesGrid(QTreeWidget):
             QTreeWidget.EditTrigger.DoubleClicked
             | QTreeWidget.EditTrigger.SelectedClicked
         )
-        self.setStyleSheet(
-            "QTreeView { border: none; background: transparent; color: #F1F1F1; }"
-            "QTreeView::item { height: 24px; border-bottom: 1px solid #2D2D30; }"
-            "QTreeView::item:hover { background-color: #333337; }"
-            "QTreeView::item:selected { background-color: #3F3F46; color: #F1F1F1; }"
-        )
+        self.setStyleSheet(self._tree_style())
 
         hdr = self.header()
         hdr.setStretchLastSection(True)
@@ -79,8 +119,43 @@ class SolutionPropertiesGrid(QTreeWidget):
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.setColumnWidth(0, 160)
 
-        self.setItemDelegate(PropertyGridDelegate(self))
+        self._delegate = PropertyGridDelegate(self)
+        self.setItemDelegate(self._delegate)
         self._create_categories()
+
+    def _tree_style(self) -> str:
+        """Build the grid stylesheet from the resolved theme colours.
+
+        The rows carry no separator line: the metadata options read as one
+        continuous list instead of one boxed cell per option.
+        """
+        theme = self._theme
+        return (
+            "QTreeView { border: none; background: transparent; color: %s; }"
+            "QTreeView::item { height: 24px; }"
+            "QTreeView::item:hover { background-color: %s; }"
+            "QTreeView::item:selected { background-color: %s; color: %s; }"
+            % (
+                theme.fg,
+                theme.hover,
+                theme.sel,
+                theme.fg,
+            )
+        )
+
+    def set_theme(self, bg: str, fg: str, sel: str) -> None:
+        """Re-colour the grid for the active IDE theme.
+
+        Args:
+            bg: Theme background colour.
+            fg: Theme foreground colour.
+            sel: Theme selection colour.
+        """
+        self._theme = PropertiesTheme(bg, fg, sel)
+        self.setStyleSheet(self._tree_style())
+        delegate = getattr(self, "_delegate", None)
+        if delegate is not None:
+            delegate.set_theme(bg, fg, sel)
 
     def _create_categories(self) -> None:
         self.cat_meta = QTreeWidgetItem(self)
@@ -174,20 +249,22 @@ class SolutionPropertiesGrid(QTreeWidget):
 
 
 class FilePropertiesGrid(QTreeWidget):
+    """Read-only grid of file-system, configuration, and editor metrics.
+
+    Attributes:
+        _theme: Resolved colours used to paint the grid chrome.
+    """
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._theme = PropertiesTheme()
         self.setColumnCount(2)
         self.setHeaderHidden(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setAnimated(True)
         self.setIndentation(12)
         self.setRootIsDecorated(True)
-        self.setStyleSheet(
-            "QTreeView { border: none; background: transparent; color: #F1F1F1; }"
-            "QTreeView::item { height: 26px; border-bottom: 1px solid #2D2D30; }"
-            "QTreeView::item:hover { background-color: #333337; }"
-            "QTreeView::item:selected { background-color: #3F3F46; color: #F1F1F1; }"
-        )
+        self.setStyleSheet(self._tree_style())
 
         hdr = self.header()
         hdr.setStretchLastSection(True)
@@ -199,6 +276,61 @@ class FilePropertiesGrid(QTreeWidget):
         self._display_to_lang: dict[str, str] = {}
         self._create_categories()
         self._create_interactive_widgets()
+
+    def _tree_style(self) -> str:
+        """Build the grid stylesheet from the resolved theme colours."""
+        theme = self._theme
+        return (
+            "QTreeView { border: none; background: transparent; color: %s; }"
+            "QTreeView::item { height: 26px; border-bottom: 1px solid %s; }"
+            "QTreeView::item:hover { background-color: %s; }"
+            "QTreeView::item:selected { background-color: %s; color: %s; }"
+            % (
+                theme.fg,
+                theme.border,
+                theme.hover,
+                theme.sel,
+                theme.fg,
+            )
+        )
+
+    def _combo_style(self) -> str:
+        """Build the inline combo stylesheet from the resolved theme colours."""
+        theme = self._theme
+        return (
+            "QComboBox { background-color: %s; color: %s; border: none; "
+            "padding-left: 2px; }"
+            "QComboBox::drop-down { border: none; width: 16px; }"
+            "QComboBox QAbstractItemView { background-color: %s; color: %s; "
+            "selection-background-color: %s; border: 1px solid %s; }"
+            % (
+                theme.surface,
+                theme.fg,
+                theme.surface,
+                theme.fg,
+                theme.sel,
+                theme.border,
+            )
+        )
+
+    def set_theme(self, bg: str, fg: str, sel: str) -> None:
+        """Re-colour the grid and its inline combos for the active IDE theme.
+
+        Args:
+            bg: Theme background colour.
+            fg: Theme foreground colour.
+            sel: Theme selection colour.
+        """
+        self._theme = PropertiesTheme(bg, fg, sel)
+        self.setStyleSheet(self._tree_style())
+        combo_style = self._combo_style()
+        for combo in (
+            getattr(self, "combo_lang", None),
+            getattr(self, "combo_ext", None),
+            getattr(self, "combo_editable", None),
+        ):
+            if combo is not None:
+                combo.setStyleSheet(combo_style)
 
     def _create_categories(self) -> None:
         self.cat_file = QTreeWidgetItem(self)
@@ -230,7 +362,6 @@ class FilePropertiesGrid(QTreeWidget):
             cat.setFlags(cat.flags() & ~Qt.ItemFlag.ItemIsEditable)
             for col in range(2):
                 cat.setBackground(col, Qt.GlobalColor.transparent)
-                cat.setForeground(col, Qt.GlobalColor.white)
                 font = cat.font(col)
                 font.setBold(True)
                 cat.setFont(col, font)
@@ -306,13 +437,7 @@ class FilePropertiesGrid(QTreeWidget):
 
     def _create_interactive_widgets(self) -> None:
         """Instantiates and links VS-styled inline editor widgets into column 1."""
-        combo_style = (
-            "QComboBox { background-color: #1F1F1F; color: #F1F1F1; border: none; "
-            "padding-left: 2px; }"
-            "QComboBox::drop-down { border: none; width: 16px; }"
-            "QComboBox QAbstractItemView { background-color: #2D2D30; color: #F1F1F1; "
-            "selection-background-color: #3F3F46; border: 1px solid #3E3E42; }"
-        )
+        combo_style = self._combo_style()
 
         self.combo_lang = QComboBox()
         self.combo_lang.addItem("--")
