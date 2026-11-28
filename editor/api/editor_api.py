@@ -331,6 +331,14 @@ class EditorAPI:
             )
             or self._qss_bg
         )
+        self._qss_terminal_bg = (
+            self._extract_qss_color(
+                content,
+                r"QPlainTextEdit#terminalOutputText",
+                "background-color",
+            )
+            or self._qss_bg
+        )
 
         self.current_theme = (
             "dark" if QColor(self._qss_bg).lightness() < 128 else "light"
@@ -420,7 +428,9 @@ class EditorAPI:
     def _apply_custom_theme(self) -> None:
         self.hero_window.set_theme(self._qss_bg, self._qss_fg, self._qss_sel)
         self.hero_window._lower_widget.terminal_window.set_theme(
-            self._qss_bg, self._qss_fg, self._qss_sel
+            getattr(self, "_qss_terminal_bg", self._qss_bg),
+            self._qss_fg,
+            self._qss_sel,
         )
         self._retheme_tabs()
 
@@ -662,9 +672,61 @@ class EditorAPI:
         ):
             signal.connect(self._on_debug_state_changed)
 
+        session.session_started.connect(
+            lambda s=session: self._append_debug_output(
+                f"Session started: {os.path.basename(s.file_path)} "
+                f"({len(s.resolved_breakpoints)} breakpoints)",
+                "info",
+            )
+        )
+        session.session_paused.connect(
+            lambda line, info: self._append_debug_output(
+                f"Paused at line {line}: {info}", "debug"
+            )
+        )
+        session.session_ended.connect(
+            lambda: self._append_debug_output("Session ended", "info")
+        )
+        session.session_error.connect(
+            lambda message: self._append_debug_output(str(message), "error")
+        )
+
         self._debug_btn_ref = getattr(self.options_menu, "_debug_button", None)
 
         session.start()
+
+    def _append_debug_output(self, text: str, level: str = "info") -> None:
+        """Reveal the Debug output route and append a debugger message.
+
+        Args:
+            text: Message to display.
+            level: Colour level understood by the Outputs widget.
+        """
+        self._show_debug_output()
+        try:
+            output = self.hero_window._lower_widget.terminal_window.output_tab
+        except AttributeError:
+            return
+        try:
+            output.append_text(text + "\n", source="Debug", level=level)
+        except Exception as exc:
+            logger.debug("Debug output append failed: %s", exc)
+
+    def _show_debug_output(self) -> None:
+        """Open the outputs dock and switch it to the Debug route."""
+        from editor.terminal.Emulator.terminal_ui import TAB_OUTPUT
+
+        try:
+            container = self.hero_window._lower_widget
+            terminal = container.terminal_window
+        except AttributeError:
+            return
+        container._stack.setCurrentWidget(terminal)
+        if not container.isVisible():
+            container.setVisible(True)
+            self.hero_window._main_vertical_splitter.setSizes([600, 400])
+        terminal.switch_tab(TAB_OUTPUT)
+        terminal.output_tab.show_source("Debug")
 
     def _stop_debug(self) -> None:
         active = getattr(self, "_active_debug_session", None)

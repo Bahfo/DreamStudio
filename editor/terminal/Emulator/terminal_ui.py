@@ -35,6 +35,7 @@ class TerminalEdit(QPlainTextEdit):
         self.setObjectName("terminalTextEdit")
         self.setUndoRedoEnabled(False)
         self.setMaximumBlockCount(10000)
+        self.document().setDocumentMargin(10)
         self._apply_font()
 
     def _apply_font(self) -> None:
@@ -230,10 +231,13 @@ class PromptXTerminalWidget(QWidget):
         self._engine = CommandLine(_inherit_workspace(self))
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
         self._terminal = TerminalEdit(self)
+        self._terminal.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         layout.addWidget(self._terminal)
 
         self._highlighter = PromptXHighlighter(self._terminal.document())
@@ -340,7 +344,7 @@ class TerminalPanel(QWidget):
 
     def _setup_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(5, 5, 5, 5)
+        main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
         self.stack = QStackedWidget()

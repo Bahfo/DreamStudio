@@ -19,6 +19,8 @@ from harness import (
     type_text,
 )
 
+from editor.terminal.Emulator.terminal_ui import TAB_OUTPUT
+
 pytestmark = [pytest.mark.gui, pytest.mark.e2e]
 
 
@@ -207,6 +209,37 @@ class TestDockRaces:
         sweep.step("click dock", click, qapp, _dock(window))
         sweep.finish()
         assert_alive(qapp, window)
+
+
+class TestDebugOutput:
+    """Debugger messages open the dock on the Debug route."""
+
+    def test_debug_output_reveals_dock_and_route(self, qapp, qa_window):
+        """A debug message opens OUTPUT, selects Debug, and shows the text."""
+        window = qa_window
+        dock = _dock(window)
+        if dock.isVisible():
+            window._toggle_terminal()
+            pump(qapp, 200)
+        assert not dock.isVisible(), "dock should start hidden for this test"
+
+        window._append_debug_output("qa debug marker", "debug")
+        pump(qapp, 200)
+
+        terminal = dock.terminal_window
+        assert dock.isVisible(), "debug output did not reveal the dock"
+        assert (
+            dock._stack.currentWidget() is terminal
+        ), "debug output did not select the terminal stack entry"
+        assert (
+            terminal.stack.currentIndex() == TAB_OUTPUT
+        ), "debug output did not switch to the OUTPUT tab"
+
+        output = terminal.output_tab
+        assert (
+            output._active_source == "Debug"
+        ), f"debug output selected {output._active_source!r} instead of Debug"
+        assert "qa debug marker" in output._text.toPlainText()
 
 
 if __name__ == "__main__":

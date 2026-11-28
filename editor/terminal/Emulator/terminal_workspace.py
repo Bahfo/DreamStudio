@@ -145,7 +145,7 @@ class TerminalWorkspace(QWidget):
 
     def _build_ui(self) -> None:
         outer = QHBoxLayout(self)
-        outer.setContentsMargins(20, 0, 0, 0)
+        outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -210,7 +210,6 @@ class TerminalWorkspace(QWidget):
 
     def _show_terminal_type_menu(self) -> None:
         menu = QMenu(self)
-        menu.setStyleSheet("border: 1px solid;")
 
         is_windows = sys.platform == "win32"
         primary_label = "PowerShell" if is_windows else "Bash"
@@ -224,22 +223,10 @@ class TerminalWorkspace(QWidget):
         )
         menu.addAction(primary_act)
 
-        menu.addSeparator()
-
-        placeholder_types = [
-            "Zsh",
-            "Fish",
-            "cmd (Command Prompt)",
-            "SSH Session",
-            "Docker Container",
-            "WSL",
-        ]
-        for label in placeholder_types:
-            act = QAction(label, menu)
-            act.setEnabled(False)
-            menu.addAction(act)
-
-        menu.exec(QCursor.pos())
+        # Position the menu under the (+) button, aligned to its left edge.
+        btn = self._sidebar_add_btn
+        global_pos = btn.mapToGlobal(btn.rect().bottomLeft())
+        menu.exec(global_pos)
 
     def _on_add_session(self, cwd: str | None = None, shell: str | None = None) -> None:
         self._id_counter += 1
