@@ -4,7 +4,7 @@
         "icon_path":"assets/menus/folder.png",
         "tooltip":"Solution Explorer",
         "size":[40, 40],
-        "icon_size":[30, 30],
+        "icon_size":[28, 28],
         "callback": "_toggle_file_explorer"
     },
     {
@@ -21,7 +21,7 @@
         "text": "",
         "tooltip":"Version Control",
         "size":[40, 40],
-        "icon_size":[30, 30],
+        "icon_size":[28, 28],
         "callback": "_toggle_git_source_control"
     },
     {
@@ -37,7 +37,7 @@
         "icon_path":"assets/menus/branch.png",
         "tooltip":"Outline",
         "size":[40, 40],
-        "icon_size":[25, 25],
+        "icon_size":[24, 24],
         "callback": "_toggle_outline"
     },
     {
@@ -45,7 +45,7 @@
         "icon_path":"assets/menus/manage_ext.png",
         "tooltip":"Plugins and Extensions",
         "size":[40, 40],
-        "icon_size":[27, 27],
+        "icon_size":[26, 26],
         "callback": false
     },
     {
@@ -64,7 +64,7 @@
         "icon_path":"assets/menus/package.png",
         "tooltip":"CodePush",
         "size":[40, 40],
-        "icon_size":[28, 28],
+        "icon_size":[27, 27],
         "callback": false
     },
     {
@@ -80,7 +80,7 @@
         "icon_path":"assets/menus/py_shell.png",
         "tooltip":"Python Interpreter Shell",
         "size":[40, 40],
-        "icon_size":[28, 28],
+        "icon_size":[24, 24],
         "callback":"_toggle_python_console"
     },
     {
@@ -88,7 +88,7 @@
         "icon_path":"assets/menus/settings.png",
         "tooltip":"Settings",
         "size":[40, 40],
-        "icon_size":[23, 23],
+        "icon_size":[24, 24],
         "callback": "_toggle_settings_window"
     }
 ]

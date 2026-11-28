@@ -771,6 +771,7 @@ class SolutionExplorer(PanelShell):
                 icon_path=icon_path,
                 tooltip=tooltip,
                 callback=callback,
+                icon_size=(17, 17),
             )
 
     def workspace_root(self) -> str:
