@@ -61,6 +61,14 @@
     },
     {
         "id":"btn",
+        "icon_path":"assets/menus/package.png",
+        "tooltip":"CodePush",
+        "size":[40, 40],
+        "icon_size":[28, 28],
+        "callback": false
+    },
+    {
+        "id":"btn",
         "icon_path":"assets/menus/terminal.png",
         "tooltip":"Toggle Terminal",
         "size":[40, 40],

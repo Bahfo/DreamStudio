@@ -93,6 +93,8 @@ UtilsContainer
 
 `TerminalPanel.close_requested` is wired to `UtilsContainer._hide_show_terminal`, which hides the whole lower widget and collapses the vertical splitter to `[1, 0]`.
 
+The terminal panel's OUTPUT tab (`OutputWidget`) routes messages per source (`DreamStudio Engine`, `Build`, `Run`, `Debug`) and keeps the last 50 lines of each route in a temporary saveholder. IDE `logging` records are bridged into `DreamStudio Engine` by `OutputsWidget/log_bridge.py`; debugger session signals are appended to `Debug` by `EditorAPI._append_debug_output`, which also reveals the dock and switches to `TAB_OUTPUT` before appending.
+
 ### 2.5 Panel float / dock
 
 Every `PanelShell` header carries a **float button** (`PanelUndockButton`, icon `🗖`). Pressing it detaches the panel into a standalone top-level window; pressing it again — or closing that window — docks the panel back into **the exact slot it was registered in**. There is no drag-to-dock: a panel can only ever be in its original side stack.
@@ -224,6 +226,7 @@ The QSS is parsed for the first `background-color` / `color` under `QMainWindow,
 | `_qss_bg` | `QMainWindow, QWidget { background-color }` | `#1E1E1E` |
 | `_qss_fg` | `QMainWindow, QWidget { color }` | `#CCCCCC` |
 | `_qss_sel` | `UtilityTabBar::tab:selected { background-color }` | — |
+| `_qss_terminal_bg` | `QPlainTextEdit#terminalOutputText { background-color }` (falls back to `_qss_bg`) | `_qss_bg` |
 
 If you add a new QSS theme, keep these selectors present, otherwise the terminal and selection colors will not follow the theme.
 

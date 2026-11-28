@@ -56,6 +56,12 @@ class TestPromptXTerminalWidget:
         w.deleteLater()
         qapp.processEvents()
 
+    def test_content_has_document_margin(self, qapp):
+        w = PromptXTerminalWidget()
+        assert w._terminal.document().documentMargin() == 10
+        w.deleteLater()
+        qapp.processEvents()
+
 
 class TestTerminalPanel:
     def test_tab_count(self, qapp):

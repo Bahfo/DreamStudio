@@ -210,7 +210,8 @@ Persistence: `~/.dreamstudio/plugins/plugins.json` — the saved file owns **onl
 | `Emulator/terminal_workspace.py` | `TerminalWorkspace` — multi-session shell. |
 | `DayDream/daydream.py` + `daydream_commands.py` | DreamScript console UI. |
 | `PythonConsole/console.py` | `PythonShell` — qtconsole/IPython kernel. |
-| `OutputsWidget/output_widget.py` | Captured stdout/stderr view. |
+| `OutputsWidget/output_widget.py` | `OutputWidget` — captured stdout/stderr view routed per source (`OUTPUT_SOURCES`), colour-coded levels, `show_source()`, and a 50-line-per-route temporary saveholder. |
+| `OutputsWidget/log_bridge.py` | `install_output_log_bridge(widget)` — singleton `logging.Handler` + queued `OutputLogBridge` that batches IDE log records (INFO+) into the `DreamStudio Engine` route. |
 | `ProcessesViewer/ports_widget.py` | `PortsWidget` — process/port table (psutil + `ss` fallback), hosted in the System Monitor tab. |
 
 ### 5.9 `editor/utils/` — Panels & Utilities (11 subpackages)

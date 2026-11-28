@@ -169,6 +169,9 @@ class TerminalDisplay(QWidget):
     resized = pyqtSignal(int, int)
     history_changed = pyqtSignal(int, int)
 
+    _PADDING_X = 5
+    _PADDING_Y = 5
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -176,7 +179,7 @@ class TerminalDisplay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StaticContents, False)
 
-        self._bg = QColor("#1e1e1e")
+        self._bg = QColor("#191A1C")
         self._fg = QColor("#d4d4d4")
         self._sel_bg = QColor("#264f78")
 
@@ -220,9 +223,22 @@ class TerminalDisplay(QWidget):
         self._emulator = emulator
 
     def _update_font_metrics(self):
-        fm = QFontMetrics(self._font)
-        self._cw = max(fm.horizontalAdvance("W"), fm.averageCharWidth())
-        self._ch = fm.height()
+        fm = QFontMetricsF(self._font)
+        advance = fm.horizontalAdvance("W")
+        if advance <= 0:
+            advance = fm.averageCharWidth()
+        self._cw = max(1, round(advance))
+        self._ch = max(1, round(fm.height()))
+
+        # Snap every glyph advance to the integer cell width. Monospace fonts
+        # often have a fractional advance (e.g. 7.796875px for JetBrains Mono
+        # at 10pt); without this, a drawn run is narrower than the cell grid
+        # and text drifts away from the cursor by a couple of characters over
+        # a full line.
+        self._font.setKerning(False)
+        self._font.setLetterSpacing(
+            QFont.SpacingType.AbsoluteSpacing, self._cw - advance
+        )
 
     def _on_cursor_timer(self):
         self._cursor_on = not self._cursor_on
@@ -233,8 +249,8 @@ class TerminalDisplay(QWidget):
             and self._cw > 0
             and self._ch > 0
         ):
-            cx = self._screen.cursor.x * self._cw
-            cy = self._screen.cursor.y * self._ch
+            cx = self._PADDING_X + self._screen.cursor.x * self._cw
+            cy = self._PADDING_Y + self._screen.cursor.y * self._ch
             self.update(cx, cy, self._cw, self._ch)
 
     def _count_history_lines(self) -> int:
@@ -362,8 +378,8 @@ class TerminalDisplay(QWidget):
                 self.update()
                 event.accept()
                 return
-            row = int(event.position().y() // self._ch)
-            col = int(event.position().x() // self._cw)
+            row = int((event.position().y() - self._PADDING_Y) // self._ch)
+            col = int((event.position().x() - self._PADDING_X) // self._cw)
             if 0 <= col < self._columns and 0 <= row < len(visible):
                 abs_row = self._visible_to_absolute_row(row)
                 self._sel_start = (abs_row, col)
@@ -380,8 +396,8 @@ class TerminalDisplay(QWidget):
             if self._cw <= 0 or self._ch <= 0:
                 event.accept()
                 return
-            row = int(event.position().y() // self._ch)
-            col = int(event.position().x() // self._cw)
+            row = int((event.position().y() - self._PADDING_Y) // self._ch)
+            col = int((event.position().x() - self._PADDING_X) // self._cw)
             col = max(0, min(col, self._columns - 1))
             row = max(0, min(row, len(visible) - 1))
             abs_row = self._visible_to_absolute_row(row)
@@ -428,8 +444,8 @@ class TerminalDisplay(QWidget):
 
     def resizeEvent(self, event):
         if self._cw > 0 and self._ch > 0:
-            cols = max(20, self.width() // self._cw)
-            rows = max(5, self.height() // self._ch)
+            cols = max(20, (self.width() - 2 * self._PADDING_X) // self._cw)
+            rows = max(5, (self.height() - 2 * self._PADDING_Y) // self._ch)
             if cols != self._columns or rows != self._rows:
                 self._pending_cols = cols
                 self._pending_rows = rows
@@ -574,20 +590,24 @@ class TerminalDisplay(QWidget):
 
         cell_h = self._ch
         cell_w = self._cw
-        visible_rows = min(len(visible), h // cell_h)
-        visible_cols = min(self._columns, w // cell_w)
+        pad_x = self._PADDING_X
+        pad_y = self._PADDING_Y
+        content_w = max(0, w - 2 * pad_x)
+        content_h = max(0, h - 2 * pad_y)
+        visible_rows = min(len(visible), content_h // cell_h)
+        visible_cols = min(self._columns, content_w // cell_w)
 
         # Clip the painter to the damaged region so that text drawn via
         painter.setClipRect(damaged)
 
-        start_row = max(0, damaged.top() // cell_h)
-        end_row = min(visible_rows, (damaged.bottom() + cell_h) // cell_h)
-        start_col = max(0, damaged.left() // cell_w)
-        end_col = min(visible_cols, (damaged.right() + cell_w) // cell_w)
+        start_row = max(0, (damaged.top() - pad_y) // cell_h)
+        end_row = min(visible_rows, (damaged.bottom() - pad_y + cell_h) // cell_h)
+        start_col = max(0, (damaged.left() - pad_x) // cell_w)
+        end_col = min(visible_cols, (damaged.right() - pad_x + cell_w) // cell_w)
 
         for row_idx in range(start_row, end_row):
             line_dict = visible[row_idx]
-            y = row_idx * cell_h
+            y = pad_y + row_idx * cell_h
             sel_range = self._get_selection_range(row_idx)
             col = start_col
             while col < end_col:
@@ -617,7 +637,7 @@ class TerminalDisplay(QWidget):
                     col += 1
 
                 run_width = (col - run_start) * cell_w
-                x = run_start * cell_w
+                x = pad_x + run_start * cell_w
 
                 if is_sel:
                     painter.fillRect(x, y, run_width, cell_h, self._sel_bg)
@@ -650,12 +670,12 @@ class TerminalDisplay(QWidget):
 
         # Draw the cursor if it falls within the damaged region.
         if self._cursor_on and self.hasFocus() and self._scroll_offset == 0:
-            cx = self._screen.cursor.x * cell_w
-            cy = self._screen.cursor.y * cell_h
+            cx = pad_x + self._screen.cursor.x * cell_w
+            cy = pad_y + self._screen.cursor.y * cell_h
             cursor_rect = QRect(int(cx), int(cy), cell_w, cell_h)
             if (
-                cy < visible_rows * cell_h
-                and cx < w - cell_w
+                cy + cell_h <= pad_y + visible_rows * cell_h
+                and cx + cell_w <= pad_x + visible_cols * cell_w
                 and damaged.intersects(cursor_rect)
             ):
                 painter.fillRect(cx, cy, cell_w, cell_h, self._fg)
