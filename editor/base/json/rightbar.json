@@ -28,7 +28,7 @@
         "icon_path":"assets/menus/database.png",
         "tooltip":"Databases",
         "size":[40, 40],
-        "icon_size":[28, 28],
+        "icon_size":[27, 27],
         "callback": false
     },
     {
@@ -44,7 +44,7 @@
         "icon_path":"assets/menus/testing.png",
         "tooltip":"Unit Testing",
         "size":[40, 40],
-        "icon_size":[27, 27],
+        "icon_size":[26, 26],
         "callback": false
     }
 ]
