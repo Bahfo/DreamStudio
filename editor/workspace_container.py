@@ -33,8 +33,8 @@ class WorkspaceContainer(QWidget):
         self.setWindowTitle("Workspace Container")
         self.resize(1024, 768)
 
-        self._left_target_width = 235
-        self._right_target_width = 235
+        self._left_target_width = 380
+        self._right_target_width = 380
         self._startup_done = False
 
         self._base_layout = QHBoxLayout(self)
@@ -78,6 +78,8 @@ class WorkspaceContainer(QWidget):
         self._populate_panels()
 
         self._vertical_menus_api = VerticalMenusAPI(self)
+        # Default panel width (~380px as specified)
+        DEFAULT_PANEL_WIDTH = 380
         for panel_id, widget, manager, side, idx, width in [
             (
                 "solution_explorer",
@@ -85,7 +87,7 @@ class WorkspaceContainer(QWidget):
                 self._left_utils_manager,
                 "left",
                 0,
-                220,
+                DEFAULT_PANEL_WIDTH,
             ),
             (
                 "source_control",
@@ -93,7 +95,7 @@ class WorkspaceContainer(QWidget):
                 self._left_utils_manager,
                 "left",
                 0,
-                220,
+                DEFAULT_PANEL_WIDTH,
             ),
             (
                 "file_outline",
@@ -101,7 +103,7 @@ class WorkspaceContainer(QWidget):
                 self._left_utils_manager,
                 "left",
                 0,
-                220,
+                DEFAULT_PANEL_WIDTH,
             ),
             (
                 "properties",
@@ -109,7 +111,7 @@ class WorkspaceContainer(QWidget):
                 self._right_utils_manager,
                 "right",
                 2,
-                220,
+                DEFAULT_PANEL_WIDTH,
             ),
             (
                 "todo_search",
@@ -117,7 +119,7 @@ class WorkspaceContainer(QWidget):
                 self._right_utils_manager,
                 "right",
                 2,
-                220,
+                DEFAULT_PANEL_WIDTH,
             ),
             (
                 "server_explorer",
@@ -125,7 +127,7 @@ class WorkspaceContainer(QWidget):
                 self._right_utils_manager,
                 "right",
                 2,
-                220,
+                DEFAULT_PANEL_WIDTH,
             ),
             (
                 "notifications",
@@ -133,9 +135,9 @@ class WorkspaceContainer(QWidget):
                 self._right_utils_manager,
                 "right",
                 2,
-                220,
+                DEFAULT_PANEL_WIDTH,
             ),
-            ("ether_ai", self._ether_ai, self._right_utils_manager, "right", 2, 450),
+            ("ether_ai", self._ether_ai, self._right_utils_manager, "right", 2, DEFAULT_PANEL_WIDTH),
         ]:
             self._vertical_menus_api.register_panel(
                 panel_id,
@@ -170,8 +172,9 @@ class WorkspaceContainer(QWidget):
         except Exception:
             pass
 
-        self._vertical_menus_api.activate_panel("solution_explorer")
-        self._vertical_menus_api.activate_panel("properties")
+        # Panels will be activated in _apply_initial_layout after the splitter
+        # has its proper geometry, to avoid the "tight and condensed" startup issue.
+        self._panels_activated = False
 
     def _goto_problem(self, problem) -> None:
         """Jump to a diagnostic's file position (go-to-definition)."""
@@ -297,12 +300,20 @@ class WorkspaceContainer(QWidget):
             QTimer.singleShot(50, self._apply_initial_layout)
             return
         min_center = self._text_editor_center.minimumWidth() or 300
-        center = max(min_center, w - 470)
-        self._top_horizontal_splitter.setSizes([235, center, 235])
+        DEFAULT_PANEL_WIDTH = 380
+        center = max(min_center, w - 2 * DEFAULT_PANEL_WIDTH)
+        self._top_horizontal_splitter.setSizes([DEFAULT_PANEL_WIDTH, center, DEFAULT_PANEL_WIDTH])
 
         sizes = self._top_horizontal_splitter.sizes()
-        self._left_target_width = sizes[0] if sizes[0] > 0 else 235
-        self._right_target_width = sizes[2] if sizes[2] > 0 else 235
+        self._left_target_width = sizes[0] if sizes[0] > 0 else DEFAULT_PANEL_WIDTH
+        self._right_target_width = sizes[2] if sizes[2] > 0 else DEFAULT_PANEL_WIDTH
+
+        # Activate default panels AFTER the splitter has proper sizes.
+        # This prevents the "tight and condensed" panel issue on startup.
+        if not self._panels_activated:
+            self._panels_activated = True
+            self._vertical_menus_api.activate_panel("solution_explorer")
+            self._vertical_menus_api.activate_panel("properties")
 
     def _populate_panels(self) -> None:
         self._solution_explorer = SolutionExplorer()

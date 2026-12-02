@@ -28,6 +28,14 @@ class _TerminalTabBar(DreamStudioIDETabBar):
 
 
 class TerminalEdit(QPlainTextEdit):
+    """Read only console view with an editable command line.
+
+    The document holds the console output and the current prompt.  Only the
+    text behind the prompt (``PromptXTerminalWidget._input_pos``) may be
+    changed, every other area is read only.  Selecting text works everywhere,
+    exactly like in a real terminal.
+    """
+
     def __init__(self, terminal_widget, parent=None):
         super().__init__(parent)
         self._tw = terminal_widget
@@ -39,35 +47,71 @@ class TerminalEdit(QPlainTextEdit):
         self._apply_font()
 
     def _apply_font(self) -> None:
+        """Apply the current console font size to the widget."""
         font = QFont("JetBrains Mono, Consolas, monospace", self._font_size)
         self.setFont(font)
 
     def _zoom_font(self, delta: int) -> None:
+        """Change the console font size.
+
+        Args:
+            delta: The number of points to add or remove.
+        """
         self._font_size = max(6, self._font_size + delta)
         self._apply_font()
 
     def set_theme(self, bg: str, fg: str, sel: str) -> None:
+        """Apply the terminal colors to the console view.
+
+        Args:
+            bg: The background color.
+            fg: The foreground color.
+            sel: The selection color.
+        """
         pass
 
-    def insertFromMimeData(self, source):
-        """Intercept paste operations (Ctrl+V, Shift+Insert, etc.) to prevent
-        insertion before the prompt boundary."""
+    def _in_prompt_area(self) -> bool:
+        """Return whether the current cursor state may change the document text.
+
+        A selection that starts before the prompt would be replaced by an
+        insertion, so it counts as being outside of the editable area.
+
+        Returns:
+            ``True`` when the cursor only touches the editable prompt area.
+        """
         cursor = self.textCursor()
-        if cursor.position() < self._tw._input_pos:
-            cursor.setPosition(self._tw._input_pos)
-            self.setTextCursor(cursor)
+        if cursor.hasSelection():
+            return cursor.selectionStart() >= self._tw._input_pos
+        return cursor.position() >= self._tw._input_pos
+
+    def _changes_text(self, event) -> bool:
+        """Return whether a key press would modify the document text.
+
+        Args:
+            event: The key event.
+
+        Returns:
+            ``True`` when the key inserts or removes characters.
+        """
+        key = event.key()
+        if key in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete, Qt.Key.Key_Tab):
+            return True
+        text = event.text()
+        return bool(text) and text.isprintable()
+
+    def insertFromMimeData(self, source):
+        """Ignore pastes that would land outside of the editable prompt area."""
+        if not self._in_prompt_area():
+            return
         super().insertFromMimeData(source)
 
     def dropEvent(self, event):
-        """prompt area."""
+        """Reject drops that would land outside of the editable prompt area."""
         drop_cursor = self.cursorForPosition(event.position().toPoint())
         if drop_cursor.position() < self._tw._input_pos:
             event.ignore()
             return
-        if self.textCursor().position() < self._tw._input_pos:
-            c = self.textCursor()
-            c.setPosition(self._tw._input_pos)
-            self.setTextCursor(c)
+        self.setTextCursor(drop_cursor)
         super().dropEvent(event)
 
     def contextMenuEvent(self, event):
@@ -83,7 +127,7 @@ class TerminalEdit(QPlainTextEdit):
         if has_selection:
             copy_action.triggered.connect(self._ctx_copy)
 
-        if cursor.position() >= self._tw._input_pos:
+        if self._in_prompt_area():
             paste_action = menu.addAction("Paste")
             paste_action.triggered.connect(self._ctx_paste)
 
@@ -99,16 +143,17 @@ class TerminalEdit(QPlainTextEdit):
             QApplication.clipboard().setText(text)
 
     def _ctx_paste(self):
-        """Paste from the system clipboard into the editable input zone,"""
+        """Paste from the system clipboard into the editable input zone."""
         text = QApplication.clipboard().text()
-        if text:
-            cursor = self.textCursor()
-            if cursor.position() < self._tw._input_pos:
-                cursor.setPosition(self._tw._input_pos)
-                self.setTextCursor(cursor)
-            cursor.insertText(text)
+        if text and self._in_prompt_area():
+            self.textCursor().insertText(text)
 
     def keyPressEvent(self, event):
+        """Handle a key press, keeping the console output read only.
+
+        Args:
+            event: The key event.
+        """
         tw = self._tw
         cursor = self.textCursor()
         key = event.key()
@@ -127,13 +172,11 @@ class TerminalEdit(QPlainTextEdit):
             return
 
         if key == Qt.Key.Key_Left:
-            if cursor.position() > tw._input_pos:
-                super().keyPressEvent(event)
+            super().keyPressEvent(event)
             return
 
         if key == Qt.Key.Key_Right:
-            if cursor.position() < self.document().characterCount() - 1:
-                super().keyPressEvent(event)
+            super().keyPressEvent(event)
             return
 
         if key == Qt.Key.Key_Home:
@@ -147,24 +190,19 @@ class TerminalEdit(QPlainTextEdit):
             return
 
         if key == Qt.Key.Key_Backspace:
-            if cursor.hasSelection():
-                if (
-                    cursor.selectionStart() < tw._input_pos
-                    or cursor.selectionEnd() < tw._input_pos
-                ):
-                    return
-            elif cursor.position() <= tw._input_pos:
+            if not self._in_prompt_area():
+                event.ignore()
+                return
+            if not cursor.hasSelection() and cursor.position() <= tw._input_pos:
+                event.ignore()
                 return
             super().keyPressEvent(event)
             return
 
         if key == Qt.Key.Key_Delete:
-            if cursor.hasSelection():
-                if (
-                    cursor.selectionStart() < tw._input_pos
-                    or cursor.selectionEnd() < tw._input_pos
-                ):
-                    return
+            if not self._in_prompt_area():
+                event.ignore()
+                return
             super().keyPressEvent(event)
             return
 
@@ -193,35 +231,27 @@ class TerminalEdit(QPlainTextEdit):
             self.setTextCursor(c)
             return
 
-        if cursor.position() < tw._input_pos:
-            c = self.textCursor()
-            c.setPosition(tw._input_pos)
-            self.setTextCursor(c)
+        if not self._in_prompt_area() and self._changes_text(event):
+            # Outside of the prompt the console output is read only.
+            event.ignore()
+            return
 
         super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
+        """Keep the caret where the user clicked so the selection survives."""
         super().mousePressEvent(event)
-        tw = self._tw
-        cursor = self.textCursor()
-        if cursor.position() < tw._input_pos or cursor.anchor() < tw._input_pos:
-            c = self.textCursor()
-            c.setPosition(tw._input_pos)
-            self.setTextCursor(c)
 
     def mouseDoubleClickEvent(self, event):
+        """Keep the word selection the double click produced."""
         super().mouseDoubleClickEvent(event)
-        tw = self._tw
-        cursor = self.textCursor()
-        if cursor.position() < tw._input_pos or cursor.anchor() < tw._input_pos:
-            c = self.textCursor()
-            c.setPosition(tw._input_pos)
-            c.movePosition(
-                QTextCursor.MoveOperation.End, QTextCursor.MoveMode.KeepAnchor
-            )
-            self.setTextCursor(c)
 
     def wheelEvent(self, event):
+        """Scroll the console output.
+
+        Args:
+            event: The wheel event.
+        """
         super().wheelEvent(event)
 
 

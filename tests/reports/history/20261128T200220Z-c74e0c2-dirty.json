@@ -1,0 +1,19 @@
+{
+  "run_id": "20261128T200220Z-c74e0c2-dirty",
+  "timestamp": "2026-11-28T20:02:20Z",
+  "suites": [
+    "terminal"
+  ],
+  "git_revision": "c74e0c2",
+  "dirty": true,
+  "duration_seconds": 2,
+  "exit_code": 2,
+  "verdict": "INFRASTRUCTURE ERROR",
+  "counts": {
+    "passed": 0,
+    "failed": 0,
+    "skipped": 0,
+    "blocked": 0,
+    "errors": 11
+  }
+}

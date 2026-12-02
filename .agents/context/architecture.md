@@ -179,6 +179,7 @@ pyright_provider.BasedPyrightProvider  ─┘            │
 
 - `RunMenuController` resolves an interpreter (`python_resolver.resolve_project_python`), builds an argv (`ConfigRun.build_command`), and opens a **terminal session** (`TerminalWorkspace.open_command_session`, `terminal_workspace.py:376`) — it never spawns the process itself.
 - `ShellEmulator` (`terminal/Emulator/emulator.py:355`) owns one PTY (`UnixPty` / `WinPty`) plus a daemon `PtyReader` thread. Output is coalesced by a 15 ms GUI-thread timer.
+- The terminal screen is modelled by `EnhancedHistoryScreen` / `EnhancedStream` (`terminal/Emulator/screen_model.py`). It adds the alternate screen buffer (`DECSET 1049`), mouse reporting, bracketed paste, focus reporting, DEC keypad modes and xterm style resizing on top of pyte. `TerminalDisplay` only renders the model and forwards input; it never mutates the screen from user input.
 - `ProblemsWidget` drives four `QThread` workers (`_IndexThread`, `_BatchThread`, `_LiveParseThread`, `_WorkspaceProviderThread`) and marshals results back through Qt signals.
 
 ---
