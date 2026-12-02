@@ -205,8 +205,9 @@ Persistence: `~/.dreamstudio/plugins/plugins.json` — the saved file owns **onl
 | Module | Key API |
 |---|---|
 | `Emulator/emulator.py` | `BasePty` (ABC), `UnixPty`, `WinPty` (needs `pywinpty`), `PtyReader(QObject)` (daemon thread), `ShellEmulator(QObject)` — `raw_output_received`, `process_started/finished/errored`. |
-| `Emulator/terminal_display.py` | pyte-backed screen buffer. |
-| `Emulator/terminal_ui.py` | `TerminalPanel` — tab constants `TAB_SYSTEM_SHELL=0`, `TAB_PROMPTX=1`, `TAB_OUTPUT=2`; `set_theme(bg,fg,sel)`, `set_workspace()`, `close_requested`. |
+| `Emulator/terminal_display.py` | `TerminalDisplay(QWidget)` — renders the screen model, stable absolute-coordinate selection, mouse reporting, bracketed paste; every keystroke is forwarded to the shell. |
+| `Emulator/screen_model.py` | `EnhancedHistoryScreen` (pyte `HistoryScreen` + alternate screen buffer 1049, mouse modes 1000/1002/1003/1005/1006, bracketed paste 2004, focus reporting 1004, xterm style resize) and `EnhancedStream` (adds `ESC =`/`ESC >` keypad modes, enables DEC charset designation). |
+| `Emulator/terminal_ui.py` | `TerminalPanel` — tab constants `TAB_SYSTEM_SHELL=0`, `TAB_PROMPTX=1`, `TAB_OUTPUT=2`; `set_theme(bg,fg,sel)`, `set_workspace()`, `close_requested`. `TerminalEdit(QPlainTextEdit)` — PromptX console view; only the text behind `_input_pos` is editable, the output area is read only. |
 | `Emulator/terminal_workspace.py` | `TerminalWorkspace` — multi-session shell. |
 | `DayDream/daydream.py` + `daydream_commands.py` | DreamScript console UI. |
 | `PythonConsole/console.py` | `PythonShell` — qtconsole/IPython kernel. |
