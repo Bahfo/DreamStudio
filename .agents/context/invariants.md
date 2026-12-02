@@ -22,6 +22,20 @@
 
 ---
 
+### 1a. Cross-platform invariants (Linux X11/Wayland and Windows 10/11)
+
+| # | Invariant | Where |
+|---|---|---|
+| X1 | OS differences live in `editor/utils/platform_support.py`; do not scatter new `sys.platform` branches. | `platform_support.py` |
+| X2 | Never reference POSIX-only names at import time (e.g. `signal.SIGKILL` as a default argument); use `KILL_SIGNAL`. Importing any module must work on Windows. | `tests/platform_test` |
+| X3 | Every text-mode `open()` passes `encoding=` (Windows defaults to cp1252). Enforced by a source guard test. | `tests/platform_test` |
+| X4 | Every background `subprocess` call spreads `**background_process_kwargs()` (UTF-8 output, no console window) or `**hidden_console_kwargs()` (binary output). Enforced by a source guard test. | `tests/platform_test` |
+| X5 | Paths inside QSS `url(...)` use forward slashes (`qss_path`). | `config/resources.py` |
+| X6 | Path-keyed maps normalise keys (`path_key` for diagnostics, `normcase(normpath())` for internal VCS keys): Qt, `os.walk`, git and tools spell Windows paths differently. | `diagnostic_store.py`, `vcs_colors.py` |
+| X7 | Native libraries are found by `shared_library_filenames` (`.dll`/`.dylib`/`.so`); a missing library degrades only its feature. | `inspector/binding.py` |
+| X8 | Terminal: pywinpty is imported as `winpty`, spawned with `dimensions=(rows, cols)`; commands typed into a shell use `format_command_line(argv, shell)` and `submit_key()`. | `emulator.py`, `terminal_workspace.py` |
+| X9 | Windows launcher is `run.bat` (CRLF); `pywinpty` is a `sys_platform == "win32"` requirement. | `run.bat`, `requirements.txt` |
+
 ## 2. Layering & Import Invariants
 
 | # | Invariant | Enforcement / proof |

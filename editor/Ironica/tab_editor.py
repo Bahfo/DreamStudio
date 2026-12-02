@@ -10,6 +10,7 @@ from editor.widgets.QDreamTabEditor import QDreamTabEditor
 
 logger = logging.getLogger(__name__)
 from editor.utils.resource_path import resource_path
+from editor.utils.platform_support import qss_path
 
 from editor.Ironica.code_editor import CodeEditor
 from editor.base.user.trial import FreeTrialWindow
@@ -122,7 +123,7 @@ class DreamTabbedEditor(QDreamTabEditor):
         self.setStyleSheet(
             self._base_tab_style.format(
                 selected_color=selected_color,
-                close_icon=resource_path("assets/menus/close_editor.png"),
+                close_icon=qss_path(resource_path("assets/menus/close_editor.png")),
             )
         )
 
@@ -905,6 +906,60 @@ class DreamTabbedEditor(QDreamTabEditor):
             self._parent.currentDirectory = path
         except Exception:
             pass
+
+    def tab_file_path(self, index: int) -> Optional[str]:
+        """Return the file a tab shows, or ``None`` for untitled and non-file tabs.
+
+        HTML preview tabs report the file they preview.
+
+        Args:
+            index: Tab index.
+
+        Returns:
+            The file path, or ``None``.
+        """
+        widget = self.widget(index)
+        if widget is None:
+            return None
+        code_editor = self._unwrap_code_editor(widget)
+        path = getattr(code_editor, "current_file_path", None) if code_editor is not None else None
+        if path:
+            return path
+        key = getattr(widget, "file_key", "") or ""
+        if key.startswith("__preview_"):
+            return key[len("__preview_") :]
+        if key and not key.startswith("__"):
+            return key
+        return None
+
+    def close_tabs_for_path(self, path: str) -> int:
+        """Close every tab showing *path*, or any file inside it when *path* is a folder.
+
+        Used after a file or folder is deleted, so no tab keeps editing a file that no longer exists.
+        The deletion was already confirmed by the user, so unsaved changes are not prompted for.
+
+        Args:
+            path: The deleted file or folder.
+
+        Returns:
+            The number of tabs closed.
+        """
+        target = self.resolve_key(os.path.abspath(path)) if path else None
+        if not target:
+            return 0
+        prefix = target.rstrip(os.sep) + os.sep
+        closed = 0
+        for index in range(self.count() - 1, -1, -1):
+            tab_path = self.tab_file_path(index)
+            if not tab_path:
+                continue
+            key = self.resolve_key(os.path.abspath(tab_path))
+            if key == target or key.startswith(prefix):
+                self.close_editor(index)
+                closed += 1
+        if closed:
+            logger.info("Closed %d tab(s) for deleted path %s", closed, path)
+        return closed
 
     @staticmethod
     def resolve_key(file_path):

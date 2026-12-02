@@ -152,7 +152,9 @@ tabCloseRequested → _on_close_requested(index)     tab_editor.py:642
 
 **Whenever the tab order or the tab set changes, call `rebuild_dirty_indices()`.** The index-based sets go stale after a reorder or a close. `tab_editor.py` calls it after: `add_new_editor` (558), `close_editor` (770), `save_current_file` (933/938), `save_current_file_as` (954/960), `save_all_files` (990).
 
-The tab bar paints the dirty dot and the lock icon inside `paintEvent` (around line 250-300), using `option.rect.adjusted(...)` to reserve room.
+The tab bar (`editor/widgets/QDreamTabEditor.py`) paints each tab left to right as **[read-only lock] [file-type icon] [title] [close button] [dirty dot]**. The icon comes from `DreamStudioIconProvider` (`file_type_icon`, cached per file name) using `DreamTabbedEditor.tab_file_path`; non-file tabs get no icon. `tabSizeHint` reserves every slot (the dirty-dot slot always, so tabs do not jump) and measures titles with float metrics so they are never elided when space allows.
+
+Deleting a file or folder in the Solution Explorer emits `SolutionExplorer.item_deleted(path)`, wired to `DreamTabbedEditor.close_tabs_for_path`, which closes the file's tab (or every tab inside a deleted folder, including HTML previews) without an unsaved-changes prompt (the delete was already confirmed).
 
 ### 4.3 Dirty also drives diagnostics and git
 

@@ -28,7 +28,8 @@ def _rewrite_qss_urls(content: str, base_dir: str | None = None) -> str:
 
     def _abs(m: re.Match) -> str:
         rel = m.group(1)
-        abs_path = os.path.join(root, rel)
+        # NOTE: Backslashes are escape characters in QSS; Windows paths must use forward slashes.
+        abs_path = os.path.join(root, rel).replace("\\", "/")
         return f"url({abs_path})"
 
     return re.sub(r"url\((?!/)(assets/[^)]+)\)", _abs, content)

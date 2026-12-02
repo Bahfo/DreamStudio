@@ -1,7 +1,64 @@
+"""
+(C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
+
+Custom-painted editor tab bar. Each tab is laid out left to right as:
+[read-only lock] [file-type icon] [file name] [close button] [unsaved-changes dot].
+"""
+
 from editor import *
+
+import math
+
+_FILE_ICON_CACHE: dict[str, QIcon] = {}
+_ICON_PROVIDER = None
+
+
+def file_type_icon(path: str) -> QIcon:
+    """Return the explorer's file-type icon for *path*, cached per file name.
+
+    Args:
+        path: File path (or bare file name) whose type selects the icon.
+
+    Returns:
+        The icon from ``DreamStudioIconProvider``, or an empty icon when unavailable.
+    """
+    global _ICON_PROVIDER
+    key = os.path.basename(path or "").lower()
+    if not key:
+        return QIcon()
+    cached = _FILE_ICON_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        if _ICON_PROVIDER is None:
+            from editor.utils.explorer.icons import DreamStudioIconProvider
+
+            _ICON_PROVIDER = DreamStudioIconProvider()
+        icon = _ICON_PROVIDER.icon(QFileInfo(key))
+    except Exception:
+        icon = QIcon()
+    _FILE_ICON_CACHE[key] = icon
+    return icon
 
 
 class DreamStudioIDETabBar(QTabBar):
+    """Editor tab bar that paints lock, file icon, title, close button and dirty dot.
+
+    Attributes:
+        _dirty_indices: Tab indices whose editor has unsaved changes.
+        _readonly_indices: Tab indices whose editor is read-only.
+    """
+
+    LEFT_PADDING = 12
+    LOCK_WIDTH = 9
+    ICON_SIZE = 16
+    ITEM_SPACING = 6
+    CLOSE_SIZE = 14
+    CLOSE_GAP = 8
+    DOT_SLOT = 14
+    RIGHT_PADDING = 4
+    DOT_RADIUS = 3
+    TAB_HEIGHT = 32
 
     def __init__(self, _parent=None):
         super().__init__(_parent)
@@ -176,12 +233,7 @@ class DreamStudioIDETabBar(QTabBar):
             if update_geometry:
                 rect = self.tabRect(i)
                 if not rect.isNull():
-                    btn_w = 14
-                    btn_h = 14
-                    margin_right = 6
-                    x = rect.right() - btn_w - margin_right
-                    y = rect.center().y() - (btn_h // 2)
-                    new_geo = QRect(x, y, btn_w, btn_h)
+                    new_geo = self._close_button_rect(rect)
                     if button.geometry() != new_geo:
                         button.setGeometry(new_geo)
                     button.raise_()
@@ -203,6 +255,8 @@ class DreamStudioIDETabBar(QTabBar):
     def tabInserted(self, index):
         super().tabInserted(index)
         self._sync_close_buttons()
+        # The tab's file (and so its icon) may only be known right after insertion.
+        QTimer.singleShot(0, self._relayout)
 
     def tabRemoved(self, index):
         super().tabRemoved(index)
@@ -280,51 +334,181 @@ class DreamStudioIDETabBar(QTabBar):
                 rect.right(), rect.top() + 4, rect.right(), rect.bottom() - 4
             )
 
-        text_offset = 0
+        self._draw_tab_contents(painter, index, rect, selected)
+
+        painter.restore()
+
+    def _close_button_rect(self, rect: QRect) -> QRect:
+        """Return where the close button sits inside tab *rect* (left of the dirty-dot slot).
+
+        Args:
+            rect: The tab rectangle.
+
+        Returns:
+            The close button geometry.
+        """
+        x = rect.x() + rect.width() - self.RIGHT_PADDING - self.DOT_SLOT - self.CLOSE_SIZE
+        y = rect.center().y() - self.CLOSE_SIZE // 2
+        return QRect(x, y, self.CLOSE_SIZE, self.CLOSE_SIZE)
+
+    def _tab_file_path(self, index: int) -> Optional[str]:
+        """Return the file shown by tab *index*, if the owning tab widget knows it.
+
+        Args:
+            index: Tab index.
+
+        Returns:
+            The file path, or ``None`` for non-file tabs.
+        """
+        parent = self._parent if self._parent is not None else self.parent()
+        resolver = getattr(parent, "tab_file_path", None)
+        if callable(resolver):
+            try:
+                return resolver(index)
+            except (RuntimeError, IndexError):
+                return None
+        return None
+
+    def tab_icon(self, index: int) -> QIcon:
+        """Return the file-type icon of tab *index*.
+
+        Code editors without a path (untitled buffers) use the generic file icon; tabs that do not
+        show a file (welcome page, settings, tools) have no icon.
+
+        Args:
+            index: Tab index.
+
+        Returns:
+            The icon to draw, possibly null.
+        """
+        path = self._tab_file_path(index)
+        if path:
+            return file_type_icon(path)
+        parent = self._parent if self._parent is not None else self.parent()
+        widget = parent.widget(index) if parent is not None and hasattr(parent, "widget") else None
+        if widget is not None and hasattr(widget, "is_dirty") and hasattr(widget, "isReadOnly"):
+            return file_type_icon(self.tabText(index) or "untitled")
+        return QIcon()
+
+    def _draw_lock(self, painter: QPainter, x: int, center_y: int) -> None:
+        """Draw the read-only padlock with its left edge at *x*.
+
+        Args:
+            painter: Active painter.
+            x: Left edge of the lock.
+            center_y: Vertical centre of the tab.
+        """
+        painter.save()
+        pen = QPen(self._readonly_color)
+        pen.setWidthF(1.5)
+        painter.setPen(pen)
+        lock_y = center_y - 2
+        painter.drawRect(x, lock_y, self.LOCK_WIDTH - 2, 6)
+        painter.drawArc(x + 1, lock_y - 3, self.LOCK_WIDTH - 4, 6, 0 * 16, 180 * 16)
+        painter.restore()
+
+    def _draw_tab_contents(self, painter: QPainter, index: int, rect: QRect, selected: bool) -> None:
+        """Paint lock, file icon, title and dirty dot of one tab.
+
+        Args:
+            painter: Active painter.
+            index: Tab index.
+            rect: Tab rectangle.
+            selected: Whether the tab is the current one.
+        """
+        center_y = rect.center().y()
+        x = rect.left() + self.LEFT_PADDING
+
+        if index in self._readonly_indices:
+            self._draw_lock(painter, x, center_y)
+            x += self.LOCK_WIDTH + self.ITEM_SPACING
+
+        icon = self.tab_icon(index)
+        if not icon.isNull():
+            icon_rect = QRect(x, center_y - self.ICON_SIZE // 2, self.ICON_SIZE, self.ICON_SIZE)
+            icon.paint(painter, icon_rect)
+            x += self.ICON_SIZE + self.ITEM_SPACING
+
+        # NOTE: QRect.right() is the last pixel (left + width - 1); use the exclusive edge so the
+        # title gets exactly the width tabSizeHint() reserved for it and is not elided.
+        right_limit = rect.x() + rect.width() - self.RIGHT_PADDING - self.DOT_SLOT
+        if self.tabsClosable():
+            right_limit -= self.CLOSE_SIZE + self.CLOSE_GAP
+        text_rect = QRect(x, rect.top(), max(0, right_limit - x), rect.height())
+        metrics = QFontMetrics(self.font())
+        title = metrics.elidedText(self.tabText(index), Qt.TextElideMode.ElideRight, text_rect.width())
+        painter.setPen(self._text_selected if selected else self._text_inactive)
+        painter.setFont(self.font())
+        painter.drawText(
+            text_rect,
+            int((Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter).value),
+            title,
+        )
+
         if index in self._dirty_indices:
             painter.save()
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(self._dirty_dot)
-            painter.drawEllipse(QPoint(rect.left() + 10, rect.center().y()), 3, 3)
+            dot_x = rect.x() + rect.width() - self.RIGHT_PADDING - self.DOT_SLOT // 2
+            painter.drawEllipse(QPoint(dot_x, center_y), self.DOT_RADIUS, self.DOT_RADIUS)
             painter.restore()
-            text_offset += 12
 
+    def tabSizeHint(self, index: int) -> QSize:
+        """Return a tab size that fits lock, icon, title, close button and dirty-dot slot.
+
+        Args:
+            index: Tab index.
+
+        Returns:
+            The preferred tab size.
+        """
+        width = self.LEFT_PADDING
         if index in self._readonly_indices:
-            painter.save()
-            pen = QPen(self._readonly_color)
-            pen.setWidthF(1.5)
-            painter.setPen(pen)
-            lock_x = rect.left() + 8 + text_offset
-            lock_y = rect.center().y() - 3
-            painter.drawRect(lock_x, lock_y, 7, 6)
-            painter.drawArc(lock_x + 1, lock_y - 3, 5, 6, 0 * 16, 180 * 16)
-            painter.restore()
-            text_offset += 14
+            width += self.LOCK_WIDTH + self.ITEM_SPACING
+        if not self.tab_icon(index).isNull():
+            width += self.ICON_SIZE + self.ITEM_SPACING
+        width += self._title_width(self.tabText(index))
+        if self.tabsClosable():
+            width += self.CLOSE_GAP + self.CLOSE_SIZE
+        width += self.DOT_SLOT + self.RIGHT_PADDING
+        return QSize(width, self.TAB_HEIGHT)
 
-        option.palette.setColor(
-            QPalette.ColorRole.WindowText,
-            self._text_selected if selected else self._text_inactive,
-        )
+    def _title_width(self, text: str) -> int:
+        """Return the pixel width reserved for a tab title.
 
-        right_reserve = 20 if self.tabsClosable() else 12
-        left_margin = 12 + text_offset
-        option.rect = rect.adjusted(left_margin, 0, -right_reserve, 0)
+        Integer font metrics round fractional advances down, which made titles one pixel too wide
+        for their slot and elided them; the fractional width is rounded up with a small margin.
 
-        option.state &= ~QStyle.StateFlag.State_MouseOver
-        option.state &= ~QStyle.StateFlag.State_HasFocus
+        Args:
+            text: The tab title.
 
-        self.style().drawControl(
-            QStyle.ControlElement.CE_TabBarTabLabel,
-            option,
-            painter,
-            self,
-        )
+        Returns:
+            The width in pixels.
+        """
+        return math.ceil(QFontMetricsF(self.font()).horizontalAdvance(text)) + 2
 
-        painter.restore()
+    def minimumTabSizeHint(self, index: int) -> QSize:
+        """Return the smallest useful tab size (decorations plus a short elided title).
 
-    def tabSizeHint(self, index):
-        size = super().tabSizeHint(index)
-        return QSize(size.width() + 10, 32)
+        Args:
+            index: Tab index.
+
+        Returns:
+            The minimum tab size.
+        """
+        full = self.tabSizeHint(index)
+        title = self._title_width(self.tabText(index))
+        short = self._title_width("M\u2026") * 2
+        return QSize(full.width() - title + min(title, short), self.TAB_HEIGHT)
+
+    def _relayout(self) -> None:
+        """Ask the tab bar to recompute tab sizes after a decoration appeared or disappeared."""
+        try:
+            self.setIconSize(self.iconSize())
+        except RuntimeError:
+            return
+        self.updateGeometry()
+        self.update()
 
     def mark_dirty(self, index: int, is_dirty: bool) -> None:
         if is_dirty:
@@ -336,10 +520,16 @@ class DreamStudioIDETabBar(QTabBar):
             self.update(rect)
 
     def mark_readonly(self, index: int, is_readonly: bool) -> None:
+        changed = (index in self._readonly_indices) != bool(is_readonly)
         if is_readonly:
             self._readonly_indices.add(index)
         else:
             self._readonly_indices.discard(index)
+        if changed:
+            # The lock adds width to the tab, so its size must be recomputed.
+            self._relayout()
+            QTimer.singleShot(0, self._sync_close_buttons)
+            return
         rect = self.tabRect(index)
         if not rect.isNull():
             self.update(rect)
@@ -362,7 +552,11 @@ class DreamStudioIDETabBar(QTabBar):
         self._rebuild_indices("is_dirty", self._dirty_indices)
 
     def rebuild_readonly_indices(self) -> None:
+        before = set(self._readonly_indices)
         self._rebuild_indices("isReadOnly", self._readonly_indices)
+        if before != self._readonly_indices:
+            # Deferred: this also runs from tabLayoutChange, which must not re-enter layout.
+            QTimer.singleShot(0, self._relayout)
 
 
 class QDreamTabEditor(QTabWidget):

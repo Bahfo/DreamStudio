@@ -25,6 +25,8 @@ from editor.utils.etherAI.etherAI import EtherAI
 from editor.Ironica.ui_build import EditorContainer, UtilsContainer
 from editor.base.window_frame import LayoutMetrics, layout_metrics_for
 
+logger = logging.getLogger(__name__)
+
 
 class WorkspaceContainer(QWidget):
     """Main workspace container:"""
@@ -167,6 +169,13 @@ class WorkspaceContainer(QWidget):
             mgr.panel_close_requested.connect(
                 lambda pid, api=self._vertical_menus_api: api.deactivate_panel(pid)
             )
+
+        try:
+            self._solution_explorer.item_deleted.connect(
+                self._text_editor_center.tabs.close_tabs_for_path
+            )
+        except (AttributeError, TypeError) as exc:
+            logger.debug("Explorer deletions are not wired to the tabs: %s", exc)
 
         try:
             problems = self._lower_widget.problems_window

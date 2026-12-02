@@ -6,6 +6,7 @@ Python Debugger Module:
 from editor import *
 
 from editor.widgets.QExitDialog import ErrorDialog
+from editor.utils.platform_support import background_process_kwargs
 
 
 def show_error_message(message, cancel_text):
@@ -45,7 +46,7 @@ def launch_monitor(executable_path: str, process_id: int) -> None:
             [executable_path, str(process_id)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
+            **background_process_kwargs(),
             bufsize=1,
             cwd=os.path.dirname(executable_path) or None,
         )

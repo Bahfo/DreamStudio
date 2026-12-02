@@ -6,6 +6,7 @@ Pure DayDream build commands without Tk dependency for reuse and testing.
 import os
 import shutil
 import subprocess
+from editor.utils.platform_support import background_process_kwargs
 
 
 def compile_file(
@@ -34,7 +35,7 @@ def compile_file(
         result = subprocess.run(
             compilers[language],
             capture_output=True,
-            text=True,
+            **background_process_kwargs(),
             cwd=os.path.dirname(full_path) or None,
             timeout=timeout,
         )

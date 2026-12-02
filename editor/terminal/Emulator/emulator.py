@@ -5,6 +5,8 @@ Terminal Emulator Logic for DreamStudio.
 
 from editor import *
 
+from editor.utils.platform_support import KILL_SIGNAL
+
 try:
     import pty
 
@@ -29,9 +31,21 @@ def _default_shell() -> str:
     return os.environ.get("SHELL", "/bin/bash")
 
 
+def shell_name(shell: str) -> str:
+    """Return the lower-case executable name of *shell*, for Windows or POSIX paths alike.
+
+    Args:
+        shell: Shell path or name (``C:\\Windows\\System32\\cmd.exe``, ``/bin/bash``, ``pwsh``).
+
+    Returns:
+        The file name, e.g. ``cmd.exe`` or ``bash``.
+    """
+    return re.split(r"[\\/]", shell or "")[-1].lower()
+
+
 def _default_shell_args(shell: str) -> list[str]:
     """Return spawn args matching the shell family."""
-    base = os.path.basename(shell).lower()
+    base = shell_name(shell)
     if base in ("powershell.exe", "powershell", "pwsh.exe", "pwsh", "cmd.exe", "cmd"):
         return [shell]
     if "zsh" in base:
@@ -70,7 +84,7 @@ class BasePty(ABC):
         """Close the PTY master fd only (idempotent)."""
 
     @abstractmethod
-    def killpg(self, sig: int = signal.SIGKILL) -> None:
+    def killpg(self, sig: int = KILL_SIGNAL) -> None:
         """Send a signal to the child's process group."""
 
     @abstractmethod
@@ -161,7 +175,7 @@ class UnixPty(BasePty):
                 pass
             self._master_fd = -1
 
-    def killpg(self, sig: int = signal.SIGKILL) -> None:
+    def killpg(self, sig: int = KILL_SIGNAL) -> None:
         """Send *sig* to the child's process group."""
         if self._process is None:
             return
@@ -193,6 +207,31 @@ class UnixPty(BasePty):
         return self._process.pid if self._process else -1
 
 
+def _import_winpty_process():
+    """Return pywinpty's ``PtyProcess`` class.
+
+    The ``pywinpty`` distribution installs the importable module ``winpty``.
+
+    Returns:
+        The ``PtyProcess`` class.
+
+    Raises:
+        RuntimeError: When pywinpty is not installed.
+    """
+    for module_name in ("winpty", "pywinpty"):
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError:
+            continue
+        process = getattr(module, "PtyProcess", None)
+        if process is not None:
+            return process
+    raise RuntimeError(
+        "pywinpty is required on Windows for terminal emulation. "
+        "Install it via: pip install pywinpty"
+    )
+
+
 class WinPty(BasePty):
     """
     Windows specific emulator behavior (Using BasePty)
@@ -210,25 +249,23 @@ class WinPty(BasePty):
         cols: int = 80,
     ) -> int:
         """Spawn the child under Windows pywinpty."""
-        try:
-            from pywinpty import PtyProcess
-        except ImportError as exc:
-            raise RuntimeError(
-                "pywinpty is required on Windows for terminal emulation. "
-                "Install it via: pip install pywinpty"
-            ) from exc
-
+        PtyProcess = _import_winpty_process()
+        # NOTE: pywinpty's API is spawn(argv, cwd, env, dimensions=(rows, cols)); it backs the
+        # terminal with ConPTY on Windows 10 1809+ / Windows 11 and WinPTY on older systems.
         self._proc = PtyProcess.spawn(
             [argv[0]] + list(argv[1:]),
             cwd=cwd,
             env=env,
-            cols=cols,
-            rows=rows,
+            dimensions=(rows, cols),
         )
         return self._proc.pid
 
     def read(self, size: int = 65536) -> bytes:
-        return self._proc.read(size)
+        # NOTE: pywinpty returns already-decoded text; the reader thread expects raw bytes.
+        data = self._proc.read(size)
+        if isinstance(data, str):
+            return data.encode("utf-8", errors="replace")
+        return data
 
     def write(self, data: bytes) -> int:
         text = data.decode("utf-8", errors="replace")
@@ -246,7 +283,7 @@ class WinPty(BasePty):
                 pass
             self._proc = None
 
-    def killpg(self, sig: int = signal.SIGKILL) -> None:
+    def killpg(self, sig: int = KILL_SIGNAL) -> None:
         if self._proc is not None:
             try:
                 self._proc.terminate()
@@ -363,6 +400,7 @@ class ShellEmulator(QObject):
         super().__init__(parent)
         self._pty: BasePty | None = None
         self._reader: PtyReader | None = None
+        self.shell: str = _default_shell()
         self._running = False
         self._buf_lock = threading.Lock()
         self._buf: list[str] = []
@@ -370,8 +408,22 @@ class ShellEmulator(QObject):
         self._batch_timer.setInterval(15)
         self._batch_timer.timeout.connect(self._drain_buffer)
 
-    def start(self, cwd: str | None = None, rows: int = 24, cols: int = 80) -> None:
-        """Spawn the shell and begin reading from its PTY."""
+    def start(
+        self,
+        cwd: str | None = None,
+        rows: int = 24,
+        cols: int = 80,
+        shell: str | None = None,
+    ) -> None:
+        """Spawn the shell and begin reading from its PTY.
+
+        Args:
+            cwd: Working directory of the shell.
+            rows: Initial terminal height in rows.
+            cols: Initial terminal width in columns.
+            shell: Shell executable to run (e.g. ``powershell.exe``); the platform default
+                (``$SHELL`` on Linux/macOS, ``%COMSPEC%`` on Windows) when omitted.
+        """
         if self._running or (self._pty is not None and self._pty.poll() is None):
             try:
                 self.kill()
@@ -387,8 +439,9 @@ class ShellEmulator(QObject):
         else:
             self._pty = UnixPty()
 
-        shell = _default_shell()
+        shell = shell or _default_shell()
         shell_args = _default_shell_args(shell)
+        self.shell = shell
 
         env = os.environ.copy()
         env.setdefault("TERM", "xterm-256color")
@@ -479,7 +532,7 @@ class ShellEmulator(QObject):
         self._batch_timer.stop()
         if self._pty is not None:
             try:
-                self._pty.killpg(signal.SIGKILL)
+                self._pty.killpg(KILL_SIGNAL)
             except Exception:
                 pass
         if self._reader is not None:

@@ -1,5 +1,6 @@
 from editor import *
 import yaml
+from editor.utils.platform_support import background_process_kwargs
 
 logger = logging.getLogger(__name__)
 
@@ -320,7 +321,7 @@ class ProjectBootstrapWorker(QObject):
             shell=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
+            **background_process_kwargs(),
         )
         try:
             start = _time.monotonic()

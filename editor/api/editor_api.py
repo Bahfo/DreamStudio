@@ -485,7 +485,7 @@ class EditorAPI:
                 return
 
         try:
-            with open(qss_file, "r") as file:
+            with open(qss_file, "r", encoding="utf-8") as file:
                 content = file.read()
         except OSError:
             return

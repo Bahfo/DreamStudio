@@ -78,6 +78,9 @@ class SolutionExplorer(PanelShell):
     """
 
     PANEL_OBJECT_NAME = "SolutionExplorer"
+
+    # Emitted with the absolute path of a file or folder after it was deleted from the explorer.
+    item_deleted = pyqtSignal(str)
     FRAME_OBJECT_NAME = "ExplorerFrame"
     TITLE_OBJECT_NAME = "ExplorerTitle"
     DIRECTORY_LABEL_OBJECT_NAME = "ExplorerDirectoryLabel"
@@ -590,13 +593,23 @@ class SolutionExplorer(PanelShell):
     def _menu_delete(self) -> None:
         path = self._selected_path()
         if path:
-            result = ExplorerAPI.delete_item(self, path)
-            if result:
-                self._notify_vcs_activity()
-            else:
-                self._notify_vcs_activity()
-        else:
-            self._notify_vcs_activity()
+            self._delete_path(path)
+        self._notify_vcs_activity()
+
+    def _delete_path(self, path: str) -> bool:
+        """Delete *path* through the explorer API and announce it when it succeeded.
+
+        Args:
+            path: File or folder selected in the explorer.
+
+        Returns:
+            True when the item was deleted.
+        """
+        absolute = os.path.abspath(path)
+        deleted = bool(ExplorerAPI.delete_item(self, path))
+        if deleted:
+            self.item_deleted.emit(absolute)
+        return deleted
 
     def _menu_open_explorer(self) -> None:
         self._run_if_selected(ExplorerAPI.open_in_system_explorer)
@@ -651,7 +664,7 @@ class SolutionExplorer(PanelShell):
         self._notify_vcs_activity()
 
     def _toolbar_delete_item(self) -> None:
-        self._run_if_selected(lambda path: ExplorerAPI.delete_item(self, path))
+        self._run_if_selected(self._delete_path)
         self._notify_vcs_activity()
 
     def _toolbar_refresh(self) -> None:

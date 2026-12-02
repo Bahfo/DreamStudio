@@ -19,6 +19,7 @@ from editor.utils.solution.paths import (
 )
 
 from .scanner import CmakeModel
+from editor.utils.platform_support import hidden_console_kwargs
 
 logger = logging.getLogger("DreamStudio.CMake.Generator")
 
@@ -38,6 +39,7 @@ def _pkg_cflags(package: str) -> list:
             ["pkg-config", "--cflags", key],
             capture_output=True,
             timeout=10,
+            **hidden_console_kwargs(),
         )
     except Exception:
         pass

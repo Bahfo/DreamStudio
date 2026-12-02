@@ -6,7 +6,7 @@ Terminal Emulator Logic for DreamStudio.
 from editor import *
 from editor.utils.resource_path import resource_path
 
-from editor.terminal.Emulator.emulator import ShellEmulator
+from editor.terminal.Emulator.emulator import ShellEmulator, shell_name
 from editor.terminal.Emulator.terminal_display import TerminalDisplay
 
 import shlex
@@ -17,11 +17,44 @@ logger = logging.getLogger(__name__)
 _RUN_COMMAND_DELAY_MS = 250
 
 
-def format_command_line(argv: list[str]) -> str:
-    """Render an argv sequence as a single safely-quoted shell command line."""
-    if sys.platform == "win32":
-        return subprocess.list2cmdline(argv)
-    return shlex.join(argv)
+_POWERSHELL_NAMES = frozenset({"powershell", "powershell.exe", "pwsh", "pwsh.exe"})
+
+
+def format_command_line(
+    argv: list[str], shell: str | None = None, platform: str | None = None
+) -> str:
+    """Render an argv sequence as a single safely-quoted command line for *shell*.
+
+    Args:
+        argv: Program and arguments.
+        shell: Path or name of the interactive shell that will receive the line.
+        platform: ``sys.platform``-style string (defaults to the running platform).
+
+    Returns:
+        A command line using POSIX quoting on Linux/macOS, ``cmd.exe`` quoting on Windows, and
+        PowerShell's call operator when the shell is PowerShell (a quoted program path is
+        otherwise parsed as a plain string there and not executed).
+    """
+    resolved = sys.platform if platform is None else platform
+    if resolved != "win32":
+        return shlex.join(argv)
+    line = subprocess.list2cmdline(argv)
+    if shell_name(shell or "") in _POWERSHELL_NAMES:
+        return f"& {line}"
+    return line
+
+
+def submit_key(platform: str | None = None) -> str:
+    """Return the character that submits a typed line to the terminal's shell.
+
+    Args:
+        platform: ``sys.platform``-style string (defaults to the running platform).
+
+    Returns:
+        ``"\r"`` (the Enter key ConPTY expects) on Windows, ``"\n"`` elsewhere.
+    """
+    resolved = sys.platform if platform is None else platform
+    return "\r" if resolved == "win32" else "\n"
 
 
 class _SessionItem(QWidget):
@@ -245,8 +278,7 @@ class TerminalWorkspace(QWidget):
                     if sys.platform == "win32"
                     else os.environ.get("SHELL", "/bin/bash")
                 )
-        shell_name = os.path.basename(shell)
-        display_name = f"{shell_name}"
+        display_name = re.split(r"[\\/]", shell)[-1]
 
         view = _TerminalView()
         display = view.display
@@ -269,6 +301,7 @@ class TerminalWorkspace(QWidget):
             cwd=cwd or self._default_cwd or self._fallback_workspace_cwd(),
             rows=init_rows,
             cols=init_cols,
+            shell=shell,
         )
 
         self._stack.addWidget(view)
@@ -377,7 +410,7 @@ class TerminalWorkspace(QWidget):
 
         emulator = session["emulator"]
         session_id = self._active_id
-        command_line = format_command_line(argv)
+        command_line = format_command_line(argv, shell=getattr(emulator, "shell", None))
 
         def _submit(attempt: int = 0) -> None:
             if session_id not in self._sessions:
@@ -392,7 +425,7 @@ class TerminalWorkspace(QWidget):
             except Exception:
                 return
             try:
-                emulator.write(command_line + "\n")
+                emulator.write(command_line + submit_key())
             except Exception:
                 if attempt < 4:
                     QTimer.singleShot(

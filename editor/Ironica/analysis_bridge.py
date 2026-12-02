@@ -8,6 +8,7 @@ import tempfile
 import time
 
 from editor import *
+from editor.utils.platform_support import hidden_console_kwargs
 
 from editor.analysis.wire import (
     SPILL_DIR_NAME as _SPILL_DIR_NAME,
@@ -210,6 +211,7 @@ class AnalysisProcess:
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     bufsize=0,
+                    **hidden_console_kwargs(),
                 )
             else:
                 root = self._root_dir()
@@ -228,6 +230,7 @@ class AnalysisProcess:
                     cwd=root,
                     env=env,
                     bufsize=0,
+                    **hidden_console_kwargs(),
                 )
             self._stderr_thread = threading.Thread(
                 target=self._drain_stderr,

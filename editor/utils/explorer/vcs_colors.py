@@ -39,8 +39,11 @@ def build_status_index(repo_root: str, snapshot: Dict[str, str]) -> Dict[str, st
         ):
             continue
         while True:
-            if index.get(current) != MODIFIED_KIND:
-                index[current] = kind
+            # NOTE: Keys are case-normalised so lookups match on case-insensitive file systems
+            # (Windows), where Qt, git and Python can spell the same path differently.
+            key = os.path.normcase(current)
+            if index.get(key) != MODIFIED_KIND:
+                index[key] = kind
             parent = os.path.dirname(current)
             if parent == current:
                 break

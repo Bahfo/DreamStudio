@@ -182,6 +182,22 @@ def _cursor_for_edges(edges: Qt.Edge) -> Qt.CursorShape:
     return Qt.CursorShape.SizeVerCursor
 
 
+def prefers_system_move(platform: Optional[str] = None) -> bool:
+    """Return whether title-bar drags should be handed to the window manager.
+
+    Wayland ignores client-side ``move()``, and on Windows a system move gives the native Aero Snap
+    behaviour (edge tiling, drag-to-top maximize). X11 keeps DreamStudio's original manual drag.
+
+    Args:
+        platform: ``sys.platform``-style string (defaults to the running platform).
+
+    Returns:
+        True on Wayland and Windows.
+    """
+    resolved = sys.platform if platform is None else platform
+    return resolved == "win32" or is_wayland()
+
+
 def start_system_move(window: QWidget) -> bool:
     """Ask the window manager to move *window* interactively.
 

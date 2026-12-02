@@ -152,7 +152,7 @@ class TestWaylandMove:
 
         calls: list[object] = []
         moves: list[object] = []
-        monkeypatch.setattr(title_module, "is_wayland", lambda: True)
+        monkeypatch.setattr(title_module, "prefers_system_move", lambda: True)
         monkeypatch.setattr(title_module, "start_system_move", lambda win: calls.append(win) or True)
         monkeypatch.setattr(qa_window, "move", lambda *args: moves.append(args))
 

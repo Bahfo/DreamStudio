@@ -40,6 +40,7 @@ MACOS_APP_PATHS: tuple[str, ...] = (
 #: exposes them on a Windows host.
 WINDOWS_DETACHED_PROCESS = 0x00000008
 WINDOWS_CREATE_NEW_CONSOLE = 0x00000010
+WINDOWS_CREATE_NEW_PROCESS_GROUP = 0x00000200
 
 
 @dataclass(frozen=True)
@@ -149,7 +150,10 @@ def _spawn_kwargs(platform: str, cwd: str) -> dict:
         "close_fds": True,
     }
     if platform.startswith("win") or platform == "cygwin":
-        kwargs["creationflags"] = WINDOWS_DETACHED_PROCESS | WINDOWS_CREATE_NEW_CONSOLE
+        # NOTE: CreateProcess rejects DETACHED_PROCESS combined with CREATE_NEW_CONSOLE. A new
+        # console plus a new process group gives the terminal its own window and keeps its
+        # Ctrl+C from reaching the IDE.
+        kwargs["creationflags"] = WINDOWS_CREATE_NEW_CONSOLE | WINDOWS_CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
     return kwargs
@@ -187,6 +191,9 @@ def open_native_terminal(
     argv = list(command)
     if resolved_platform == "darwin":
         argv.append(cwd)
+    elif os.path.basename(argv[0]).lower() == "wt.exe":
+        # Windows Terminal opens its profile's starting directory unless told otherwise.
+        argv += ["-d", cwd]
 
     spawn = popen or subprocess.Popen
     try:

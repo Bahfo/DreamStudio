@@ -7,7 +7,7 @@ from editor import *
 
 import logging
 
-from editor.analysis.diagnostic_store import DiagnosticStore
+from editor.analysis.diagnostic_store import DiagnosticStore, path_key
 from editor.analysis.types import Problem, ProblemSeverity
 from editor.utils.resource_path import resource_path
 
@@ -1299,13 +1299,13 @@ class ProblemsWidget(QWidget):
         editor = getattr(self, "_live_editor", None)
         if (
             editor is not None
-            and (getattr(editor, "current_file_path", "") or "") == path
+            and path_key(getattr(editor, "current_file_path", "") or "") == path_key(path)
         ):
             self._store.note_buffer_change(path)
             self._schedule_live_reparse()
         if path.endswith(_python_suffixes()):
             self.request_file(path)
-        self._repaint_paths({path: self._store.problems_for(path)})
+        self._repaint_paths({path_key(path): self._store.problems_for(path)})
 
     def _schedule_live_reparse(self, immediate: bool = False) -> None:
         """Restart the debounce timer for active-buffer analysis."""
@@ -1444,7 +1444,7 @@ class ProblemsWidget(QWidget):
                 editor = self._unwrap_editor(tabs.widget(index))
                 if editor is None:
                     continue
-                path = getattr(editor, "current_file_path", "") or ""
+                path = path_key(getattr(editor, "current_file_path", "") or "")
                 if path in by_path:
                     if self._awaiting_live_result(path):
                         continue
@@ -1455,7 +1455,7 @@ class ProblemsWidget(QWidget):
         live = getattr(self, "_live_editor", None)
         if live is not None and id(live) not in painted:
             try:
-                path = getattr(live, "current_file_path", "") or ""
+                path = path_key(getattr(live, "current_file_path", "") or "")
                 if path in by_path and not self._awaiting_live_result(path):
                     self._paint_editor(live, by_path[path])
             except Exception:

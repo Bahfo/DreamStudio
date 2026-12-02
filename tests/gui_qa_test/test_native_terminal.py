@@ -145,10 +145,33 @@ class TestNativeTerminalLaunch:
         )
         assert result.ok
         assert "start_new_session" not in recorded["kwargs"]
-        assert recorded["kwargs"]["creationflags"] == (
-            native_terminal.WINDOWS_DETACHED_PROCESS
-            | native_terminal.WINDOWS_CREATE_NEW_CONSOLE
+        flags = recorded["kwargs"]["creationflags"]
+        # CreateProcess rejects DETACHED_PROCESS together with CREATE_NEW_CONSOLE.
+        assert flags == (
+            native_terminal.WINDOWS_CREATE_NEW_CONSOLE
+            | native_terminal.WINDOWS_CREATE_NEW_PROCESS_GROUP
         )
+        assert not (
+            flags & native_terminal.WINDOWS_DETACHED_PROCESS
+            and flags & native_terminal.WINDOWS_CREATE_NEW_CONSOLE
+        )
+
+    def test_windows_terminal_starts_in_the_workspace(self, tmp_path: Path):
+        """Windows Terminal is told the starting directory explicitly with ``-d``."""
+        recorded: dict = {}
+
+        def _popen(argv, **kwargs):
+            recorded["argv"] = argv
+            return object()
+
+        result = open_native_terminal(
+            str(tmp_path),
+            platform="win32",
+            which=_which_factory({"wt.exe"}),
+            popen=_popen,
+        )
+        assert result.ok
+        assert recorded["argv"] == ["wt.exe", "-d", str(tmp_path)]
 
     def test_macos_launch_passes_the_directory(self, tmp_path: Path):
         """macOS receives the working directory as a command argument."""

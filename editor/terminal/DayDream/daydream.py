@@ -162,7 +162,7 @@ def main_terminal():
 
                 if cmd == "addfile":
                     os.makedirs(path, exist_ok=True)
-                    open(full_path, "w").close()
+                    open(full_path, "w", encoding="utf-8").close()
                     terminal_textbox.insert(tk.END, "\nFile created")
 
                 elif cmd == "deletefile":

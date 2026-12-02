@@ -12,6 +12,7 @@ import subprocess
 from typing import List, Optional, Tuple
 
 from ..models import CppCompletion
+from editor.utils.platform_support import hidden_console_kwargs
 
 logger = logging.getLogger("DreamStudio.Cpp.Includes")
 
@@ -85,6 +86,7 @@ def system_include_dirs() -> List[str]:
                 input=b"",
                 capture_output=True,
                 timeout=10,
+                **hidden_console_kwargs(),
             )
         except Exception:
             continue
