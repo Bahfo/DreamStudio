@@ -710,3 +710,15 @@
 - **Console**: `tests/reports/runs/20261202T175230Z-937d033-dirty/console.log`
 - **Summary**: `tests/reports/runs/20261202T175230Z-937d033-dirty/summary.json`
 
+## 20261202T184105Z-e6d4c9a-dirty
+
+- **Timestamp**: 2026-12-02T18:41:05Z
+- **Suites**: terminal
+- **Git**: e6d4c9a (dirty)
+- **Duration**: 27s
+- **Verdict**: FAILED
+- **Passed**: 137 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261202T184105Z-e6d4c9a-dirty/report.md`
+- **Console**: `tests/reports/runs/20261202T184105Z-e6d4c9a-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261202T184105Z-e6d4c9a-dirty/summary.json`
+

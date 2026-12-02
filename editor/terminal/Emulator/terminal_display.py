@@ -10,6 +10,8 @@ accepts typed text while a prompt is active.
 
 from editor import *
 
+import math
+
 from pyte.screens import Char
 from assets.fonts.font_strapper import Fonts
 
@@ -911,8 +913,8 @@ class TerminalDisplay(QWidget):
 
         width = self.width()
         height = self.height()
-        if self._backing_store is None or self._backing_store.size() != self.size():
-            self._backing_store = QPixmap(self.size())
+        if self._backing_store_stale():
+            self._backing_store = self._create_backing_store()
             damaged = QRect(0, 0, width, height)
         else:
             damaged = event.rect()
@@ -1045,6 +1047,49 @@ class TerminalDisplay(QWidget):
         char_obj = self._screen.buffer.get(cursor_y, {}).get(cursor_x)
         painter.setPen(QPen(self._bg))
         painter.drawText(cx, cy + baseline, self._char_data(char_obj))
+
+    def _device_pixel_ratio(self) -> float:
+        """Return the widget's device-pixel ratio, guarding against invalid values.
+
+        Returns:
+            The ratio between physical and logical pixels (1.0 when unknown).
+        """
+        dpr = self.devicePixelRatioF()
+        return dpr if dpr > 0 else 1.0
+
+    def _backing_store_stale(self) -> bool:
+        """Return whether the backing store must be recreated for the current size or scaling.
+
+        Returns:
+            True when there is no store, or its logical size or device-pixel ratio no longer match.
+        """
+        store = self._backing_store
+        if store is None:
+            return True
+        if abs(store.devicePixelRatio() - self._device_pixel_ratio()) > 1e-6:
+            return True
+        return store.deviceIndependentSize().toSize() != self.size()
+
+    def _create_backing_store(self) -> QPixmap:
+        """Create a backing store at the screen's physical resolution.
+
+        NOTE: A store sized in logical pixels is stretched by the compositor on scaled displays
+        (HiDPI, or 125%/150% fractional scaling as used on Linux Mint/Cinnamon), which renders the
+        terminal text blurry. Allocating ``size * devicePixelRatio`` pixels and tagging the pixmap
+        with that ratio keeps all painting in logical coordinates while glyphs are rasterized at full
+        resolution.
+
+        Returns:
+            A pixmap covering the widget at device resolution.
+        """
+        dpr = self._device_pixel_ratio()
+        physical = QSize(
+            max(1, math.ceil(self.width() * dpr)), max(1, math.ceil(self.height() * dpr))
+        )
+        store = QPixmap(physical)
+        store.setDevicePixelRatio(dpr)
+        store.fill(self._bg)
+        return store
 
     def _blit(self) -> None:
         """Copy the backing store onto the widget."""
