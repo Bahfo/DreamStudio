@@ -297,12 +297,18 @@ class TerminalWorkspace(QWidget):
             init_cols = max(20, display.width() // max(1, display._cw))
             init_rows = max(5, display.height() // max(1, display._ch))
 
-        emulator.start(
-            cwd=cwd or self._default_cwd or self._fallback_workspace_cwd(),
-            rows=init_rows,
-            cols=init_cols,
-            shell=shell,
-        )
+        try:
+            emulator.start(
+                cwd=cwd or self._default_cwd or self._fallback_workspace_cwd(),
+                rows=init_rows,
+                cols=init_cols,
+                shell=shell,
+            )
+        except RuntimeError as exc:
+            # NOTE: An exception escaping this Qt slot aborts the whole IDE under PyQt6 (invariant
+            # E-2); the session stays open and shows the reason instead.
+            logger.error("Terminal session could not start: %s", exc)
+            display.feed(f"[DreamStudio] {exc}\r\n")
 
         self._stack.addWidget(view)
 

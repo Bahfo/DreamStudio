@@ -159,7 +159,8 @@ And verify the plugin's `plugin.json` / `provider.py` and its `create_provider()
 
 The PTY reader is a daemon thread feeding a ~15 ms GUI-thread timer. If output is missing:
 - check `editor/terminal/Emulator/emulator.py` for the reader thread,
-- on Windows confirm `pywinpty` is installed (it is **not** in `requirements.txt`).
+- on Windows confirm `pywinpty` is installed in `venv` (it is a `sys_platform == "win32"` line in
+  `requirements.txt`, but a venv created by `run.bat` starts empty).
 
 ### 5.7 A stale import hub
 
