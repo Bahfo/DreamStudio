@@ -89,6 +89,14 @@ class PanelShell(QWidget):
         self._default_width = default_width
         self._vertical_menus_api = vertical_menus_api
 
+    def set_default_width(self, width: int) -> None:
+        """Change the width used when the panel is docked back or floated.
+
+        Args:
+            width: New default width in pixels.
+        """
+        self._default_width = int(width)
+
     @classmethod
     def make_overflow_button(cls, parent=None):
         """Shared overflow/dropdown button for panel headers."""
@@ -278,7 +286,9 @@ class PanelShell(QWidget):
                 return
             target = max(self._default_width, self.minimumWidth())
             if sizes[self._splitter_index] < target:
-                delta = max(0, min(target - sizes[self._splitter_index], sizes[1]))
+                center = splitter.widget(1)
+                center_min = center.minimumWidth() if center is not None else 0
+                delta = max(0, min(target - sizes[self._splitter_index], sizes[1] - center_min))
                 if delta > 0:
                     sizes[1] -= delta
                     sizes[self._splitter_index] += delta

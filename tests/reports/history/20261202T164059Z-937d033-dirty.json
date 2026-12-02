@@ -1,0 +1,19 @@
+{
+  "run_id": "20261202T164059Z-937d033-dirty",
+  "timestamp": "2026-12-02T16:40:59Z",
+  "suites": [
+    "editor"
+  ],
+  "git_revision": "937d033",
+  "dirty": true,
+  "duration_seconds": 4,
+  "exit_code": 1,
+  "verdict": "FAILED",
+  "counts": {
+    "passed": 66,
+    "failed": 1,
+    "skipped": 1,
+    "blocked": 0,
+    "errors": 0
+  }
+}

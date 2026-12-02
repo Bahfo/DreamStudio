@@ -12,6 +12,11 @@ from editor.base.statusBar import StatusBar
 from editor.base.optionsBar import OptionsMenu
 from editor.base.verticalBar import VerticalSidebar
 from editor.base.titleBar import DreamStudioTitleBar
+from editor.base.window_frame import (
+    FramelessWindowController,
+    fit_minimum_to_screen,
+    prime_normal_geometry,
+)
 from editor.utils.toast_manager.toast_manager import ToastManager
 from editor.utils.notifications.notification_manager import get_notification_manager
 
@@ -39,6 +44,9 @@ class DreamStudio(MenusAPI, EditorAPI, QMainWindow):
 
         self.setup_layout()
 
+        self._frame_controller = FramelessWindowController(self)
+        prime_normal_geometry(self)
+
         self.ui_ready.connect(self._on_ui_ready)
 
         theme_content = self._registry.get("theme_content") if self._registry else None
@@ -50,6 +58,23 @@ class DreamStudio(MenusAPI, EditorAPI, QMainWindow):
         else:
             self._current_theme_name = "dark"
             self._parse_styleSheet(resource_path("editor/qss/dark.qss"))
+
+        self.adapt_to_screen()
+
+    def adapt_to_screen(self) -> None:
+        """Re-derive panel and dock sizes from the current screen and keep the window inside it.
+
+        Called at construction and whenever the window moves to another screen or the screen's
+        usable area changes (resolution, scaling, panels).
+        """
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        hero = getattr(self, "hero_window", None)
+        if screen is not None and hero is not None and hasattr(hero, "apply_screen_metrics"):
+            try:
+                hero.apply_screen_metrics(screen.availableGeometry())
+            except Exception as exc:
+                logger.debug("Screen metrics not applied: %s", exc)
+        fit_minimum_to_screen(self)
 
     def setup_layout(self) -> None:
         self.main_layout = self._build_main_layout()
@@ -371,6 +396,11 @@ class DreamStudio(MenusAPI, EditorAPI, QMainWindow):
         """Handle the main window becoming visible."""
 
         super().showEvent(event)
+
+        try:
+            self._frame_controller.attach()
+        except Exception as exc:
+            logger.debug("Frameless window controller not attached: %s", exc)
 
         if self._pending_toast_notifications:
             QTimer.singleShot(0, self._flush_pending_toasts)

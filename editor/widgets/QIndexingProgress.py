@@ -6,6 +6,38 @@ Indexing progress indicator for DreamStudio.
 from editor import *
 
 
+class _ElidingLabel(QLabel):
+    """Single-line label that elides its text instead of forcing its full width.
+
+    The full text stays available through ``text()`` and the tooltip, so narrow
+    screens never have to widen the window to fit a status message.
+    """
+
+    MIN_WIDTH = 40
+
+    def minimumSizeHint(self) -> QSize:
+        """Return a small minimum so the status bar can shrink.
+
+        Returns:
+            The minimum size, capped at ``MIN_WIDTH`` pixels wide.
+        """
+        hint = super().minimumSizeHint()
+        return QSize(min(hint.width(), self.MIN_WIDTH), hint.height())
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Draw the text elided to the available width.
+
+        Args:
+            event: The paint event.
+        """
+        rect = self.contentsRect()
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, rect.width())
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+        painter.drawText(rect, int((self.alignment() | Qt.AlignmentFlag.AlignVCenter).value), text)
+        painter.end()
+
+
 class IndexingProgress(QWidget):
     """Determinate progress indicator for background indexing jobs."""
 
@@ -18,7 +50,7 @@ class IndexingProgress(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        self.label = QLabel(self)
+        self.label = _ElidingLabel(self)
         self.label.setObjectName("IndexingProgressLabel")
         layout.addWidget(self.label)
 
@@ -27,7 +59,9 @@ class IndexingProgress(QWidget):
         self.bar.setRange(0, 100)
         self.bar.setValue(0)
         self.bar.setTextVisible(True)
-        self.bar.setFixedWidth(140)
+        self.bar.setMinimumWidth(60)
+        self.bar.setMaximumWidth(140)
+        self.bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.bar.setFixedHeight(6)
         layout.addWidget(self.bar)
 
@@ -40,6 +74,7 @@ class IndexingProgress(QWidget):
         self.label.setText(
             message or "Please wait while DreamStudio indexes the repository"
         )
+        self.label.setToolTip(self.label.text())
         self.bar.setValue(0)
         self.show()
 

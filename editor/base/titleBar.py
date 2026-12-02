@@ -2,6 +2,7 @@ from editor import *
 from editor.utils.resource_path import resource_path
 
 from editor.utils.tools.commands_window import CommandWindow
+from editor.base.window_frame import ensure_restorable_geometry, is_wayland, start_system_move
 
 import logging
 
@@ -157,6 +158,9 @@ class DreamStudioTitleBar(QWidget):
         layout.addWidget(self.icon_btn)
 
         self.menubar = QMenuBar(self)
+        # NOTE: Preferred (not Minimum) lets narrow screens shrink the bar; QMenuBar then moves the
+        # menus that do not fit into its built-in extension button instead of widening the window.
+        self.menubar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         layout.addWidget(self.menubar)
         layout.addSpacing(30)
 
@@ -200,11 +204,50 @@ class DreamStudioTitleBar(QWidget):
 
         self.load_menus_from_json(resource_path("editor/base/json/menus.json"))
         self._update_menu_state(False)
+        self._fit_text_buttons()
 
         try:
             QApplication.clipboard().dataChanged.connect(self.refresh_action_states)
         except (TypeError, RuntimeError):
             pass
+
+    _TEXT_BUTTON_MIN_SIZES: dict[str, tuple[int, int]] = {
+        "icon_btn": (120, 30),
+        "free_trial_btn": (115, 25),
+    }
+
+    def _fit_text_buttons(self) -> None:
+        """Size the text buttons to their font, never below their original geometry.
+
+        The original fixed sizes fit the bundled fonts; desktops that substitute a wider family
+        (e.g. KDE) would otherwise clip the labels ("DreamStudi").
+        """
+        try:
+            max_height = max(1, self.height() - 4)
+        except RuntimeError:
+            return
+        for name, (min_w, min_h) in self._TEXT_BUTTON_MIN_SIZES.items():
+            button = getattr(self, name, None)
+            if button is None:
+                continue
+            try:
+                button.ensurePolished()
+                hint = button.sizeHint()
+                width = max(min_w, hint.width())
+                height = max(min_h, min(hint.height(), max_height))
+                button.setFixedSize(width, height)
+            except RuntimeError:
+                continue
+
+    def changeEvent(self, event: QEvent) -> None:
+        """Re-fit the text buttons when the font or stylesheet changes.
+
+        Args:
+            event: The change event.
+        """
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            QTimer.singleShot(0, self._fit_text_buttons)
 
     def _build_control_button(self, text, callback, layout):
         btn = QPushButton(text)
@@ -528,6 +571,7 @@ class DreamStudioTitleBar(QWidget):
         win = self.window()
         if win.isMaximized():
             win.showNormal()
+            self._restore_normal_geometry(win)
             self.btn_maximize.setText("◻")
             return
 
@@ -537,6 +581,17 @@ class DreamStudioTitleBar(QWidget):
 
         win.showMaximized()
         self.btn_maximize.setText("❐")
+
+    @staticmethod
+    def _restore_normal_geometry(win: QWidget) -> None:
+        """Make sure an un-maximized window gets a usable, non-screen-sized geometry.
+
+        Args:
+            win: The top-level window that was just restored.
+        """
+        ensure_restorable_geometry(win)
+        # NOTE: Some compositors (e.g. KWin on Wayland) apply the state change asynchronously.
+        QTimer.singleShot(0, lambda: ensure_restorable_geometry(win))
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -556,12 +611,19 @@ class DreamStudioTitleBar(QWidget):
     def mouseMoveEvent(self, event):
         win = self.window()
         if self.offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            # NOTE: Wayland compositors ignore client-side move(); the drag (including
+            # drag-to-restore from maximized) must be handed to the compositor instead.
+            if is_wayland() and start_system_move(win):
+                self.offset = None
+                event.accept()
+                return
             if win.isMaximized():
                 cursor_x = event.globalPosition().toPoint().x()
                 max_width = win.width()
                 width_ratio = cursor_x / max_width
 
                 win.showNormal()
+                ensure_restorable_geometry(win)
                 normal_width = win.width()
                 new_x = int(cursor_x - (normal_width * width_ratio))
                 new_y = event.globalPosition().toPoint().y() - self.offset.y()

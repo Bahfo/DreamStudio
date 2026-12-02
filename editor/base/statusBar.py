@@ -3,6 +3,7 @@ from editor.utils.resource_path import resource_path
 
 from editor.widgets.QToolButton import ToolbarButton
 from editor.widgets.QIndexingProgress import IndexingProgress
+from editor.base.window_frame import bind_popup_to_anchor
 from editor.utils.git_control.git_control import *
 
 DIAGNOSTIC_GROUPS = (
@@ -62,6 +63,10 @@ class StatusBar(QFrame):
         self.setObjectName("StatusBar")
         self.setFrameShape(QFrame.Shape.Panel)
         self.setFixedHeight(25)
+        # NOTE: The status bar must never dictate the window's minimum width; on narrow or
+        # scaled screens its fixed items would push the IDE past the screen edge.
+        self.setMinimumWidth(1)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self._branch_menu_no_repo_notified = False
         statusbar_layout = QHBoxLayout(self)
         statusbar_layout.setAlignment(
@@ -156,6 +161,8 @@ class StatusBar(QFrame):
         self.bootstrap_progress.hide()
         progress_container_layout.addWidget(self.bootstrap_progress)
         statusbar_layout.addWidget(self.bootstrap_progress_container)
+        # The slot only takes space while a bootstrap step is actually reporting progress.
+        self.bootstrap_progress_container.hide()
 
         self.indexing_bar = IndexingProgress(self)
         self.indexing_bar.setObjectName("indexingProgress")
@@ -216,6 +223,7 @@ class StatusBar(QFrame):
             self.statusBtn.setMaximumSize(16777215, 23)
         self.statusBtn.setText(f"  {message}")
         self.statusBtn.setToolTip(f"Step: {step_name}")
+        self.bootstrap_progress_container.show()
         self.bootstrap_progress.show()
         popup = getattr(self, "_bootstrap_popup", None)
         if popup is not None and popup.isVisible():
@@ -223,6 +231,7 @@ class StatusBar(QFrame):
 
     def set_bootstrap_finished(self, success: bool) -> None:
         self.bootstrap_progress.hide()
+        self.bootstrap_progress_container.hide()
         if self._saved_btn_fixed is not None:
             w = self._saved_btn_fixed
             self._saved_btn_fixed = None
@@ -255,6 +264,7 @@ class StatusBar(QFrame):
         popup_y = btn_pos.y() - popup.height() - 4
         if popup_y < screen.top():
             popup_y = btn_pos.y() + self.statusBtn.height() + 4
+        bind_popup_to_anchor(popup, self.statusBtn)
         popup.move(popup_x, popup_y)
         popup.show()
         self._bootstrap_popup = popup

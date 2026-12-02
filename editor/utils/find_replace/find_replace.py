@@ -6,6 +6,7 @@ Find/Replace Widget for Global Solution Find and Replace.
 from editor import *
 
 from editor.utils.find_replace.search_engine import SearchWorker, DEFAULT_IGNORED_DIRS
+from editor.base.window_frame import bind_popup_to_anchor
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +156,7 @@ class FindReplace(QFrame):
         """Displays the popup precisely below the hanging widget."""
         corner_left = self._hang_widget.rect().bottomLeft()
         global_pos = self._hang_widget.mapToGlobal(corner_left)
+        bind_popup_to_anchor(self, self._hang_widget)
         self.move(global_pos)
         self.show()
 

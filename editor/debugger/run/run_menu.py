@@ -414,7 +414,8 @@ class RunMenuController:
         if not lower.isVisible():
             lower._stack.setCurrentWidget(panel)
             lower.setVisible(True)
-            self._window.hero_window._main_vertical_splitter.setSizes([600, 400])
+            hero = self._window.hero_window
+            hero._main_vertical_splitter.setSizes(hero.lower_dock_sizes())
         panel.switch_tab(TAB_SYSTEM_SHELL)
 
     def _notify_error(self, title: str, message: str) -> None:

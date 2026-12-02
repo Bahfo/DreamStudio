@@ -10,6 +10,8 @@ import re
 from typing import Optional
 
 from PyQt6.QtCore import QEvent, QPoint, QTimer, Qt, QSize, pyqtSignal
+
+from editor.base.window_frame import bind_popup_to_anchor, popup_window_flags
 from PyQt6.QtGui import (
     QColor,
     QPalette,
@@ -93,7 +95,7 @@ class DocumentationFlyout(QFrame):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(
             parent,
-            Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint,
+            popup_window_flags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint),
         )
 
         self.setObjectName("documentationFlyout")
@@ -555,6 +557,7 @@ class DocumentationFlyout(QFrame):
         is used as a fallback.
         """
         self._update_size()
+        bind_popup_to_anchor(self)
 
         # Determine the target screen. Use the screen containing the anchor
         # position; if the anchor lies in a dead zone between screens, fall

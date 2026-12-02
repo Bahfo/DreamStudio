@@ -11,6 +11,14 @@ from editor.Ironica.utils.hover_controller import HoverController
 from editor.Ironica.utils.completion import CompletionController
 from editor.Ironica.utils.debug_frame import StackInfoFrame
 from editor.Ironica.analysis_worker import AnalysisManager
+from editor.Ironica.document_io import (
+    EOL_CR,
+    EOL_CRLF,
+    EOL_LF,
+    DocumentFormat,
+    read_document,
+    write_document,
+)
 from editor.Ironica.right_click import RightClickMenu
 from editor.Ironica.regex import *
 
@@ -84,6 +92,7 @@ class CodeEditor(QsciScintilla):
         self._lexer = None
         self._parent = _parent
         self.current_file_path = None
+        self._document_format = DocumentFormat(eol=self._eol_from_mode(self.eolMode()))
         self._navigation_manager = None
         self._font_size = 10
         self._is_dirty = False
@@ -1175,10 +1184,14 @@ class CodeEditor(QsciScintilla):
         """Set the editor font family or QFont instance."""
         if isinstance(font, QFont):
             self._font = QFont(font)
+            if not Fonts.is_installed(self._font.family()):
+                self._font.setFamily(Fonts.resolve_family(self._font.family(), monospace=True))
         else:
-            self._font = QFont()
-            self._font.setFamilies([str(font), "Consolas", "Courier New", "monospace"])
-            self._font.setStyleHint(QFont.StyleHint.Monospace)
+            # NOTE: Scintilla receives the family *name*; an uninstalled name makes fontconfig pick
+            # a proportional face on some desktops (e.g. Fedora KDE) and glyphs overlap.
+            self._font = Fonts.monospace([str(font), "Consolas", "Courier New"], self.font_size)
+        self._font.setStyleHint(QFont.StyleHint.Monospace)
+        self._font.setFixedPitch(True)
 
         self._font.setPointSize(self.font_size)
         self.setFont(self._font)
@@ -2214,19 +2227,18 @@ class CodeEditor(QsciScintilla):
         if not path_obj.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
 
-        content = None
-        for encoding in ("utf-8", "utf-8-sig", None):
-            try:
-                kwargs = {"encoding": encoding} if encoding else {}
-                with open(file_path, "r", **kwargs) as f:
-                    content = f.read()
-                break
-            except (UnicodeDecodeError, LookupError):
-                continue
-
-        if content is None:
-            with open(file_path, "rb") as f:
-                content = f.read().decode("utf-8", errors="replace")
+        # NOTE: Line endings are kept untranslated so CRLF/CR/mixed files round-trip byte-exactly;
+        # the encoding (including a UTF-8 BOM) is remembered and reused on save.
+        content, document_format = read_document(
+            file_path, default_eol=self._eol_from_mode(self.eolMode())
+        )
+        self._document_format = document_format
+        if document_format.lossy:
+            logger.warning(
+                "%s is not valid UTF-8 or %s; undecodable bytes were replaced",
+                file_path,
+                document_format.encoding,
+            )
 
         self.current_file_path = file_path
         self.file_path_changed.emit(file_path)
@@ -2241,6 +2253,7 @@ class CodeEditor(QsciScintilla):
         self.blockSignals(True)
         try:
             self.setText(content)
+            self.setEolMode(self._eol_mode_for(document_format.eol))
         finally:
             self.blockSignals(False)
         self.setModified(False)
@@ -2340,9 +2353,10 @@ class CodeEditor(QsciScintilla):
             dialog.exec()
             return False
         try:
-            content = self.text()
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(content)
+            previous_format = self._document_format
+            written_format = write_document(file_path, self.text(), previous_format)
+            self._document_format = written_format
+            self._report_format_change(file_path, previous_format, written_format)
             self.current_file_path = file_path
             self.file_path_changed.emit(file_path)
             self.setModified(False)
@@ -2366,6 +2380,79 @@ class CodeEditor(QsciScintilla):
         except OSError as exc:
             logger.error("Save failed for %s: %s", file_path, exc)
             return False
+
+    @property
+    def document_format(self) -> DocumentFormat:
+        """Return the on-disk format (encoding, BOM, line ending) of the loaded document.
+
+        Returns:
+            The format used when the document is saved.
+        """
+        return self._document_format
+
+    @staticmethod
+    def _eol_mode_for(eol: str) -> QsciScintilla.EolMode:
+        """Map a line-ending string to the matching Scintilla EOL mode.
+
+        Args:
+            eol: ``"\n"``, ``"\r\n"`` or ``"\r"``.
+
+        Returns:
+            The corresponding ``QsciScintilla.EolMode``.
+        """
+        if eol == EOL_CRLF:
+            return QsciScintilla.EolMode.EolWindows
+        if eol == EOL_CR:
+            return QsciScintilla.EolMode.EolMac
+        return QsciScintilla.EolMode.EolUnix
+
+    @staticmethod
+    def _eol_from_mode(mode: QsciScintilla.EolMode) -> str:
+        """Map a Scintilla EOL mode to its line-ending string.
+
+        Args:
+            mode: The editor's EOL mode.
+
+        Returns:
+            The corresponding line-ending string.
+        """
+        if mode == QsciScintilla.EolMode.EolWindows:
+            return EOL_CRLF
+        if mode == QsciScintilla.EolMode.EolMac:
+            return EOL_CR
+        return EOL_LF
+
+    @staticmethod
+    def _report_format_change(
+        file_path: str, previous: DocumentFormat, written: DocumentFormat
+    ) -> None:
+        """Tell the user when a save could not keep the document's original format.
+
+        Args:
+            file_path: The saved file.
+            previous: Format the document was loaded with.
+            written: Format actually written.
+        """
+        messages = []
+        if written.encoding != previous.encoding:
+            messages.append(
+                f"'{os.path.basename(file_path)}' contains characters that cannot be stored as "
+                f"{previous.encoding}; it was saved as {written.encoding}."
+            )
+        if previous.lossy:
+            messages.append(
+                f"'{os.path.basename(file_path)}' was not valid text when opened; undecodable "
+                "bytes were saved as replacement characters."
+            )
+        if not messages:
+            return
+        logger.warning("%s", " ".join(messages))
+        try:
+            from editor.utils.notifications.notification_manager import get_notification_manager
+
+            get_notification_manager().add_warning("File Encoding", " ".join(messages), "Editor")
+        except Exception:
+            pass
 
     def _notify_provider_file_saved(self, file_path: str) -> None:
         """Notify the current provider that a file was saved (for incremental indexing)."""

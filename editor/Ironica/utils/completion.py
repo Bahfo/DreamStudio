@@ -7,6 +7,7 @@ from __future__ import annotations
 from editor import *
 from editor.Ironica import completion_profile as _profile
 from editor.utils.resource_path import resource_path
+from editor.base.window_frame import bind_popup_to_anchor
 
 logger = logging.getLogger("DreamStudio.Completion")
 
@@ -1563,6 +1564,7 @@ class CompletionController(QObject):
         )
 
         x = max(0, x)
+        bind_popup_to_anchor(self.popup, self.editor)
         caret = self.editor.mapToGlobal(QPoint(x, y))
         below = self.editor.mapToGlobal(QPoint(x, y + line_height + 3))
         above = self.editor.mapToGlobal(QPoint(x, y - self.popup.height() - 3))
