@@ -12,6 +12,7 @@ import shlex
 import shutil
 import subprocess
 import time
+from editor.utils.platform_support import hidden_console_kwargs
 
 logger = logging.getLogger("DreamStudio.CMake.BuildDB")
 
@@ -181,6 +182,7 @@ def ensure_compile_commands(cmake_root: str, build_dir: str) -> str | None:
             ],
             capture_output=True,
             timeout=_MAX_RECONFIGURE_SECONDS,
+            **hidden_console_kwargs(),
         )
     except Exception as exc:
         logger.debug("cmake reconfigure failed for %s: %s", build_dir, exc)

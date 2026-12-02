@@ -2,7 +2,11 @@ from editor import *
 from editor.utils.resource_path import resource_path
 
 from editor.utils.tools.commands_window import CommandWindow
-from editor.base.window_frame import ensure_restorable_geometry, is_wayland, start_system_move
+from editor.base.window_frame import (
+    ensure_restorable_geometry,
+    prefers_system_move,
+    start_system_move,
+)
 
 import logging
 
@@ -611,9 +615,9 @@ class DreamStudioTitleBar(QWidget):
     def mouseMoveEvent(self, event):
         win = self.window()
         if self.offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            # NOTE: Wayland compositors ignore client-side move(); the drag (including
-            # drag-to-restore from maximized) must be handed to the compositor instead.
-            if is_wayland() and start_system_move(win):
+            # NOTE: Wayland compositors ignore client-side move(), and Windows only offers Aero
+            # Snap for system moves; there the drag (including drag-to-restore) goes to the WM.
+            if prefers_system_move() and start_system_move(win):
                 self.offset = None
                 event.accept()
                 return

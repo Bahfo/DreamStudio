@@ -60,6 +60,8 @@ zip             Creates a zip archive
 
 from editor import *
 import psutil
+
+from editor.utils.platform_support import KILL_SIGNAL, background_process_kwargs
 import datetime
 
 
@@ -141,7 +143,7 @@ class CommandLine(cmd.Cmd):
         try:
             result = subprocess.run(
                 cmd_list,
-                text=True,
+                **background_process_kwargs(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 cwd=self._workspace_default() or None,
@@ -629,7 +631,7 @@ class CommandLine(cmd.Cmd):
                     return "Error 54: Refusing to kill the parent process."
             except Exception:
                 pass
-            sig = signal.SIGKILL if "force" in args else signal.SIGTERM
+            sig = KILL_SIGNAL if "force" in args else signal.SIGTERM
             os.kill(pid, sig)
             return f"Process {pid} terminated."
         except ValueError:
@@ -652,7 +654,7 @@ class CommandLine(cmd.Cmd):
             param = "-n" if sys.platform == "win32" else "-c"
             result = subprocess.run(
                 ["ping", param, str(count), host],
-                text=True,
+                **background_process_kwargs(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 timeout=30,
@@ -766,7 +768,7 @@ class CommandLine(cmd.Cmd):
         try:
             if not os.path.exists("/proc/net/arp"):
                 return "Error 70: Network scanning is not supported on this platform."
-            with open("/proc/net/arp") as f:
+            with open("/proc/net/arp", encoding="utf-8") as f:
                 lines = f.readlines()
             if len(lines) < 2:
                 return "Error 70: No ARP entries found. The network may be unavailable."

@@ -11,6 +11,7 @@ import os
 import shlex
 import subprocess
 from typing import List, Optional
+from editor.utils.platform_support import hidden_console_kwargs
 
 logger = logging.getLogger("DreamStudio.CPP.Args")
 _DEFAULTS: tuple[str, ...] = ("-x", "c++", "-std=c++20")
@@ -183,6 +184,7 @@ def resource_args() -> List[str]:
                 [driver, "-print-resource-dir"],
                 capture_output=True,
                 timeout=5,
+                **hidden_console_kwargs(),
             )
         except Exception:
             continue

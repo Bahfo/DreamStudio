@@ -93,7 +93,7 @@ The built-in AST walker (`editor/analysis/walker.py`) is the **baseline** and ne
 | `pexpect`, `ptyprocess`, `prompt_toolkit` | 0.9.0 / 0.7.0 / 3.0.53 | Transitive for `ptyprocess`-based PTY handling; `prompt_toolkit` is pulled in by `ipykernel`/`qtconsole`. | Native PTY path uses `pty`/`pexpect` on POSIX and `pywinpty` on Windows. |
 | `playwright` | 1.63.0 | Not imported in the IDE tree. | — |
 | `numpy` / `matplotlib` | 2.5.3 / (excluded) | `numpy` is a `pyqtgraph` dependency. `matplotlib` is **excluded** from packaging. | — |
-| `pywinpty` | *not pinned* | Windows terminal. Referenced in `packaging/DreamStudio.spec` `hiddenimports`. | On POSIX it is not needed; on Windows install it manually. |
+| `pywinpty` | `>=2.0.14; sys_platform == "win32"` | Windows terminal (ConPTY), imported as `winpty`. Lower bound until a wheel for the venv's Python is confirmed on Windows; then pin it. | Not installed on Linux. On Windows without it, only the integrated terminal reports that it needs pywinpty. |
 
 ---
 

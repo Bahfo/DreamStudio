@@ -7,6 +7,7 @@ import logging
 import os
 import subprocess
 from typing import Mapping
+from editor.utils.platform_support import background_process_kwargs
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ def run_capture(
             cwd=cwd,
             env=dict(env) if env is not None else None,
             capture_output=True,
-            text=True,
+            **background_process_kwargs(),
             timeout=timeout,
         )
     except FileNotFoundError as exc:
@@ -58,7 +59,7 @@ def spawn_popen(
             env=dict(env) if env is not None else None,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
+            **background_process_kwargs(),
             bufsize=1,
         )
     except FileNotFoundError as exc:

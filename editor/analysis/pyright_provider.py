@@ -9,6 +9,7 @@ import json
 import logging
 import shutil
 import subprocess
+from editor.utils.platform_support import background_process_kwargs
 
 from editor.analysis.types import (
     Problem,
@@ -124,7 +125,7 @@ def supports_stdin(command: Optional[list] = None) -> bool:
         completed = subprocess.run(
             [*argv, "--help"],
             capture_output=True,
-            text=True,
+            **background_process_kwargs(),
             timeout=30,
             check=False,
         )
@@ -235,7 +236,7 @@ class BasedPyrightProvider(ProblemProvider):
                     argv,
                     cwd=mirror,
                     capture_output=True,
-                    text=True,
+                    **background_process_kwargs(),
                     timeout=FILE_TIMEOUT_SECONDS,
                     check=False,
                 )
@@ -325,7 +326,7 @@ class BasedPyrightProvider(ProblemProvider):
                 cwd=self.root,
                 input=stdin_text,
                 capture_output=True,
-                text=True,
+                **background_process_kwargs(),
                 timeout=timeout,
                 check=False,
             )

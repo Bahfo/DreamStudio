@@ -9,6 +9,7 @@ import json
 import logging
 import shutil
 import subprocess
+from editor.utils.platform_support import background_process_kwargs
 
 from editor.analysis.types import (
     Problem,
@@ -214,7 +215,7 @@ class RuffProvider(ProblemProvider):
                 cwd=self.root,
                 input=stdin_text,
                 capture_output=True,
-                text=True,
+                **background_process_kwargs(),
                 timeout=timeout,
                 check=False,
             )

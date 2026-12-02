@@ -209,7 +209,13 @@ def atomic_write_bytes(path: str, data: bytes) -> None:
             umask = os.umask(0)
             os.umask(umask)
             os.chmod(temp_path, 0o666 & ~umask)
-        os.replace(temp_path, target)
+        try:
+            os.replace(temp_path, target)
+        except PermissionError:
+            # NOTE: On Windows another process (antivirus, indexer, an editor) may hold the file
+            # open without delete sharing, which blocks the rename; write in place instead.
+            _write_in_place(target, data)
+            os.unlink(temp_path)
     except BaseException:
         try:
             os.unlink(temp_path)

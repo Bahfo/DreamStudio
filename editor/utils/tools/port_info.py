@@ -6,6 +6,7 @@ Shared socket-to-PID discovery helpers used by the terminal Ports tab and the sy
 from editor import *
 
 import psutil
+from editor.utils.platform_support import background_process_kwargs
 
 _SS_TIMEOUT_SECONDS = 5
 
@@ -26,7 +27,7 @@ def _parse_ss_output(listen_only: bool = False) -> dict:
         proc = subprocess.run(
             ["ss", *flags],
             capture_output=True,
-            text=True,
+            **background_process_kwargs(),
             timeout=_SS_TIMEOUT_SECONDS,
             check=False,
         )

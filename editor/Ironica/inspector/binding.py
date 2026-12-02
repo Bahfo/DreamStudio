@@ -43,22 +43,25 @@ class ElfSectionInfo(ctypes.Structure):
     ]
 
 
-def _find_library() -> pathlib.Path:
-    """Locate ``libinspector.so`` relative to the project/package."""
-    import sys
+def _library_filenames() -> List[str]:
+    """Return the inspector library file names for the running platform.
 
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        meipass = pathlib.Path(sys._MEIPASS)
-        frozen_candidates: List[pathlib.Path] = [
-            meipass / "native" / "build" / "lib" / "libinspector.so",
-            meipass / "hex-editor" / "build" / "libinspector.so",
-            meipass / "hex-editor" / "build" / "libbinary_inspector.so",
-            meipass / "editor" / "Ironica" / "inspector" / "libinspector.so",
-            meipass / "libinspector.so",
-        ]
-        for cand in frozen_candidates:
-            if cand.is_file():
-                return cand
+    Returns:
+        ``inspector.dll`` on Windows, ``libinspector.dylib`` on macOS, ``libinspector.so`` on
+        Linux, followed by the legacy ``binary_inspector`` names.
+    """
+    from editor.utils.platform_support import shared_library_filenames
+
+    return shared_library_filenames("inspector") + shared_library_filenames("binary_inspector")
+
+
+def _library_dirs() -> List[pathlib.Path]:
+    """Return the directories searched for the inspector library, most specific first.
+
+    Returns:
+        Bundle directories (frozen builds) followed by the source-tree build directories.
+    """
+    import sys
 
     this = pathlib.Path(__file__).resolve()
     try:
@@ -66,25 +69,42 @@ def _find_library() -> pathlib.Path:
     except IndexError:
         project_root = this.parent
 
-    candidates: List[pathlib.Path] = [
-        project_root / "native" / "build" / "lib" / "libinspector.so",
-        project_root / "hex-editor" / "build" / "libinspector.so",
-        project_root / "hex-editor" / "build" / "libbinary_inspector.so",
-        this.parent / "libinspector.so",
+    dirs: List[pathlib.Path] = []
+    meipass = getattr(sys, "_MEIPASS", "")
+    if meipass:
+        base = pathlib.Path(meipass)
+        dirs += [
+            base / "native" / "build" / "lib",
+            base / "hex-editor" / "build",
+            base / "editor" / "Ironica" / "inspector",
+            base,
+        ]
+    dirs += [
+        project_root / "native" / "build" / "lib",
+        project_root / "hex-editor" / "build",
+        # Multi-config generators (Visual Studio) place outputs in a per-configuration folder.
+        project_root / "native" / "build" / "lib" / "Release",
+        project_root / "hex-editor" / "build" / "Release",
+        this.parent,
     ]
-    try:
-        import sys as _sys
+    return dirs
 
-        meipass = getattr(_sys, "_MEIPASS", "")
-        if meipass:
-            candidates.append(pathlib.Path(meipass) / "libinspector.so")
-    except Exception:
-        pass
+
+def _find_library() -> pathlib.Path:
+    """Locate the native inspector library relative to the project/package.
+
+    Returns:
+        Path of the first existing library file.
+
+    Raises:
+        FileNotFoundError: When no build of the library is present (the feature then degrades).
+    """
+    candidates = [folder / name for folder in _library_dirs() for name in _library_filenames()]
     for cand in candidates:
         if cand.is_file():
             return cand
     raise FileNotFoundError(
-        "Could not locate libinspector.so. Searched: "
+        "Could not locate the inspector library. Searched: "
         + ", ".join(str(c) for c in candidates)
     )
 

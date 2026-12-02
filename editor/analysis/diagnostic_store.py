@@ -21,6 +21,22 @@ BUCKET_LIVE = "live"
 BUCKET_LIVE_PREFIX = "live"
 
 
+def path_key(path: str) -> str:
+    """Return the canonical key under which diagnostics for *path* are stored.
+
+    Paths reach the store from Qt (forward slashes on Windows), ``os.walk`` and external tools
+    (native backslashes); normalising the separators makes them address the same file on every
+    platform. On Linux absolute paths are already normalised, so keys are unchanged there.
+
+    Args:
+        path: A file path in any separator style.
+
+    Returns:
+        The normalised path, or an empty string for an empty path.
+    """
+    return os.path.normpath(path) if path else ""
+
+
 def external_bucket(source: str) -> str:
     """Return the disk bucket name reserved for provider *source*."""
     return f"{BUCKET_DISK_EXTERNAL}:{source}"
@@ -86,6 +102,7 @@ class DiagnosticStore(QObject):
 
     def note_buffer_change(self, path: str) -> int:
         """Record a new buffer state for *path* and return its revision."""
+        path = path_key(path)
         if not path:
             return 0
         revision = self._revision.get(path, 0) + 1
@@ -94,12 +111,14 @@ class DiagnosticStore(QObject):
 
     def revision_for(self, path: str) -> int:
         """Return the latest known buffer revision for *path*."""
+        path = path_key(path)
         if not path:
             return 0
         return self._revision.get(path, 0)
 
     def mark_dirty(self, path: str) -> None:
         """Declare *path* as having unsaved edits (buffer authoritative)."""
+        path = path_key(path)
         if not path:
             return
         if path not in self._dirty:
@@ -108,6 +127,7 @@ class DiagnosticStore(QObject):
 
     def mark_clean(self, path: str) -> bool:
         """Declare *path* saved again and discard its buffer diagnostics."""
+        path = path_key(path)
         if not path:
             return False
         was_dirty = path in self._dirty
@@ -126,6 +146,7 @@ class DiagnosticStore(QObject):
 
     def is_dirty(self, path: str) -> bool:
         """Return ``True`` when *path* has unsaved edits."""
+        path = path_key(path)
         return path in self._dirty
 
     @property
@@ -143,6 +164,7 @@ class DiagnosticStore(QObject):
                 path, problems = entry
             except (TypeError, ValueError):
                 continue
+            path = path_key(path)
             if not path:
                 continue
             previous = self.problems_for(path)
@@ -158,7 +180,7 @@ class DiagnosticStore(QObject):
         bucket = external_bucket(source)
         grouped: Dict[str, List[Problem]] = {}
         for problem in problems or []:
-            grouped.setdefault(problem.file_path, []).append(problem)
+            grouped.setdefault(path_key(problem.file_path), []).append(problem)
         touched: List[str] = []
         for path in list(self._buckets):
             if bucket in self._buckets[path]:
@@ -181,6 +203,7 @@ class DiagnosticStore(QObject):
         source: str = "all",
     ) -> List[str]:
         """Store buffer-scope results for a possibly unsaved document."""
+        path = path_key(path)
         if not path:
             return []
         try:
@@ -201,6 +224,7 @@ class DiagnosticStore(QObject):
 
     def _drop_stale_live_buckets(self, path: str, revision: int) -> None:
         """Hide buffer buckets produced from an older revision."""
+        path = path_key(path)
         revisions = self._live_revision.get(path, {})
         buckets = self._buckets.get(path)
         if not buckets:
@@ -213,6 +237,7 @@ class DiagnosticStore(QObject):
 
     def live_revision_applied(self, path: str) -> int:
         """Return the newest buffer revision stored for *path*."""
+        path = path_key(path)
         revisions = self._live_revision.get(path, {})
         return max(revisions.values()) if revisions else 0
 
@@ -220,6 +245,7 @@ class DiagnosticStore(QObject):
         """Drop on-disk results for files that no longer exist."""
         touched: List[str] = []
         for path in paths or []:
+            path = path_key(path)
             if not path:
                 continue
             buckets = self._buckets.get(path)
@@ -239,7 +265,7 @@ class DiagnosticStore(QObject):
         self._buckets = {}
         grouped: Dict[str, List[Problem]] = {}
         for problem in problems or []:
-            grouped.setdefault(problem.file_path, []).append(problem)
+            grouped.setdefault(path_key(problem.file_path), []).append(problem)
         touched: List[str] = []
         for path, items in grouped.items():
             previous = self.problems_for(path)
@@ -257,6 +283,7 @@ class DiagnosticStore(QObject):
 
     def problems_for(self, path: str) -> List[Problem]:
         """Return the visible diagnostics for *path*."""
+        path = path_key(path)
         buckets = self._buckets.get(path)
         if not buckets:
             return []
@@ -279,10 +306,12 @@ class DiagnosticStore(QObject):
 
     def has_results(self, path: str) -> bool:
         """Return ``True`` when *path* has any cached (visible or hidden) result."""
+        path = path_key(path)
         return bool(self._buckets.get(path))
 
     def _set_bucket(self, path: str, bucket: str, problems: Iterable[Problem]) -> None:
         """Replace one bucket of *path* with *problems*."""
+        path = path_key(path)
         entries = self._buckets.setdefault(path, {})
         items = list(problems or [])
         if items:

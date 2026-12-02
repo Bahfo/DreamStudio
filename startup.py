@@ -91,9 +91,29 @@ def _reveal_result(result, splash) -> None:
             )
 
 
+def _register_windows_app_id() -> None:
+    """Give DreamStudio its own taskbar identity on Windows.
+
+    Without an explicit AppUserModelID, Windows groups the process under the Python interpreter and
+    shows Python's icon on the taskbar instead of DreamStudio's. No-op on other platforms.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "GizmoMicrosystems.DreamStudio.IDE"
+        )
+    except Exception:
+        pass
+
+
 def main() -> None:
     from PyQt6.QtCore import Qt
     from PyQt6.QtWidgets import QApplication
+
+    _register_windows_app_id()
 
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)

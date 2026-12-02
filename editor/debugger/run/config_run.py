@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from editor.debugger.run.python_resolver import find_global_python
 from editor.utils.io import load_json, save_json
+from editor.utils.platform_support import background_process_kwargs
 
 
 class ConfigRun:
@@ -108,8 +109,10 @@ class ConfigRun:
                 cwd=work_dir,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True,
+                **background_process_kwargs(),
                 bufsize=1,
             )
         else:
-            return subprocess.run(cmd, cwd=work_dir, capture_output=True, text=True)
+            return subprocess.run(
+                cmd, cwd=work_dir, capture_output=True, **background_process_kwargs()
+            )

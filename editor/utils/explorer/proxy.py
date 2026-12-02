@@ -163,7 +163,7 @@ class ExplorerFilterProxy(QSortFilterProxyModel):
 
     def vcs_color_for_path(self, path: str) -> Optional[QColor]:
         """Resolve a display color for one path, or None when unchanged."""
-        kind = self._vcs_index.get(os.path.normpath(path))
+        kind = self._vcs_index.get(os.path.normcase(os.path.normpath(path)))
         if kind == MODIFIED_KIND:
             return self._vcs_colors[MODIFIED_KIND]
         if kind == ADDED_KIND:

@@ -58,3 +58,4 @@ tornado==6.5.10
 traitlets==5.16.1
 typing_extensions==4.16.0
 wcwidth==0.9.1
+pywinpty>=2.0.14; sys_platform == "win32"
