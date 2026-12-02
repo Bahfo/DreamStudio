@@ -105,6 +105,15 @@ def main() -> None:
 
     app.setWindowIcon(QIcon(resource_path("assets/dreamStudio_icon.png")))
 
+    try:
+        from assets.fonts.font_strapper import Fonts
+
+        Fonts.init()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).warning("Early font registration failed", exc_info=True)
+
     from config.splash import SplashController
     from config.manager import BootstrapManager
 

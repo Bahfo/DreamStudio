@@ -36,6 +36,20 @@ class OptionsMenu(QFrame):
         self._menu_buttons: dict[str, ToolbarMenuButton] = {}
         self._menu_actions: dict[str, dict[str, QAction]] = {}
 
+        # Items before the "stretch" entry may collapse into the overflow menu;
+        # items after it stay pinned to the right edge.
+        self._leading_items: list[tuple[QWidget, dict]] = []
+        self._trailing_widgets: list[QWidget] = []
+        self._after_stretch = False
+        self._overflow_button: Optional[QToolButton] = None
+        self._overflow_menu: Optional[QMenu] = None
+        self._overflow_pending = False
+
+        # NOTE: The bar must never dictate the window's minimum width; on small or
+        # high-DPI screens that pushed the maximized window past the screen edge.
+        self.setMinimumWidth(1)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+
         self.optionsMenu_layout = QHBoxLayout(self)
         self.optionsMenu_layout.setAlignment(
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -44,6 +58,7 @@ class OptionsMenu(QFrame):
 
         if json_file and os.path.exists(json_file):
             self._build_bar(json_file)
+        self._build_overflow_button()
         # TODO: Add a guard method of json is not found
 
         self.debug_frame = DebugControlFrame(self.master)
@@ -115,6 +130,7 @@ class OptionsMenu(QFrame):
                     text=text,
                 )
                 self.optionsMenu_layout.addWidget(btn)
+                self._track_item(btn, item)
 
                 if tooltip == "Debug Current File":
                     self._debug_button = btn
@@ -125,6 +141,7 @@ class OptionsMenu(QFrame):
 
                 sep = Separator(_width=width, _height=height)
                 self.optionsMenu_layout.addWidget(sep)
+                self._track_item(sep, item)
 
             elif widget_id == "menu":
                 text = item.get("text", "")
@@ -166,13 +183,176 @@ class OptionsMenu(QFrame):
                         menu_actions[opt_text] = action
 
                 self._menu_actions[text] = menu_actions
+                menu_btn.menu.setTitle(text.strip() or tooltip)
 
                 self.optionsMenu_layout.addWidget(menu_btn)
+                self._track_item(menu_btn, item)
 
             elif widget_id == "stretch":
+                self._overflow_index = self.optionsMenu_layout.count()
                 self.optionsMenu_layout.addStretch(1)
+                self._after_stretch = True
 
             elif widget_id == "frame":
                 self.frame = QHBoxLayout()
                 self.frame.setContentsMargins(0, 0, 0, 0)
                 self.optionsMenu_layout.addLayout(self.frame)
+
+    # ------------------------------------------------------------------
+    # Overflow handling
+    # ------------------------------------------------------------------
+    def _track_item(self, widget: QWidget, item: dict) -> None:
+        """Remember a bar widget so it can take part in overflow handling.
+
+        Args:
+            widget: The widget that was added to the bar.
+            item: The JSON entry it was built from.
+        """
+        if self._after_stretch:
+            self._trailing_widgets.append(widget)
+        else:
+            self._leading_items.append((widget, item))
+
+    def _build_overflow_button(self) -> None:
+        """Create the hidden "»" button that hosts items which do not fit."""
+        self._overflow_menu = QMenu(self)
+        self._overflow_menu.aboutToShow.connect(self._populate_overflow_menu)
+
+        button = QToolButton(self)
+        button.setObjectName("OptionsOverflowButton")
+        button.setText("\u00bb")
+        button.setToolTip("More actions")
+        button.setAutoRaise(True)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        button.setMenu(self._overflow_menu)
+        button.setFixedSize(26, 26)
+        button.setStyleSheet("QToolButton#OptionsOverflowButton::menu-indicator { image: none; width: 0px; }")
+        button.hide()
+
+        index = getattr(self, "_overflow_index", self.optionsMenu_layout.count())
+        self.optionsMenu_layout.insertWidget(index, button)
+        self._overflow_button = button
+
+    def _hidden_items(self) -> list[tuple[QWidget, dict]]:
+        """Return the leading items currently collapsed into the overflow menu.
+
+        Returns:
+            The overflowed widgets with their JSON entries, in bar order.
+        """
+        return [
+            (widget, item)
+            for widget, item in self._leading_items
+            if getattr(widget, "_overflowed", False)
+        ]
+
+    def _populate_overflow_menu(self) -> None:
+        """Fill the overflow menu with the collapsed items' actions."""
+        menu = self._overflow_menu
+        if menu is None:
+            return
+        menu.clear()
+        pending_separator = False
+        for widget, item in self._hidden_items():
+            kind = item.get("id")
+            if kind == "sep":
+                pending_separator = bool(menu.actions())
+                continue
+            if pending_separator:
+                menu.addSeparator()
+                pending_separator = False
+            if kind == "menu" and isinstance(widget, ToolbarMenuButton):
+                menu.addMenu(widget.menu)
+                continue
+            label = (item.get("text") or "").strip() or item.get("tooltip", "")
+            action = menu.addAction(widget.icon(), label)
+            action.setEnabled(widget.isEnabled())
+            action.triggered.connect(widget.click)
+
+    def _schedule_overflow_update(self) -> None:
+        """Coalesce overflow recomputation into the next event-loop turn."""
+        if self._overflow_pending:
+            return
+        self._overflow_pending = True
+        QTimer.singleShot(0, self._update_overflow)
+
+    def _item_width(self, widget: QWidget) -> int:
+        """Return the width a bar widget needs.
+
+        Args:
+            widget: A bar widget (visible or collapsed).
+
+        Returns:
+            Its preferred width in pixels.
+        """
+        if widget.minimumWidth() > 0 and widget.minimumWidth() == widget.maximumWidth():
+            return widget.minimumWidth()
+        return max(widget.sizeHint().width(), widget.minimumWidth())
+
+    def _update_overflow(self) -> None:
+        """Collapse trailing leading-items into the overflow menu until the bar fits."""
+        self._overflow_pending = False
+        button = self._overflow_button
+        if button is None or not self._leading_items:
+            return
+        try:
+            layout = self.optionsMenu_layout
+            margins = layout.contentsMargins()
+            spacing = max(0, layout.spacing())
+            available = self.width() - margins.left() - margins.right()
+
+            trailing = sum(self._item_width(w) + spacing for w in self._trailing_widgets)
+            frame = getattr(self, "frame", None)
+            if frame is not None:
+                trailing += frame.sizeHint().width() + spacing
+
+            widths = [self._item_width(w) + spacing for w, _ in self._leading_items]
+            budget = available - trailing
+            cut = len(widths)
+            if sum(widths) > budget:
+                budget -= button.width() + spacing
+                used = 0
+                cut = 0
+                for width in widths:
+                    if used + width > budget:
+                        break
+                    used += width
+                    cut += 1
+                while cut > 0 and self._leading_items[cut - 1][1].get("id") == "sep":
+                    cut -= 1
+
+            for index, (widget, _item) in enumerate(self._leading_items):
+                overflowed = index >= cut
+                widget._overflowed = overflowed
+                if widget.isHidden() != overflowed:
+                    widget.setVisible(not overflowed)
+            button.setVisible(cut < len(self._leading_items))
+        except RuntimeError:
+            return
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Re-flow the bar into the overflow menu when its width changes.
+
+        Args:
+            event: The resize event.
+        """
+        super().resizeEvent(event)
+        self._update_overflow()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        """Re-flow the bar once it is shown with its real width.
+
+        Args:
+            event: The show event.
+        """
+        super().showEvent(event)
+        self._schedule_overflow_update()
+
+    def changeEvent(self, event: QEvent) -> None:
+        """Re-flow the bar when fonts or styles change item sizes.
+
+        Args:
+            event: The change event.
+        """
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._schedule_overflow_update()

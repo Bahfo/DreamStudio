@@ -11,6 +11,7 @@ accepts typed text while a prompt is active.
 from editor import *
 
 from pyte.screens import Char
+from assets.fonts.font_strapper import Fonts
 
 from .screen_model import EnhancedHistoryScreen, EnhancedStream
 
@@ -204,8 +205,7 @@ class TerminalDisplay(QWidget):
         self._screen = EnhancedHistoryScreen(self._columns, self._rows, history=10000)
         self._stream = EnhancedStream(self._screen)
 
-        self._font = QFont("JetBrains Mono", 10)
-        self._font.setStyleHint(QFont.StyleHint.Monospace)
+        self._font = Fonts.jetbrains_mono(10)
         self._cw = 0
         self._ch = 0
         self._update_font_metrics()

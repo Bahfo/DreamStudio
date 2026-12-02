@@ -5,6 +5,22 @@ from __future__ import annotations
 from editor import *
 
 
+def _center_minimum(splitter: QSplitter) -> int:
+    """Return the minimum width of the central (index 1) widget of *splitter*.
+
+    Args:
+        splitter: The side-panel splitter.
+
+    Returns:
+        The central widget's minimum width, or 0 when there is none.
+    """
+    try:
+        center = splitter.widget(1)
+        return center.minimumWidth() if center is not None else 0
+    except RuntimeError:
+        return 0
+
+
 class VerticalMenusAPI(QObject):
     """Panel activation/deactivation controller."""
 
@@ -42,6 +58,27 @@ class VerticalMenusAPI(QObject):
         self._tab_managers[panel_id] = tab_manager
         self._splitters[panel_id] = (splitter, splitter_index, default_width, side)
 
+    def set_default_width(self, panel_id: str, width: int) -> None:
+        """Change the width *panel_id* opens with (e.g. after a screen change).
+
+        Args:
+            panel_id: Registered panel identifier.
+            width: New default width in pixels.
+        """
+        entry = self._splitters.get(panel_id)
+        if entry is None:
+            return
+        splitter, index, _old, side = entry
+        self._splitters[panel_id] = (splitter, index, int(width), side)
+
+    def panel_ids(self) -> list[str]:
+        """Return every registered panel identifier.
+
+        Returns:
+            The registered panel ids, in registration order.
+        """
+        return list(self._widgets)
+
     def activate_panel(self, panel_id: str) -> None:
         """Show the panel:"""
         tm = self._tab_managers.get(panel_id)
@@ -72,7 +109,8 @@ class VerticalMenusAPI(QObject):
             if sidx < len(sizes):
                 target = max(default_width, self._widgets[panel_id].minimumWidth())
                 if sizes[sidx] < target:
-                    delta = max(0, min(target - sizes[sidx], sizes[1]))
+                    center_min = _center_minimum(splitter)
+                    delta = max(0, min(target - sizes[sidx], sizes[1] - center_min))
                     if delta > 0:
                         sizes[1] -= delta
                         sizes[sidx] += delta

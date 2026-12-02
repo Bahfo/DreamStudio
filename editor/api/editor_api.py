@@ -42,7 +42,7 @@ class EditorAPI:
         else:
             container._stack.setCurrentWidget(target)
             container.setVisible(True)
-            splitter.setSizes([600, 400])
+            splitter.setSizes(self.hero_window.lower_dock_sizes())
             if switch_tab:
                 target.switch_tab(tab_index)
 
@@ -211,7 +211,7 @@ class EditorAPI:
             problems.show_group("checks")
             container._stack.setCurrentWidget(problems)
             container.setVisible(True)
-            self.hero_window._main_vertical_splitter.setSizes([600, 400])
+            self.hero_window._main_vertical_splitter.setSizes(self.hero_window.lower_dock_sizes())
         except Exception:
             self._toggle_lower_panel("problems_window")
 
@@ -724,7 +724,7 @@ class EditorAPI:
         container._stack.setCurrentWidget(terminal)
         if not container.isVisible():
             container.setVisible(True)
-            self.hero_window._main_vertical_splitter.setSizes([600, 400])
+            self.hero_window._main_vertical_splitter.setSizes(self.hero_window.lower_dock_sizes())
         terminal.switch_tab(TAB_OUTPUT)
         terminal.output_tab.show_source("Debug")
 

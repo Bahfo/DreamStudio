@@ -332,15 +332,27 @@ All 23 keys are required — a missing key means the token falls back to a hard-
 
 ## 8. Responsive Behaviour
 
+All docked-area sizes derive from the screen the window is on (`editor/base/window_frame.py::layout_metrics_for`):
+
+| Metric | Formula (logical px) | 1366x730 | 1920x1040 |
+|---|---|---|---|
+| Side panel default width | 20% of width, clamped 200-380 | 273 | 380 |
+| Side panel minimum width | 12% of width, clamped 150-250 | 164 | 230 |
+| Editor minimum width | 22% of width, clamped 240-300 | 300 | 300 |
+| Bottom dock minimum height | 16% of height, clamped 110-180 | 117 | 166 |
+| Editor row minimum height | 28% of height, clamped 150-320 | 204 | 291 |
+| Dock opening share | 35% of the vertical splitter | | |
+
 | Concern | Mechanism |
 |---|---|
-| Sidebar width | `_left_target_width` / `_right_target_width` = 235 (`workspace_container.py:36-37`); the actual widths are restored from user settings via `_restore_user_sizes` (249). |
-| Minimum sizes | left/right ≥ 250 px, editor ≥ 300 px (`workspace_container.py:56-58`). |
-| Splitter persistence | `_top_horizontal_splitter.splitterMoved` → `_on_splitter_moved` (76) saves sizes; they are restored when the window is minimized and restored. |
-| Panel visibility | `VerticalMenusAPI` keeps the authoritative state; the splitter sizes are set to `[1, 0]` / `[0, 1]` when a side is hidden. |
-| Editor zoom | `CodeEditor.set_font_size` / `DreamTabbedEditor.set_font_size` (319) with `Ctrl+`/`Ctrl-`; `set_editor_font_by_name` (326). |
-
----
+| Applying metrics | `WorkspaceContainer.apply_screen_metrics(available)`; called from `DreamStudio.adapt_to_screen()` at construction and on screen/available-geometry changes (`FramelessWindowController`). |
+| Startup widths | `_apply_initial_layout` activates the default panels, then sets `[side, center, side]` from `_side_width_for(width, 2)`. |
+| Window resize | Only the editor column stretches (stretch factors set after `addWidget`). |
+| Panel minimums | Each panel's designed minimum (`_design_min_width`) is capped at the screen's default panel width. |
+| Opening the dock | `hero_window.lower_dock_sizes()` (proportional, bounded by the minimums). |
+| Window never exceeds the screen | `fit_minimum_to_screen`; the options and status bars use `Ignored` horizontal policy. |
+| Splitter persistence | `_top_horizontal_splitter.splitterMoved` → `_on_splitter_moved` saves user widths; restored after minimize. |
+| Editor zoom | `CodeEditor.set_font_size` / `DreamTabbedEditor.set_font_size` with `Ctrl+`/`Ctrl-`. |
 
 ## 9. Common UI Pitfalls
 

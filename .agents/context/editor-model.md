@@ -165,28 +165,25 @@ The tab bar paints the dirty dot and the lock icon inside `paintEvent` (around l
 
 ## 5. Encoding
 
-`CodeEditor.load_from_file` (`code_editor.py:2169-2193`):
-
-```python
-for encoding in ("utf-8", "utf-8-sig", None):     # None == platform default
-    try:
-        with open(file_path, "r", **({"encoding": encoding} if encoding else {})) as f:
-            content = f.read()
-        break
-    except (UnicodeDecodeError, LookupError):
-        continue
-
-if content is None:
-    with open(file_path, "rb") as f:
-        content = f.read().decode("utf-8", errors="replace")
-```
+`CodeEditor.load_from_file` delegates to `editor/Ironica/document_io.py::read_document`, which reads raw
+bytes and returns the text plus a `DocumentFormat(encoding, eol, lossy)` kept on
+`CodeEditor.document_format`. `save_to_file` writes back through `write_document` with that format.
 
 | Step | Encoding | Purpose |
 |---|---|---|
-| 1 | `utf-8` | The normal case. |
-| 2 | `utf-8-sig` | Strips a UTF-8 BOM. |
-| 3 | `None` (platform default) | `latin-1` on most POSIX locales; handles legacy files. |
-| 4 | `utf-8` + `errors="replace"` | Last resort; **never** raises. |
+| 1 | `utf-8` (or `utf-8-sig` when the file starts with a BOM) | The normal case. |
+| 2 | `utf-8-sig` | Strips (and remembers) a UTF-8 BOM. |
+| 3 | platform default (`locale.getpreferredencoding`) | Legacy files; the codec is remembered. |
+| 4 | `utf-8` + `errors="replace"` | Last resort; **never** raises; format flagged `lossy`. |
+
+Format preservation (do not regress):
+- **Line endings are never translated.** CRLF, CR and mixed files round-trip byte-exactly; the editor's
+  `eolMode()` is set to the file's dominant ending so new lines match it.
+- **The encoding and BOM are written back unchanged.** If the buffer no longer fits the original codec,
+  the save falls back to UTF-8 and the user is warned through the notification manager.
+- **Saves are atomic** (temp file + fsync + `os.replace`, permission bits copied). Symlinks are followed
+  and kept; hard-linked files, files owned by another user and unwritable directories are written in place.
+- Regression tests: `tests/editor_test/test_document_format_preservation.py`.
 
 > **Invariant:** loading a file must never raise a decode error. A file that cannot be decoded becomes a `FallBack` tab (`tab_editor.py:495-498`).
 

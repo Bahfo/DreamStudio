@@ -8,6 +8,7 @@ from editor import *
 from editor.promptx import CommandLine, HELP
 from editor.terminal.OutputsWidget.output_widget import OutputWidget
 from editor.promptx.highlight import PromptXHighlighter
+from assets.fonts.font_strapper import Fonts
 from editor.debugger.problems_widget import ProblemsWidget
 from editor.widgets.QDreamTabEditor import DreamStudioIDETabBar
 from editor.terminal.Emulator.terminal_workspace import TerminalWorkspace
@@ -48,7 +49,7 @@ class TerminalEdit(QPlainTextEdit):
 
     def _apply_font(self) -> None:
         """Apply the current console font size to the widget."""
-        font = QFont("JetBrains Mono, Consolas, monospace", self._font_size)
+        font = Fonts.monospace(["JetBrains Mono", "Consolas"], self._font_size)
         self.setFont(font)
 
     def _zoom_font(self, delta: int) -> None:

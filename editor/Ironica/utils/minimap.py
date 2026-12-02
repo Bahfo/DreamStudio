@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from editor import *
 from editor.Ironica.utils.diagnostics_ruler import DiagnosticsRuler
+from assets.fonts.font_strapper import Fonts
 from editor.Ironica.supportive.file_browser import FileBrowser
 
 logger = logging.getLogger(__name__)
@@ -92,8 +93,7 @@ class VirtualMinimap(QWidget):
             return
         self._last_font_key = key
 
-        font = QFont("JetBrains Mono")
-        font.setStyleHint(QFont.StyleHint.Monospace)
+        font = Fonts.jetbrains_mono()
         font.setPixelSize(max(1, int(self._line_height)))
         fm = QFontMetrics(font)
         self._char_width = fm.horizontalAdvance("M") * 0.18

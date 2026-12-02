@@ -23,6 +23,7 @@ from editor.utils.notifications.notifications_panel import NotificationsPanel
 from editor.utils.etherAI.etherAI import EtherAI
 
 from editor.Ironica.ui_build import EditorContainer, UtilsContainer
+from editor.base.window_frame import LayoutMetrics, layout_metrics_for
 
 
 class WorkspaceContainer(QWidget):
@@ -50,23 +51,25 @@ class WorkspaceContainer(QWidget):
         self._text_editor_center = EditorContainer(self)
         self._lower_widget = UtilsContainer(self)
 
-        self._top_horizontal_splitter.setCollapsible(0, False)
-        self._top_horizontal_splitter.setCollapsible(2, False)
-
-        self._left_utils_manager.setMinimumWidth(250)
-        self._right_utils_manager.setMinimumWidth(250)
-        self._text_editor_center.setMinimumWidth(300)
-
-        self._top_horizontal_splitter.setStretchFactor(0, 0)
-        self._top_horizontal_splitter.setStretchFactor(1, 1)
-        self._top_horizontal_splitter.setStretchFactor(2, 0)
+        self._metrics: LayoutMetrics = layout_metrics_for(self._initial_screen_area())
 
         self._top_horizontal_splitter.addWidget(self._left_utils_manager)
         self._top_horizontal_splitter.addWidget(self._text_editor_center)
         self._top_horizontal_splitter.addWidget(self._right_utils_manager)
 
+        # NOTE: Stretch and collapse settings only apply to widgets already in the splitter.
+        # With the side panels at stretch 0, resizing/maximizing the window changes only the
+        # editor width and the panels keep the width they were given.
+        self._top_horizontal_splitter.setCollapsible(0, False)
+        self._top_horizontal_splitter.setCollapsible(2, False)
+        self._top_horizontal_splitter.setStretchFactor(0, 0)
+        self._top_horizontal_splitter.setStretchFactor(1, 1)
+        self._top_horizontal_splitter.setStretchFactor(2, 0)
+
         self._main_vertical_splitter.addWidget(self._top_horizontal_splitter)
         self._main_vertical_splitter.addWidget(self._lower_widget)
+        self._main_vertical_splitter.setStretchFactor(0, 1)
+        self._main_vertical_splitter.setStretchFactor(1, 0)
         self._base_layout.addWidget(self._main_vertical_splitter)
 
         self._left_utils_manager.setVisible(False)
@@ -78,8 +81,8 @@ class WorkspaceContainer(QWidget):
         self._populate_panels()
 
         self._vertical_menus_api = VerticalMenusAPI(self)
-        # Default panel width (~380px as specified)
-        DEFAULT_PANEL_WIDTH = 380
+        # Default panel width follows the screen (380 px on 1920 px and wider screens).
+        DEFAULT_PANEL_WIDTH = self._metrics.side_default
         for panel_id, widget, manager, side, idx, width in [
             (
                 "solution_explorer",
@@ -176,6 +179,116 @@ class WorkspaceContainer(QWidget):
         # has its proper geometry, to avoid the "tight and condensed" startup issue.
         self._panels_activated = False
 
+        self.apply_screen_metrics(self._initial_screen_area())
+
+    @staticmethod
+    def _initial_screen_area() -> QRect:
+        """Return the available area of the primary screen (used before the window is shown).
+
+        Returns:
+            The available geometry, or a 1366x768 fallback without a screen.
+        """
+        screen = QGuiApplication.primaryScreen()
+        return screen.availableGeometry() if screen is not None else QRect(0, 0, 1366, 768)
+
+    @property
+    def layout_metrics(self) -> LayoutMetrics:
+        """Return the screen-derived sizes currently applied.
+
+        Returns:
+            The active layout metrics.
+        """
+        return self._metrics
+
+    def apply_screen_metrics(self, available: QRect) -> None:
+        """Size the side panels, editor and bottom dock proportionally to *available*.
+
+        Minimums are lowered on small or scaled screens so neither the side panels nor an open
+        bottom dock can push the IDE past the screen edge.
+
+        Args:
+            available: The screen's available geometry in logical pixels.
+        """
+        metrics = layout_metrics_for(available)
+        self._metrics = metrics
+
+        self._left_utils_manager.setMinimumWidth(metrics.side_min)
+        self._right_utils_manager.setMinimumWidth(metrics.side_min)
+        self._text_editor_center.setMinimumWidth(metrics.center_min)
+        self._top_horizontal_splitter.setMinimumHeight(metrics.top_min)
+        self._lower_widget.setMinimumHeight(metrics.dock_min)
+        # The dock may not require more width than the panel/editor row above it (the Problems
+        # table alone asks for ~690 px, which overflows small screens).
+        self._lower_widget.setMinimumWidth(2 * metrics.side_min + metrics.center_min)
+
+        api = getattr(self, "_vertical_menus_api", None)
+        if api is not None:
+            for panel_id in api.panel_ids():
+                api.set_default_width(panel_id, metrics.side_default)
+                widget = api._widgets.get(panel_id)
+                if widget is None:
+                    continue
+                if hasattr(widget, "set_default_width"):
+                    widget.set_default_width(metrics.side_default)
+                # A panel may never demand more than the screen's panel width; its own
+                # designed minimum is remembered so wide screens keep it.
+                design_min = getattr(widget, "_design_min_width", None)
+                if design_min is None:
+                    design_min = widget.minimumWidth()
+                    widget._design_min_width = design_min
+                widget.setMinimumWidth(min(design_min, metrics.side_default))
+
+        if not self._startup_done:
+            self._left_target_width = metrics.side_default
+            self._right_target_width = metrics.side_default
+        else:
+            self._clamp_side_panels()
+
+    def _side_width_for(self, total: int, sides: int) -> int:
+        """Return a side-panel width that leaves the editor at least its minimum width.
+
+        Args:
+            total: Width of the side-panel splitter.
+            sides: Number of visible side stacks (0-2).
+
+        Returns:
+            The width each visible side panel should get.
+        """
+        metrics = self._metrics
+        if sides <= 0:
+            return metrics.side_default
+        room = (total - metrics.center_min) // sides
+        return max(metrics.side_min, min(metrics.side_default, room))
+
+    def _clamp_side_panels(self) -> None:
+        """Shrink open side panels that would leave the editor below its minimum width."""
+        splitter = self._top_horizontal_splitter
+        sizes = splitter.sizes()
+        if len(sizes) != 3:
+            return
+        total = sum(sizes)
+        if total <= 0 or sizes[1] >= self._metrics.center_min:
+            return
+        visible = [i for i in (0, 2) if sizes[i] > 0]
+        width = self._side_width_for(total, len(visible))
+        for i in visible:
+            sizes[i] = min(sizes[i], width)
+        sizes[1] = total - sum(sizes[i] for i in visible)
+        splitter.setSizes(sizes)
+
+    def lower_dock_sizes(self) -> list[int]:
+        """Return ``[top, dock]`` sizes for opening the bottom dock on this screen.
+
+        Returns:
+            Splitter sizes giving the dock its proportional share while keeping both areas usable.
+        """
+        splitter = self._main_vertical_splitter
+        total = sum(splitter.sizes()) or splitter.height()
+        metrics = self._metrics
+        upper_bound = max(metrics.dock_min, total - metrics.top_min)
+        dock = max(metrics.dock_min, min(int(round(total * metrics.dock_ratio)), upper_bound))
+        return [max(0, total - dock), dock]
+
     def _goto_problem(self, problem) -> None:
         """Jump to a diagnostic's file position (go-to-definition)."""
         try:
@@ -271,7 +384,7 @@ class WorkspaceContainer(QWidget):
         right_w = (
             self._right_target_width if self._right_utils_manager.isVisible() else 0
         )
-        min_center = self._text_editor_center.minimumWidth() or 300
+        min_center = self._text_editor_center.minimumWidth() or self._metrics.center_min
         center_w = max(min_center, total_w - left_w - right_w)
         if left_w + center_w + right_w > total_w:
             excess = left_w + center_w + right_w - total_w
@@ -299,21 +412,23 @@ class WorkspaceContainer(QWidget):
         if w <= 0:
             QTimer.singleShot(50, self._apply_initial_layout)
             return
-        min_center = self._text_editor_center.minimumWidth() or 300
-        DEFAULT_PANEL_WIDTH = 380
-        center = max(min_center, w - 2 * DEFAULT_PANEL_WIDTH)
-        self._top_horizontal_splitter.setSizes([DEFAULT_PANEL_WIDTH, center, DEFAULT_PANEL_WIDTH])
-
-        sizes = self._top_horizontal_splitter.sizes()
-        self._left_target_width = sizes[0] if sizes[0] > 0 else DEFAULT_PANEL_WIDTH
-        self._right_target_width = sizes[2] if sizes[2] > 0 else DEFAULT_PANEL_WIDTH
-
-        # Activate default panels AFTER the splitter has proper sizes.
-        # This prevents the "tight and condensed" panel issue on startup.
+        # Activate the default panels first: a stack becoming visible takes its natural size,
+        # so the final, screen-derived widths must be applied afterwards.
         if not self._panels_activated:
             self._panels_activated = True
             self._vertical_menus_api.activate_panel("solution_explorer")
             self._vertical_menus_api.activate_panel("properties")
+
+        # Panel width follows the screen: 380 px on wide screens, narrower on small/scaled
+        # ones, and never so wide that the editor drops below its minimum width.
+        panel_width = self._side_width_for(w, 2)
+        for panel_id in self._vertical_menus_api.panel_ids():
+            self._vertical_menus_api.set_default_width(panel_id, panel_width)
+        center = max(self._metrics.center_min, w - 2 * panel_width)
+        self._top_horizontal_splitter.setSizes([panel_width, center, panel_width])
+
+        self._left_target_width = panel_width
+        self._right_target_width = panel_width
 
     def _populate_panels(self) -> None:
         self._solution_explorer = SolutionExplorer()
