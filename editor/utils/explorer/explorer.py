@@ -9,6 +9,7 @@ from editor.utils.explorer.proxy import (
     ExplorerDelegate,
 )
 from editor.utils.explorer.menu import ExplorerClickMenu, MenuRegistry
+from editor.utils.shortcuts.manager import install_explorer_shortcuts
 from editor.utils.explorer.collapsable_menu import (
     ExplorerOptionsMenu,
     create_options_button,
@@ -250,6 +251,7 @@ class SolutionExplorer(PanelShell):
         )
 
         self._wire_menu_callbacks()
+        install_explorer_shortcuts(self)
         self.tree_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree_view.customContextMenuRequested.connect(
             self._context_menu.show_context_menu
@@ -424,6 +426,8 @@ class SolutionExplorer(PanelShell):
         Binds registry identifiers to internal file manipulation utility methods.
         """
         callbacks = {
+            "open": self._menu_open,
+            "view_code": self._menu_open,
             "cut": self._menu_cut,
             "copy": self._menu_copy,
             "paste": self._menu_paste,
@@ -565,6 +569,17 @@ class SolutionExplorer(PanelShell):
         target = self._current_directory()
         if target:
             action(target)
+
+    def _menu_open(self) -> None:
+        """Open the selected file in the editor, or expand/collapse the selected folder."""
+        index = self.tree_view.currentIndex()
+        if not index.isValid():
+            return
+        selection = self._selected_selection()
+        if selection is not None and selection.is_dir:
+            self.tree_view.setExpanded(index, not self.tree_view.isExpanded(index))
+            return
+        self.tree_view.doubleClicked.emit(index)
 
     def _menu_cut(self) -> None:
         self._run_if_selected(ExplorerAPI.cut_item)

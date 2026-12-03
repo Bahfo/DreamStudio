@@ -11,7 +11,7 @@
 |---|---|
 | What is this? | A cross-platform IDE written in Python with PyQt6 + QScintilla. Ships its own code editor ("Ironica"), terminal, debugger, explorer, and language-intelligence plugin framework. |
 | Main entry point | `startup.py` → `bootstrap/manager.py` → `ui_build.py::DreamStudio` |
-| Main window class | `ui_build.py:19` — `class DreamStudio(MenusAPI, EditorAPI, QMainWindow)` |
+| Main window class | `ui_build.py:19` — `class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow)` |
 | Code editor class | `editor/Ironica/code_editor.py:26` — `class CodeEditor(QsciScintilla)` |
 | Test location | `tests/` (git-ignored — local-only working artifacts) |
 | Style rules | `.agents/style_rules.md` + `.agents/style_rules.yaml` |
@@ -115,6 +115,7 @@ Ordered phase pipeline defined in `bootstrap/manager.py:49-60`, implemented in `
 |---|---|---|
 | `editor/api/editor_api.py` | `EditorAPI` | Mixin: panel toggles, theme setters (`_set_theme_*`), file ops, clipboard, run/debug commands, `set_global_font`. |
 | `editor/api/menus_api.py` | `MenusAPI` | Mixin: every File/Edit/View/Code menu callback (`set_new_file`, `set_undo`, `set_goto_definition`, …). |
+| `editor/api/shortcuts_api.py` | `ShortcutsAPI` | Mixin: shortcut-only window commands (`show_shortcuts`, `close_active_editor`, `next_editor_tab`, `toggle_integrated_terminal`, `new_terminal_session`, `request_quit`). |
 | `editor/api/vertical_menus_api.py` | `VerticalMenusAPI(QObject)` | Panel activation manager. `panel_visibility_changed = pyqtSignal(str, bool)` (line 10). `register_panel`, `activate_panel`, `deactivate_panel`, `is_visible`. |
 | `editor/api/file_search.py` | — | Extension-filtered file search used by the run menu. |
 
@@ -222,6 +223,7 @@ Persistence: `~/.dreamstudio/plugins/plugins.json` — the saved file owns **onl
 | `explorer/` | `SolutionExplorer(PanelShell)` (`explorer.py:75`), `ExplorerAPI` (`api.py:14`), `ExplorerFilterProxy` (`proxy.py:9`), `ExplorerDelegate` (`proxy.py:204`), `DreamTreeView` (`proxy.py:228`), `GitIgnoreService` (`gitignore.py:118`), `ExplorerClickMenu` (`menu.py:184`), `DreamStudioIconProvider` (`icons.py:5`), `DependenciesView` (`packages.py:7`), `menu.json`. |
 | `solution/` | `SolutionStartWindow(QMainWindow)` (`startup_window.py:39`), `ScaffoldController` (`QScafoldController.py:19`), `WorkspaceService` (`workspace_service.py:29`), `paths.py` (`.ds/` layout), `solution_marker.py`, `manifests_scanner.py`, `recent_projects_scanner.py`, `theme.py`, `dialogs.py`, `project_card.py`, `QDreamDialog.py`. |
 | `git_control/` | `GitVersionControl(PanelShell)` (`source_control.py:230`), `GitCommitHistory` (`source_control.py:71`), `_ChangedFilesWorker` (`source_control.py:15`), `git_control.py` (GitPython wrappers), `status_service.py` (`GitStatusService`, `_ScanWorker`). |
+| `shortcuts/` | `registry.py` (`ShortcutRegistry`, `get_shortcut_registry`), `manager.py` (`ShortcutManager`, `install_editor_shortcuts`, `install_explorer_shortcuts`), `editor_commands.py`, `shortcuts_view.py` (`ShortcutsView`) — catalogue in `editor/base/json/shortcuts.json`; see `ui-layout.md` §4.1. |
 | `terminal/` | `native_terminal.py` (`open_native_terminal`, `find_terminal_command`, `NativeTerminalResult`) — starts the host's native terminal emulator detached in the workspace directory. |
 | `file_properties/` | `TreeOutline(PanelShell)` (`tree_outline.py:29`), `outline.py` (`build_outline`, `register_parser`, `SymbolKind`). |
 | `properties/` | `PropertiesExplorer(PanelShell)` (`properties.py:16`), `properties_dialog.py`, `env.py`, `project_data_engine.py`. |
@@ -344,6 +346,7 @@ hex-editor/
 | Add a diagnostic rule | `editor/analysis/walker.py` (`analyze_source`) |
 | Change the startup sequence | `bootstrap/phases.py` + `bootstrap/manager.py:_DEFAULT_PHASES` (line 49) |
 | Change tab behaviour | `editor/Ironica/tab_editor.py` |
+| Change the `.kv` UI Composer | `android/compose_screen/` (routing helpers in `__init__.py`, `ui_composer.py`, `phone_chassis.py`, `devices.py`) |
 | Change the editor itself | `editor/Ironica/code_editor.py` |
 | Add a run configuration kind | `editor/debugger/run/config_run.py` + `run_config_dialog.py` |
 | Add a project scaffold template | `manifests/projects/<name>.yaml` |

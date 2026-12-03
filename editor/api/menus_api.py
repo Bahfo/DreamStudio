@@ -8,6 +8,7 @@ from editor import *
 from editor.Ironica.utils.minimap import MiniMapHostWidget
 from editor.utils.notifications.notification_manager import get_notification_manager
 from editor.utils.resource_path import resource_path
+from editor.utils.shortcuts.editor_commands import add_line_comment, remove_line_comment
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +33,7 @@ _HASH_COMMENT_SUFFIXES = frozenset(
         ".ps1",
     }
 )
-_HTML_COMMENT_SUFFIXES = frozenset(
-    {".html", ".htm", ".xhtml", ".xml", ".svg", ".md", ".vue"}
-)
+_HTML_COMMENT_SUFFIXES = frozenset({".html", ".htm", ".xhtml", ".xml", ".svg", ".md", ".vue"})
 _DASH_COMMENT_SUFFIXES = frozenset({".sql", ".lua", ".hs"})
 
 _COPYRIGHT_PATTERN = re.compile(r"\(C\)\s*COPYRIGHT\s+(\d{4})", re.IGNORECASE)
@@ -205,9 +204,7 @@ class MenusAPI:
 
     def set_copy_as_plain_text(self) -> None:
         """Copy the active selection without syntax formatting."""
-        self._run_editor_command(
-            "Copy Selection as Plain Text", lambda api: api.copy_as_plain_text()
-        )
+        self._run_editor_command("Copy Selection as Plain Text", lambda api: api.copy_as_plain_text())
 
     def set_paste(self) -> None:
         """Paste the clipboard into the active editor."""
@@ -264,9 +261,7 @@ class MenusAPI:
         """Toggle the options bar visibility."""
         bar = getattr(self, "options_menu", None)
         if bar is None:
-            self._notify_menu_error(
-                "View", "The options bar is not available in this window."
-            )
+            self._notify_menu_error("View", "The options bar is not available in this window.")
             return None
 
         visible = not bar.isVisible()
@@ -334,36 +329,28 @@ class MenusAPI:
         self._run_editor_command("Format Code", lambda api: api.format_code())
 
     def set_comment_current_line(self) -> None:
-        """Comment out the line under the cursor."""
-        self._run_editor_command("Comment Current Line", lambda api: api.comment_line())
+        """Comment out the cursor line (or the selected lines) with the file's comment marker."""
+        self._run_editor_command("Comment Current Line", lambda api: add_line_comment(api.editor))
 
     def set_comment_current_selection(self) -> None:
-        """Comment out every line touched by the selection."""
-        self._run_editor_command("Comment Current Selection", lambda api: api.comment())
+        """Comment out every line touched by the selection with the file's comment marker."""
+        self._run_editor_command("Comment Current Selection", lambda api: add_line_comment(api.editor))
 
     def set_uncomment_current_line(self) -> None:
-        """Remove the comment marker from the line under the cursor."""
-        self._run_editor_command(
-            "Uncomment Current Line", lambda api: api.uncomment_line()
-        )
+        """Remove the comment marker from the cursor line (or the selected lines)."""
+        self._run_editor_command("Uncomment Current Line", lambda api: remove_line_comment(api.editor))
 
     def set_uncomment_current_selection(self) -> None:
         """Remove the comment marker from every selected line."""
-        self._run_editor_command(
-            "Uncomment Current Selection", lambda api: api.uncomment()
-        )
+        self._run_editor_command("Uncomment Current Selection", lambda api: remove_line_comment(api.editor))
 
     def set_duplicate_current_line(self) -> None:
         """Duplicate the line under the cursor."""
-        self._run_editor_command(
-            "Duplicate Current Line", lambda api: api.duplicate_line()
-        )
+        self._run_editor_command("Duplicate Current Line", lambda api: api.duplicate_line())
 
     def set_duplicate_current_selection(self) -> None:
         """Duplicate the selected text below itself."""
-        self._run_editor_command(
-            "Duplicate Current Selection", lambda api: api.duplicate_selection()
-        )
+        self._run_editor_command("Duplicate Current Selection", lambda api: api.duplicate_selection())
 
     def set_goto_definition(self) -> None:
         """Jump to the definition of the symbol under the cursor."""
@@ -371,15 +358,11 @@ class MenusAPI:
 
     def set_goto_declaration(self) -> None:
         """Jump to the declaration of the symbol under the cursor."""
-        self._run_editor_command(
-            "Go to Declaration", lambda api: api.goto_declaration()
-        )
+        self._run_editor_command("Go to Declaration", lambda api: api.goto_declaration())
 
     def set_goto_implementation(self) -> None:
         """Jump to the implementation of the symbol under the cursor."""
-        self._run_editor_command(
-            "Go to Implementation", lambda api: api.goto_implementation()
-        )
+        self._run_editor_command("Go to Implementation", lambda api: api.goto_implementation())
 
     def set_expand_current_fold(self) -> None:
         """Expand the fold region at the cursor."""
@@ -399,9 +382,7 @@ class MenusAPI:
 
     def set_collapse_includes(self) -> None:
         """Collapse grouped C++ header includes."""
-        self._run_editor_command(
-            "Collapse Includes", lambda api: api.collapse_includes()
-        )
+        self._run_editor_command("Collapse Includes", lambda api: api.collapse_includes())
 
     # ------------------------------------------------------------------
     # Edit — search and indentation
@@ -429,9 +410,7 @@ class MenusAPI:
         """Edit the indentation width and tab policy of the active editor."""
         api = self.hero_window._text_editor_center.current_editor()
         if api is None:
-            self._notify_menu_error(
-                "Manage Indentation", "No active code editor is available."
-            )
+            self._notify_menu_error("Manage Indentation", "No active code editor is available.")
             return
 
         width, accepted = QInputDialog.getInt(
@@ -506,9 +485,7 @@ class MenusAPI:
 
         self._set_theme_by_name("dark")
         self.set_global_font(DEFAULT_CONFIG["editor"]["font_family"])
-        self._notify_menu_success(
-            "Reset Appearance", "Theme and font restored to their defaults."
-        )
+        self._notify_menu_success("Reset Appearance", "Theme and font restored to their defaults.")
 
     # ------------------------------------------------------------------
     # Tools — panels and windows
@@ -562,9 +539,7 @@ class MenusAPI:
             self._notify_menu_error("Copyright", "The active file is read-only.")
             return
 
-        prefix, suffix = self._comment_markers(
-            getattr(editor, "current_file_path", "") or ""
-        )
+        prefix, suffix = self._comment_markers(getattr(editor, "current_file_path", "") or "")
         header = prefix + _COPYRIGHT_TEXT.format(year=time.strftime("%Y")) + suffix
 
         for line_no in range(min(10, editor.lines())):
@@ -708,9 +683,7 @@ class MenusAPI:
             with open(path, "r", encoding="utf-8") as handle:
                 imported = json.load(handle)
         except (OSError, json.JSONDecodeError) as exc:
-            self._notify_menu_error(
-                "Import Configuration", f"Cannot read '{path}': {exc}"
-            )
+            self._notify_menu_error("Import Configuration", f"Cannot read '{path}': {exc}")
             return
 
         if not isinstance(imported, dict):
@@ -763,9 +736,7 @@ class MenusAPI:
                 json.dump(service.data, handle, indent=2)
                 handle.write("\n")
         except OSError as exc:
-            self._notify_menu_error(
-                "Export Configuration", f"Cannot write '{path}': {exc}"
-            )
+            self._notify_menu_error("Export Configuration", f"Cannot write '{path}': {exc}")
             return
 
         self._notify_menu_success(

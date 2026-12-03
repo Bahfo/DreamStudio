@@ -5,6 +5,7 @@ from editor.workspace_container import WorkspaceContainer
 from editor.utils.resource_path import resource_path
 from editor.api.editor_api import EditorAPI
 from editor.api.menus_api import MenusAPI
+from editor.api.shortcuts_api import ShortcutsAPI
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +24,7 @@ from editor.utils.notifications.notification_manager import get_notification_man
 OUTLINE_REFRESH_DEBOUNCE_MS = 600
 
 
-class DreamStudio(MenusAPI, EditorAPI, QMainWindow):
+class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
     """Main IDE window."""
 
     ui_ready = pyqtSignal()
@@ -81,6 +82,10 @@ class DreamStudio(MenusAPI, EditorAPI, QMainWindow):
         self._build_title_bar(self.main_layout)
         self._build_hero()
         self._build_status_bar(self.main_layout)
+
+        from editor.utils.shortcuts.manager import ShortcutManager
+
+        self.shortcut_manager = ShortcutManager(self)
 
         self.toast_manager = ToastManager(self)
         self.notification_manager = get_notification_manager()

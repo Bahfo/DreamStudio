@@ -711,6 +711,11 @@
       "action": "generic_callback"
     },
     {
+      "text": "View Shortcuts",
+      "icon": null,
+      "action": "show_shortcuts"
+    },
+    {
       "text": "Documentation",
       "icon": "assets/menus/docs.png",
       "action": "_toggle_documentation"

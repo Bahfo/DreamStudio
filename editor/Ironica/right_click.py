@@ -1,4 +1,6 @@
 from editor import *
+from editor.utils.shortcuts.manager import apply_action_shortcut
+from editor.utils.shortcuts.registry import get_shortcut_registry
 
 class RightClickMenu(QMenu):
     """A custom menu dedicated for Ironica with right-aligned shortcuts and custom width."""
@@ -31,163 +33,138 @@ class RightClickMenu(QMenu):
             {
                 "label": "Go to Definition",
                 "action": self.go_to_definition,
-                "shortcut": "F12",
                 "key": "go_to_definition",
             },
             {
                 "label": "Go to Declaration",
                 "action": self.go_to_declaration,
-                "shortcut": "Ctrl+F12",
                 "key": "go_to_declaration",
             },
             {
                 "label": "Go to Implementation",
                 "action": self.go_to_implementation,
-                "shortcut": "Alt+F12",
                 "key": "go_to_implementation",
             },
             {
                 "label": "Find References",
                 "action": self.find_references,
-                "shortcut": "Shift+F12",
                 "key": "find_references",
             },
             None,
             {
                 "label": "Go to Usage",
                 "action": self.go_to_usage,
-                "shortcut": "Ctrl+Alt+B",
                 "key": "go_to_usage",
             },
             None,
             {
                 "label": "Undo",
                 "action": self.undo_action,
-                "shortcut": "Ctrl+Z",
                 "key": "undo",
             },
             {
                 "label": "Redo",
                 "action": self.redo_action,
-                "shortcut": "Ctrl+Y",
                 "key": "redo",
             },
             {
                 "label": "Cut",
                 "action": self.cut,
-                "shortcut": "Ctrl+X",
                 "key": "cut",
             },
             {
                 "label": "Copy",
                 "action": self.copy,
-                "shortcut": "Ctrl+C",
                 "key": "copy",
             },
             {
                 "label": "Copy File Path",
                 "action": self.copy_file_path,
-                "shortcut": "Ctrl+Alt+C",
                 "key": "copy_file_path",
             },
             {
                 "label": "Paste",
                 "action": self.paste,
-                "shortcut": "Ctrl+V",
                 "key": "paste",
             },
             None,
             {
                 "label": "Make File Read-Only",
                 "action": self.make_file_read_only,
-                "shortcut": None,
                 "key": "make_file_read_only",
             },
             {
                 "label": "Find and Replace",
                 "action": self.find_and_replace,
-                "shortcut": "Ctrl+R",
                 "key": "find_and_replace",
             },
             {
                 "label": "Find Usages",
                 "action": self.find_usages,
-                "shortcut": "Alt+F7",
                 "key": "find_usages",
             },
             {
                 "label": "Rename Current File",
                 "action": self.rename_current_file,
-                "shortcut": "Shift+F6",
                 "key": "rename_current_file",
             },
             None,
             {
                 "label": "Expand All Folds",
                 "action": self.expand_all_folds,
-                "shortcut": "Ctrl+Shift+Num+",
                 "key": "expand_all_folds",
             },
             {
                 "label": "Collapse All Folds",
                 "action": self.collapse_all_folds,
-                "shortcut": "Ctrl+Shift+Num-",
                 "key": "collapse_all_folds",
             },
             {
                 "label": "Expand Current Fold",
                 "action": self.expand_current_fold,
-                "shortcut": "Ctrl+Num+",
                 "key": "expand_current_fold",
             },
             {
                 "label": "Collapse Current Fold",
                 "action": self.collapse_current_fold,
-                "shortcut": "Ctrl+Num-",
                 "key": "collapse_current_fold",
             },
             None,
             {
                 "label": "Format Code",
                 "action": self.format_code,
-                "shortcut": "Ctrl+Alt+L",
                 "key": "format_code",
             },
             {
                 "label": "Comment Current Line",
                 "action": self.comment_current_line,
-                "shortcut": "Ctrl+/",
                 "key": "comment",
             },
             {
                 "label": "Uncomment Current Line",
                 "action": self.uncomment_current_line,
-                "shortcut": "Ctrl+/",
                 "key": "uncomment",
             },
             None,
             {
                 "label": "Add File to Chat",
                 "action": self.add_file_to_chat,
-                "shortcut": "Alt+A",
                 "key": "add_file_to_chat",
             },
             {
                 "label": "Ask A.I to Analyze File",
                 "action": self.ask_ai_to_analyze_file,
-                "shortcut": "Alt+I",
                 "key": "ask_ai",
             },
         ]
 
+        registry = get_shortcut_registry()
         for item in items:
             if item is None:
                 self.addSeparator()
             else:
                 qaction = self.addAction(item["label"])
-
-                if item.get("shortcut"):
-                    qaction.setShortcut(QKeySequence(item["shortcut"]))
+                apply_action_shortcut(qaction, registry.for_context_menu(item["key"]))
 
                 if item["action"] is not None:
                     qaction.triggered.connect(item["action"])

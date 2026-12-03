@@ -20,6 +20,9 @@ DreamTabbedEditor (QTabWidget)                     editor/Ironica/tab_editor.py:
     │               ├── _diag_manager               (provider diagnostic manager)
     │               ├── _completion_manager         (provider completion manager)
     │               └── _analysis_manager           (whole-document analysis)
+    ├── UIComposer (QWidget)                       android/compose_screen/ui_composer.py
+    │       ├── MiniMapHostWidget → CodeEditor     (the .kv source, full editor features)
+    │       └── AndroidChassisPreview              (painted device; app window not rendered yet)
     ├── FallBack (QWidget)                         editor/Ironica/tab_editor.py:1043
     │       └── used for files that fail to decode/load
     ├── binary editor                               (ELF / binary viewer)
@@ -33,8 +36,25 @@ A tab is **not** always a `CodeEditor`:
 | Tab content | When | How to detect |
 |---|---|---|
 | `MiniMapHostWidget` | Normal text file | `isinstance(widget, MiniMapHostWidget)` |
+| `UIComposer` | Any `.kv` file opened with a path (`is_composer_file`, case-insensitive) | `isinstance(widget, UIComposer)`; `tab_editor.is_editor_host(widget)` matches both hosts |
 | `FallBack` | The file failed to load (decode error, OS error) | `DreamTabbedEditor._is_fallback(widget)` (`tab_editor.py:462`) |
 | Binary editor | The file is an ELF binary (`_is_elf_binary`, `tab_editor.py:336`) | `add_binary_editor` |
+
+### The UI Composer (`.kv` files)
+
+`add_new_editor` wraps the loaded `CodeEditor` in `UIComposer` instead of `MiniMapHostWidget` whenever the
+path ends in `.kv`. Every open path funnels through `add_new_editor` (explorer, Open File dialog, quick start,
+search/TODO results via `open_file_at_line`, Save As re-open, git panel), so a `.kv` file can never open in
+a plain editor tab. The tab title is `DreamTabbedEditor.tab_title_for(path)` → `"UI Preview of <name>"`.
+
+- `UIComposer` exposes `.editor` (the `CodeEditor`), re-emits `position_changed` / `dirty_state_changed`, and
+  forwards unknown attributes to its `MiniMapHostWidget`, so save, dirty markers, close prompts, read-only
+  locks and `EditorAPI` (`EditorContainer.current_editor`) behave exactly as for a normal tab.
+- Host type checks in `tab_editor.py` use `is_editor_host(widget)`; do not add new
+  `isinstance(widget, MiniMapHostWidget)` checks there.
+- `close_editor` calls `UIComposer.dispose()` to stop the debounced live refresh.
+- The composer is a skeleton: Refresh and Live Update emit `UIComposer.source_changed(str)` with the editor
+  text; no `.kv` parsing or rendering exists yet.
 
 **Always unwrap** with `DreamTabbedEditor._unwrap_code_editor(widget)` (`tab_editor.py:682`) or `editor.Ironica.utils.minimap.ensure_inner(widget)`. Never `isinstance(widget, CodeEditor)`.
 

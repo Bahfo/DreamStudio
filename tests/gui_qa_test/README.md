@@ -30,19 +30,22 @@ Live end-to-end quality-assurance walk of the real DreamStudio window: every wid
 4. **Services** — `test_services.py`, `test_search_service.py`, `test_source_control.py`, `test_source_control_live.py`, `test_explorer_flow.py`.
 5. **Editor batteries** — `test_code_editor_core.py`, `test_code_editor_markers.py`, `test_code_editor_navigation.py`, `test_code_editor_completion.py`, `test_code_editor_dressing.py`.
 6. **Races & widget battery** — `test_race_conditions.py`, `test_widget_battery.py`, README finalization.
+7. **Keyboard shortcuts** — `test_shortcuts_live.py`: shortcuts pressed on the live window, menu key display, Help > View Shortcuts.
 
 ## Latest Run
 
-- **Run ID**: 20261202T193134Z-5d12d42-dirty
-- **Timestamp**: 2026-12-02T19:31:34Z
+- **Run ID**: 20261203T112353Z-21590bf-dirty
+- **Timestamp**: 2026-12-03T11:23:53Z
 - **Verdict**: FAILED
-- **Passed**: 446 | **Failed**: 9 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261202T193134Z-5d12d42-dirty/report.md)
+- **Passed**: 462 | **Failed**: 8 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261203T112353Z-21590bf-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261203T112353Z-21590bf-dirty | 2026-12-03T11:23:53Z | FAILED | 462 | 8 | 0 | 1 | 0 | [Report](../reports/runs/20261203T112353Z-21590bf-dirty/report.md) |
+| 20261203T083950Z-21590bf-dirty | 2026-12-03T08:39:50Z | INTERRUPTED | 0 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261203T083950Z-21590bf-dirty/report.md) |
 | 20261202T193134Z-5d12d42-dirty | 2026-12-02T19:31:34Z | FAILED | 446 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261202T193134Z-5d12d42-dirty/report.md) |
 | 20261202T185353Z-5d12d42-dirty | 2026-12-02T18:53:53Z | FAILED | 445 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261202T185353Z-5d12d42-dirty/report.md) |
 | 20261202T175230Z-937d033-dirty | 2026-12-02T17:52:30Z | FAILED | 443 | 9 | 0 | 1 | 0 | [Report](../reports/runs/20261202T175230Z-937d033-dirty/report.md) |

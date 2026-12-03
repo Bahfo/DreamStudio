@@ -160,6 +160,72 @@ _CTRL_KEY_MAP = {
     Qt.Key.Key_Y: 0x19, Qt.Key.Key_Z: 0x1A,
 }
 
+# NOTE: Shifted punctuation of the US layout, so a pressed Ctrl+Shift+` (reported as Ctrl+Shift+~) still
+# matches the IDE shortcut declared as Ctrl+Shift+`.
+_SHIFTED_PUNCTUATION = {
+    Qt.Key.Key_AsciiTilde: Qt.Key.Key_QuoteLeft,
+    Qt.Key.Key_Exclam: Qt.Key.Key_1,
+    Qt.Key.Key_At: Qt.Key.Key_2,
+    Qt.Key.Key_NumberSign: Qt.Key.Key_3,
+    Qt.Key.Key_Dollar: Qt.Key.Key_4,
+    Qt.Key.Key_Percent: Qt.Key.Key_5,
+    Qt.Key.Key_AsciiCircum: Qt.Key.Key_6,
+    Qt.Key.Key_Ampersand: Qt.Key.Key_7,
+    Qt.Key.Key_Asterisk: Qt.Key.Key_8,
+    Qt.Key.Key_ParenLeft: Qt.Key.Key_9,
+    Qt.Key.Key_ParenRight: Qt.Key.Key_0,
+    Qt.Key.Key_Underscore: Qt.Key.Key_Minus,
+    Qt.Key.Key_Plus: Qt.Key.Key_Equal,
+    Qt.Key.Key_BraceLeft: Qt.Key.Key_BracketLeft,
+    Qt.Key.Key_BraceRight: Qt.Key.Key_BracketRight,
+    Qt.Key.Key_Bar: Qt.Key.Key_Backslash,
+    Qt.Key.Key_Colon: Qt.Key.Key_Semicolon,
+    Qt.Key.Key_QuoteDbl: Qt.Key.Key_Apostrophe,
+    Qt.Key.Key_Less: Qt.Key.Key_Comma,
+    Qt.Key.Key_Greater: Qt.Key.Key_Period,
+    Qt.Key.Key_Question: Qt.Key.Key_Slash,
+}
+
+_PASSTHROUGH_KEYS: Optional[frozenset] = None
+
+
+def ide_passthrough_keys() -> frozenset:
+    """Return the key codes of IDE shortcuts that still work while the terminal has focus.
+
+    Returns:
+        Combined key codes taken from the shortcut catalogue.
+    """
+    global _PASSTHROUGH_KEYS
+    if _PASSTHROUGH_KEYS is None:
+        try:
+            from editor.utils.shortcuts.registry import get_shortcut_registry
+
+            _PASSTHROUGH_KEYS = get_shortcut_registry().terminal_passthrough_keys()
+        except Exception as exc:
+            logger.debug("Terminal shortcut passthrough unavailable: %s", exc)
+            _PASSTHROUGH_KEYS = frozenset()
+    return _PASSTHROUGH_KEYS
+
+
+def key_event_codes(event) -> set:
+    """Return the combined key codes a key event can match.
+
+    Args:
+        event: The key event.
+
+    Returns:
+        The literal code plus the unshifted-punctuation variant when Shift is held.
+    """
+    combination = event.keyCombination()
+    modifiers = combination.keyboardModifiers() & ~Qt.KeyboardModifier.KeypadModifier
+    key = combination.key()
+    codes = {QKeyCombination(modifiers, key).toCombined()}
+    base = _SHIFTED_PUNCTUATION.get(key)
+    if base is not None and modifiers & Qt.KeyboardModifier.ShiftModifier:
+        codes.add(QKeyCombination(modifiers, base).toCombined())
+    return codes
+
+
 # Selection modes used while dragging with the mouse.
 SEL_MODE_CHAR = 0
 SEL_MODE_WORD = 1
@@ -1125,6 +1191,23 @@ class TerminalDisplay(QWidget):
             return KEY_MAP_APPLICATION.get(key)
         return KEY_MAP.get(key)
 
+    def event(self, event):
+        """Keep keystrokes for the shell unless an IDE shortcut must reach the window.
+
+        Args:
+            event: The incoming event.
+
+        Returns:
+            Whether the event was handled.
+        """
+        if event.type() == QEvent.Type.ShortcutOverride:
+            if event.key() not in _KEY_IGNORE and not (
+                key_event_codes(event) & ide_passthrough_keys()
+            ):
+                event.accept()
+                return True
+        return super().event(event)
+
     def keyPressEvent(self, event):
         """Forward a keystroke to the shell when the terminal accepts input."""
         key = event.key()
@@ -1132,6 +1215,15 @@ class TerminalDisplay(QWidget):
         text = event.text()
 
         if key in _KEY_IGNORE:
+            event.accept()
+            return
+
+        if (
+            mods
+            == (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+            and key == Qt.Key.Key_C
+        ):
+            self.copy_selection()
             event.accept()
             return
 

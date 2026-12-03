@@ -359,6 +359,41 @@ class TerminalWorkspace(QWidget):
 
         self._active_id = session_id
 
+    def new_session(self) -> None:
+        """Start a terminal session with the default shell and focus it."""
+        self._on_add_session()
+        self.focus_active_session()
+
+    def has_sessions(self) -> bool:
+        """Return ``True`` while at least one terminal session is open.
+
+        Returns:
+            Whether a session exists.
+        """
+        return bool(self._sessions)
+
+    def focus_active_session(self) -> bool:
+        """Move keyboard focus into the visible terminal session.
+
+        Returns:
+            ``True`` when a session received focus.
+        """
+        view = self._stack.currentWidget()
+        display = getattr(view, "display", None)
+        if display is None:
+            return False
+        display.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        return True
+
+    def active_display_has_focus(self) -> bool:
+        """Return ``True`` when the visible terminal session owns keyboard focus.
+
+        Returns:
+            Whether the focus widget is the active terminal display.
+        """
+        display = getattr(self._stack.currentWidget(), "display", None)
+        return display is not None and display.hasFocus()
+
     def kill_session(self, session_id: int) -> None:
         """Remove and forcibly terminate a single terminal session."""
         session = self._sessions.pop(session_id, None)
