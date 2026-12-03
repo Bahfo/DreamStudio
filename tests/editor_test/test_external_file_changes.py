@@ -156,3 +156,100 @@ class TestUnsavedEditsAreProtected:
 
         assert _pump(qapp, lambda: editor.text() == "remote\n")
         assert editor.is_dirty() is False
+
+
+class TestDeletedFiles:
+    """Deleting a file from disk marks its tab instead of closing it."""
+
+    def test_deleted_file_is_flagged_and_buffer_kept(self, qapp, open_editor):
+        """The editor reports deletion once the file stays missing."""
+        editor, path = open_editor("keep me\n")
+
+        path.unlink()
+
+        assert _pump(qapp, editor.is_file_deleted, timeout=5.0)
+        assert editor.text() == "keep me\n"
+
+    def test_recreated_file_clears_the_flag(self, qapp, open_editor):
+        """A file restored by another program is shown normally again."""
+        editor, path = open_editor("first\n")
+        path.unlink()
+        assert _pump(qapp, editor.is_file_deleted, timeout=5.0)
+
+        path.write_text("restored\n", encoding="utf-8")
+
+        assert _pump(qapp, lambda: not editor.is_file_deleted(), timeout=5.0)
+        assert _pump(qapp, lambda: editor.text() == "restored\n")
+
+    def test_saving_a_deleted_file_recreates_it(self, qapp, open_editor):
+        """Saving writes the buffer back and removes the deleted mark."""
+        editor, path = open_editor("data\n")
+        path.unlink()
+        assert _pump(qapp, editor.is_file_deleted, timeout=5.0)
+
+        assert editor.save()
+
+        assert editor.is_file_deleted() is False
+        assert path.read_text(encoding="utf-8") == "data\n"
+
+
+class TestDeletedTabPainting:
+    """The tab of a deleted file is painted struck out in the deleted colour."""
+
+    @staticmethod
+    def _tabs(qapp, editor):
+        """Host *editor* in a tab widget using the IDE tab bar."""
+        from PyQt6.QtWidgets import QTabWidget
+
+        from editor.widgets.QDreamTabEditor import DreamStudioIDETabBar
+
+        tabs = QTabWidget()
+        bar = DreamStudioIDETabBar(tabs)
+        tabs.setTabBar(bar)
+        tabs.addTab(editor, "doc.txt")
+        tabs.resize(400, 200)
+        tabs.show()
+        qapp.processEvents()
+        return tabs, bar
+
+    @staticmethod
+    def _deleted_pixels(bar) -> int:
+        """Count clearly red tab-bar pixels (antialiased title and strike-out line)."""
+        from PyQt6.QtGui import QColor
+
+        image = bar.grab().toImage()
+        count = 0
+        for x in range(image.width()):
+            for y in range(image.height()):
+                color = QColor(image.pixel(x, y))
+                if color.red() > color.green() + 60 and color.red() > color.blue() + 60:
+                    count += 1
+        return count
+
+    def test_tab_reports_and_paints_deletion(self, qapp, open_editor):
+        """The tab bar sees the flag and paints the struck-out title in red."""
+        editor, path = open_editor()
+        tabs, bar = self._tabs(qapp, editor)
+        assert bar.is_tab_file_deleted(0) is False
+        baseline = self._deleted_pixels(bar)
+
+        path.unlink()
+        assert _pump(qapp, editor.is_file_deleted, timeout=5.0)
+
+        assert bar.is_tab_file_deleted(0) is True
+        assert self._deleted_pixels(bar) > baseline + 20
+        tabs.hide()
+
+    def test_restored_tab_paints_normally(self, qapp, open_editor):
+        """Once the file exists again the red strike-out disappears."""
+        editor, path = open_editor()
+        tabs, bar = self._tabs(qapp, editor)
+        baseline = self._deleted_pixels(bar)
+        path.unlink()
+        assert _pump(qapp, editor.is_file_deleted, timeout=5.0)
+
+        assert editor.save()
+        qapp.processEvents()
+
+        assert self._deleted_pixels(bar) == baseline
+        tabs.hide()

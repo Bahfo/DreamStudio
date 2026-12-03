@@ -327,7 +327,8 @@ def get_status_map(repo: Repo) -> dict[str, str]:
         pass
 
     try:
-        for diff in repo.index.diff("HEAD"):
+        # NOTE: R=True diffs HEAD -> index; without it a staged new file reads as "D".
+        for diff in repo.index.diff("HEAD", R=True):
             if diff.change_type == "D":
                 continue
             key = diff.b_path or diff.a_path or ""

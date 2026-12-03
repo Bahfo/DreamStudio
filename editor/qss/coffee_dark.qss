@@ -368,6 +368,9 @@ DreamStudioIDETabBar {
     qproperty-text_inactive: #8a7d6c;
     qproperty-dirty_dot: #EAB308;
     qproperty-readonly_color: #5a4d42;
+    qproperty-deleted_color: #C9666B;
+    qproperty-git_modified_color: #E58E3A;
+    qproperty-git_added_color: #73C991;
 }
 
 /* ==========================================================================

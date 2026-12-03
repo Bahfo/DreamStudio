@@ -9,6 +9,8 @@ from editor import *
 
 import math
 
+logger = logging.getLogger(__name__)
+
 _FILE_ICON_CACHE: dict[str, QIcon] = {}
 _ICON_PROVIDER = None
 
@@ -87,8 +89,13 @@ class DreamStudioIDETabBar(QTabBar):
         self._text_inactive = QColor("#969696")
         self._dirty_dot = QColor("#EAB308")
         self._readonly_color = QColor("#888888")
+        self._deleted_color = QColor("#E5534B")
+        self._git_modified_color = QColor("#E58E3A")
+        self._git_added_color = QColor("#73C991")
+        self._vcs_index: dict = {}
 
         self.currentChanged.connect(self._on_current_changed)
+        self._connect_git_status()
 
 
     def get_selected_bg(self):
@@ -184,6 +191,72 @@ class DreamStudioIDETabBar(QTabBar):
         self.update()
 
     readonly_color = pyqtProperty(QColor, get_readonly_color, set_readonly_color)
+
+    def get_deleted_color(self):
+        return self._deleted_color
+
+    def set_deleted_color(self, color):
+        self._deleted_color = QColor(color)
+        self.update()
+
+    deleted_color = pyqtProperty(QColor, get_deleted_color, set_deleted_color)
+
+    def get_git_modified_color(self):
+        return self._git_modified_color
+
+    def set_git_modified_color(self, color):
+        self._git_modified_color = QColor(color)
+        self.update()
+
+    git_modified_color = pyqtProperty(QColor, get_git_modified_color, set_git_modified_color)
+
+    def get_git_added_color(self):
+        return self._git_added_color
+
+    def set_git_added_color(self, color):
+        self._git_added_color = QColor(color)
+        self.update()
+
+    git_added_color = pyqtProperty(QColor, get_git_added_color, set_git_added_color)
+
+    def _connect_git_status(self) -> None:
+        """Follow the shared git status snapshot used by the Solution Explorer."""
+        try:
+            from editor.utils.git_control.status_service import get_status_service
+
+            service = get_status_service()
+            service.statuses_updated.connect(self.apply_git_statuses)
+            self.apply_git_statuses(service.repo_root(), service.snapshot())
+        except Exception as exc:
+            logger.debug("Tab git colours unavailable: %s", exc)
+
+    def apply_git_statuses(self, repo_root: str, snapshot: dict) -> None:
+        """Rebuild the per-file git status index and repaint the tabs.
+
+        Args:
+            repo_root: Repository working directory of the snapshot.
+            snapshot: Repo-relative path to status code (``M``, ``A``, ``U``).
+        """
+        from editor.utils.explorer.vcs_colors import build_status_index
+
+        index = build_status_index(repo_root, snapshot) if repo_root and snapshot else {}
+        if index != self._vcs_index:
+            self._vcs_index = index
+            self.update()
+
+    def git_status_kind(self, index: int) -> Optional[str]:
+        """Return ``"modified"``, ``"added"`` or ``None`` for the file in tab *index*.
+
+        Args:
+            index: Tab index.
+
+        Returns:
+            The git change kind of the tab's file, if it has one.
+        """
+        path = self._tab_file_path(index)
+        if not path or not self._vcs_index:
+            return None
+        return self._vcs_index.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
 
     def get_border_bottom(self):
         return self._border_bottom
@@ -369,6 +442,26 @@ class DreamStudioIDETabBar(QTabBar):
                 return None
         return None
 
+    def is_tab_file_deleted(self, index: int) -> bool:
+        """Return whether the file shown by tab *index* was deleted from disk.
+
+        Args:
+            index: Tab index.
+
+        Returns:
+            ``True`` when the tab's editor reports its file as deleted.
+        """
+        parent = self._parent if self._parent is not None else self.parent()
+        widget = parent.widget(index) if parent is not None and hasattr(parent, "widget") else None
+        for candidate in (widget, getattr(widget, "editor", None)):
+            checker = getattr(candidate, "is_file_deleted", None)
+            if callable(checker):
+                try:
+                    return bool(checker())
+                except RuntimeError:
+                    return False
+        return False
+
     def tab_icon(self, index: int) -> QIcon:
         """Return the file-type icon of tab *index*.
 
@@ -437,8 +530,19 @@ class DreamStudioIDETabBar(QTabBar):
         text_rect = QRect(x, rect.top(), max(0, right_limit - x), rect.height())
         metrics = QFontMetrics(self.font())
         title = metrics.elidedText(self.tabText(index), Qt.TextElideMode.ElideRight, text_rect.width())
-        painter.setPen(self._text_selected if selected else self._text_inactive)
-        painter.setFont(self.font())
+        font = QFont(self.font())
+        git_kind = self.git_status_kind(index)
+        if self.is_tab_file_deleted(index):
+            # NOTE: deleted files keep their buffer; the struck-out red title flags them.
+            font.setStrikeOut(True)
+            painter.setPen(self._deleted_color)
+        elif git_kind == "added":
+            painter.setPen(self._git_added_color)
+        elif git_kind == "modified":
+            painter.setPen(self._git_modified_color)
+        else:
+            painter.setPen(self._text_selected if selected else self._text_inactive)
+        painter.setFont(font)
         painter.drawText(
             text_rect,
             int((Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter).value),
