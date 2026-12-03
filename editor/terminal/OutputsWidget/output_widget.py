@@ -94,7 +94,16 @@ class OutputWidget(QWidget):
 
         self.searchArea = QLineEdit()
         self.searchArea.setPlaceholderText("Search Inside Outputs Window")
+        self.searchArea.returnPressed.connect(self.searchText)
+        self.searchArea.textChanged.connect(self._on_search_changed)
         self.searchArea.setMaximumWidth(250)
+
+        self.clearSearch = QPushButton("")
+        self.clearSearch.setIcon(QIcon("assets/menus/close_editor.png"))
+        self.clearSearch.setIconSize(QSize(18, 18))
+        self.clearSearch.setToolTip("Clear search")
+        self.clearSearch.clicked.connect(self.endSearch)
+        self.clearSearch.hide()
 
         self.clearButton = QPushButton("Clear Window")
         self.clearButton.setStyleSheet("""
@@ -106,6 +115,7 @@ class OutputWidget(QWidget):
         self.headerLayout.addWidget(self.chooseOutputSource)
         self.headerLayout.addStretch()
         self.headerLayout.addWidget(self.searchArea)
+        self.headerLayout.addWidget(self.clearSearch)
         self.headerLayout.addWidget(self.clearButton)
 
         self._text = QPlainTextEdit(self)
@@ -126,6 +136,56 @@ class OutputWidget(QWidget):
         self.chooseOutputSource.currentTextChanged.connect(self._on_source_changed)
 
         install_output_log_bridge(self)
+        
+    def _on_search_changed(self, text: str):
+        has_text = bool(text.strip())
+        self.clearSearch.setVisible(has_text)
+        if not text:
+            self._text.setExtraSelections([])
+
+    def searchText(self):
+        query = self.searchArea.text()
+        self._text.setExtraSelections([])
+
+        if not query:
+            self.clearSearch.hide()
+            return
+
+        self.clearSearch.show()
+
+        doc = self._text.document()
+        cursor = QTextCursor(doc)
+        selections: list[QTextEdit.ExtraSelection] = []
+
+        highlight_format = QTextCharFormat()
+        highlight_format.setBackground(QColor("#ffe066"))
+        highlight_format.setForeground(QColor("#000000"))
+
+        while True:
+            cursor = doc.find(query, cursor)
+            if cursor.isNull():
+                break
+
+            selection = QTextEdit.ExtraSelection()
+            selection.cursor = cursor
+            selection.format = highlight_format
+            selections.append(selection)
+
+        if selections:
+            self._text.setExtraSelections(selections)
+
+    def endSearch(self):
+        self._text.setExtraSelections([])
+
+        cursor = self._text.textCursor()
+        if cursor.hasSelection():
+            cursor.clearSelection()
+            self._text.setTextCursor(cursor)
+
+        self.searchArea.blockSignals(True)
+        self.searchArea.clear()
+        self.searchArea.blockSignals(False)
+        self.clearSearch.hide()
 
     def _route(self, source: str) -> _OutputRoute:
         """Return the saveholder for *source*, creating it on demand."""
