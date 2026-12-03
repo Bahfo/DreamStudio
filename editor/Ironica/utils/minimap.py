@@ -13,6 +13,13 @@ from editor.Ironica.supportive.file_browser import FileBrowser
 logger = logging.getLogger(__name__)
 
 
+#: Quiet period after the last keystroke before the minimap repaints.
+_TEXT_REPAINT_DEBOUNCE_MS = 120
+
+#: Longest the minimap may lag behind continuous typing.
+_TEXT_REPAINT_MAX_MS = 300
+
+
 class VirtualMinimap(QWidget):
     """Lightweight minimap that renders only the visible chunk of the source
     editor's text buffer using QPainter."""
@@ -48,6 +55,14 @@ class VirtualMinimap(QWidget):
         self._scroll_debounce.setSingleShot(True)
         self._scroll_debounce.setInterval(16)
         self._scroll_debounce.timeout.connect(self.update)
+
+        # NOTE: typing does not need a per-keystroke minimap; repaint once a burst
+        # settles, but at least every _TEXT_REPAINT_MAX_MS while typing continues.
+        self._text_debounce = QTimer(self)
+        self._text_debounce.setSingleShot(True)
+        self._text_debounce.setInterval(_TEXT_REPAINT_DEBOUNCE_MS)
+        self._text_debounce.timeout.connect(self._flush_text_change)
+        self._text_dirty_since: Optional[float] = None
 
         self._apply_theme()
 
@@ -249,9 +264,21 @@ class VirtualMinimap(QWidget):
         self._scroll_debounce.start()
 
     def _on_source_text_changed(self) -> None:
-        """Invalidate cache and schedule repaint on text change."""
+        """Coalesce a typing burst into one cache rebuild and repaint."""
+        now = time.monotonic()
+        if self._text_dirty_since is None:
+            self._text_dirty_since = now
+        if (now - self._text_dirty_since) * 1000.0 >= _TEXT_REPAINT_MAX_MS:
+            self._flush_text_change()
+            return
+        self._text_debounce.start()
+
+    def _flush_text_change(self) -> None:
+        """Drop stale line text and repaint once for all edits since the last flush."""
+        self._text_debounce.stop()
+        self._text_dirty_since = None
         self._invalidate_cache()
-        self._scroll_debounce.start()
+        self.update()
 
     def _scroll_source_to_y(self, y: int) -> None:
         """Translate a minimap Y coordinate to a source editor scroll."""

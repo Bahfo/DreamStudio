@@ -77,7 +77,20 @@ class TreeOutline(PanelShell):
         self._current_result: Optional[OutlineResult] = None
 
     def update_outline(self, result: Optional[OutlineResult]) -> None:
-        """Populate the tree from an ``OutlineResult``."""
+        """Populate the tree from an ``OutlineResult``.
+
+        While the same file is mid-edit and cannot be parsed, the last good outline stays
+        visible instead of the panel going blank on every syntax error.
+        """
+        previous = getattr(self, "_current_result", None)
+        if (
+            result is not None
+            and getattr(result, "parse_failed", False)
+            and previous is not None
+            and previous.root.name == result.root.name
+            and previous.root.children
+        ):
+            return
         self._current_result = result
 
         tree = self.outline_tree

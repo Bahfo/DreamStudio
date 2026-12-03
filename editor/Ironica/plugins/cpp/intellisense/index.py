@@ -94,6 +94,8 @@ _KIND_BY_CURSOR = {
 
 NON_GLOBAL_COMPLETION_KINDS: frozenset = frozenset({"field", "method", "parameter"})
 
+_HEADER_SUFFIXES = frozenset({".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".tpp"})
+
 _indexer_instance = None
 
 
@@ -141,6 +143,25 @@ def _solution_root_for(path: str) -> str | None:
         if parent == current:
             return None
         current = parent
+
+
+def _flags_digest(flags: list) -> str:
+    """Return the digest of the flags a file is indexed with (PCH path excluded).
+
+    The precompiled header is an optimisation; building or invalidating it must not
+    force every file to be re-indexed.
+    """
+    kept: list = []
+    skip = False
+    for flag in flags:
+        if skip:
+            skip = False
+            continue
+        if flag == "-include-pch":
+            skip = True
+            continue
+        kept.append(str(flag))
+    return hashlib.sha1("\0".join(kept).encode("utf-8")).hexdigest()
 
 
 def _record_name(root: str, path: str) -> str:
@@ -214,7 +235,9 @@ class CppIndexer(QObject):
         )
         rows: list = []
         seen: set = set()
-        for symbols in (self._memory.get(os.path.abspath(root)) or {}).values():
+        with self._lock:
+            snapshot = list((self._memory.get(os.path.abspath(root)) or {}).values())
+        for symbols in snapshot:
             for symbol in symbols:
                 name = str(symbol.get("name", ""))
                 if not name.lower().startswith(needle):
@@ -262,25 +285,25 @@ class CppIndexer(QObject):
             return []
 
     def _run_guarded(self, root: str, generation: int) -> None:
-        """Run one pass, then pick up a pending root when superseded."""
-        try:
-            self._run_pass(root, generation)
-        except Exception as exc:
-            logger.debug("c++ index pass failed: %s", exc)
+        """Run passes until no newer root is pending (latest request wins)."""
+        while True:
             try:
-                self.indexing_finished.emit()
-            except RuntimeError:
-                pass
-        finally:
+                self._run_pass(root, generation)
+            except Exception as exc:
+                logger.debug("c++ index pass failed: %s", exc)
+                try:
+                    self.indexing_finished.emit()
+                except RuntimeError:
+                    pass
             with self._lock:
                 pending = self._pending
                 self._pending = None
                 if pending is None or pending == root:
                     self._active = False
-                    return
+                    break
                 self._generation += 1
                 generation = self._generation
-            self._run_guarded(pending, generation)
+            root = pending
 
     def _run_pass(self, root: str, generation: int) -> None:
         """Refresh the compile DB, then index every C++ file under *root*."""
@@ -294,12 +317,25 @@ class CppIndexer(QObject):
         cached = self._memory.setdefault(os.path.abspath(root), {})
         symbol_index = self._symbol_index(root)
         done = 0
+        skipped = 0
         for path in files:
             if generation != self._generation:
                 break
+            unchanged = self._unchanged_symbols(root, path, symbol_index)
+            if unchanged is not None:
+                with self._lock:
+                    cached[path] = unchanged
+                skipped += 1
+                done += 1
+                try:
+                    self.indexing_progress.emit(done, len(files))
+                except RuntimeError:
+                    return
+                continue
             try:
                 symbols, data = self._index_file(root, path)
-                cached[path] = symbols
+                with self._lock:
+                    cached[path] = symbols
                 if data is not None:
                     if symbol_index is not None:
                         symbol_index.replace_file(data)
@@ -323,6 +359,45 @@ class CppIndexer(QObject):
             self.indexing_finished.emit()
         except RuntimeError:
             pass
+
+    def _unchanged_symbols(
+        self, root: str, path: str, symbol_index: SymbolIndex | None
+    ) -> list | None:
+        """Return cached completion symbols when *path* is unchanged since its last index.
+
+        A file is unchanged when its size, mtime and compile flags match the navigation
+        index *and* its completion record is current; it is then not re-parsed.
+
+        Args:
+            root: Solution root being indexed.
+            path: Source file.
+            symbol_index: The solution's navigation index, if available.
+
+        Returns:
+            The stored completion symbols, or ``None`` when the file must be re-indexed.
+        """
+        if symbol_index is None:
+            return None
+        try:
+            from . import args as cpp_args
+
+            info = os.stat(path)
+            stamp = symbol_index.file_stamp(path)
+            if stamp is None or stamp[0] != info.st_mtime_ns or stamp[1] != info.st_size:
+                return None
+            flags = cpp_args.args_for_file(path, "", solution_root=root)
+            if stamp[2] != _flags_digest(flags):
+                return None
+            with open(_record_name(root, path), encoding="utf-8") as handle:
+                record = json.load(handle)
+        except (OSError, ValueError):
+            return None
+        if record.get("version") != _INDEX_VERSION:
+            return None
+        if record.get("mtime") != os.path.getmtime(path):
+            return None
+        symbols = record.get("symbols")
+        return symbols if isinstance(symbols, list) else None
 
     def _refresh_sysindex(self, root: str, files: list, generation: int) -> None:
         """Build the per-machine system index, then preload it."""
@@ -525,6 +600,9 @@ class CppIndexer(QObject):
         self._write_completion_record(root, path, symbols)
         with self._lock:
             self._memory.setdefault(os.path.abspath(root), {})[path] = symbols
+        if os.path.splitext(path)[1].lower() in _HEADER_SUFFIXES:
+            # NOTE: an edited header invalidates the PCH; rebuild it (throttled) now.
+            self._refresh_pch(root, self._collect_files(root))
 
     def _write_completion_record(self, root: str, path: str, symbols: list) -> None:
         """Persist the lightweight completion record for *path*."""
@@ -563,10 +641,12 @@ class CppIndexer(QObject):
             else ["-x", "c++", "-std=c++20"]
         )
         try:
-            index = Index.create()
-            tu = index.parse(
+            from . import pch as pch_support
+
+            tu = pch_support.parse_with_pch_fallback(
+                Index.create(),
                 path,
-                args=flags,
+                flags,
                 options=TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD,
             )
         except Exception as exc:
@@ -662,7 +742,7 @@ class CppIndexer(QObject):
                     end_line = max(0, int(getattr(end, "line", 1) or 1) - 1)
                     end_col = max(0, int(getattr(end, "column", 1) or 1) - 1)
                     is_virtual = False
-                    if kind_name in method_kinds:
+                    if cursor.kind in method_kinds:
                         try:
                             is_virtual = bool(cursor.is_virtual_method())
                         except Exception:
@@ -752,7 +832,7 @@ class CppIndexer(QObject):
             for child in reversed(cursor_children):
                 stack.append((child, child_parent, child_scope))
 
-        digest = hashlib.sha1("\0".join(flags).encode("utf-8")).hexdigest()
+        digest = _flags_digest(flags)
         data = FileIndexData(
             path=absolute,
             mtime_ns=file_stat.st_mtime_ns,

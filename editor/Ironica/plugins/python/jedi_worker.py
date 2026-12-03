@@ -440,7 +440,14 @@ class _CompletionWorker(threading.Thread):
                 line_len = len(lines[jedi_line - 1])
                 jedi_col = min(max(0, jedi_col), line_len)
 
-            script = jedi.Script(code=request.source, path=request.file_path)
+            from .jedi_adapter import project_for_path
+
+            project = project_for_path(request.file_path)
+            script = (
+                jedi.Script(code=request.source, path=request.file_path, project=project)
+                if project is not None
+                else jedi.Script(code=request.source, path=request.file_path)
+            )
             comps = script.complete(line=jedi_line, column=jedi_col)
             results = []
             for c in comps:

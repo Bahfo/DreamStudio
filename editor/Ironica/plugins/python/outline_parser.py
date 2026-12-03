@@ -8,6 +8,39 @@ import ast
 from editor.utils.file_properties.outline import OutlineNode, OutlineResult, SymbolKind
 
 
+_BLOCK_FIELDS = ("body", "orelse", "finalbody")
+
+
+def _flatten_blocks(statements: list) -> list:
+    """Return *statements* with ``if``/``try``/``with`` blocks opened up, in source order.
+
+    Definitions guarded by ``if TYPE_CHECKING:``, ``try: import …`` or
+    ``if __name__ == "__main__":`` are real module (or class) symbols, so they are listed
+    as if they were written at the enclosing level. Function bodies are never opened.
+
+    Args:
+        statements: A module or class body.
+
+    Returns:
+        The flattened statement list.
+    """
+    flat: list = []
+    for statement in statements:
+        if isinstance(statement, (ast.If, ast.With, ast.AsyncWith, ast.Try)) or (
+            type(statement).__name__ == "TryStar"
+        ):
+            nested: list = []
+            for field_name in _BLOCK_FIELDS:
+                nested.extend(getattr(statement, field_name, None) or [])
+            for handler in getattr(statement, "handlers", None) or []:
+                nested.extend(handler.body)
+            nested.sort(key=lambda item: (item.lineno, item.col_offset))
+            flat.extend(_flatten_blocks(nested))
+        else:
+            flat.append(statement)
+    return flat
+
+
 def parse_python_outline(source_code: str) -> OutlineResult:
     """Parse Python source into an outline tree using the ``ast`` module."""
     root = OutlineNode(name="", kind=SymbolKind.FILE)
@@ -18,7 +51,7 @@ def parse_python_outline(source_code: str) -> OutlineResult:
     try:
         tree = ast.parse(source_code)
     except SyntaxError:
-        return OutlineResult(root=root, language="python")
+        return OutlineResult(root=root, language="python", parse_failed=True)
 
     # NOTE: Pre-compute UTF-8 line starts once. ``ast.get_source_segment``
     # re-splits the entire source on every call, which makes outline parsing
@@ -160,7 +193,7 @@ def parse_python_outline(source_code: str) -> OutlineResult:
                 )
             )
 
-        for item in node.body:
+        for item in _flatten_blocks(node.body):
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 class_node.children.append(_process_method(item, is_class_method=True))
             elif isinstance(item, ast.ClassDef):
@@ -246,7 +279,7 @@ def parse_python_outline(source_code: str) -> OutlineResult:
             )
         return nodes
 
-    for node in ast.iter_child_nodes(tree):
+    for node in _flatten_blocks(tree.body):
         if isinstance(node, ast.ClassDef):
             root.children.append(_process_class(node))
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -267,7 +300,7 @@ def parse_python_outline(source_code: str) -> OutlineResult:
                         )
                     )
             else:
-                module = node.module or ""
+                module = "." * (node.level or 0) + (node.module or "")
                 names = ", ".join(a.name for a in node.names)
                 root.children.append(
                     OutlineNode(
@@ -276,6 +309,7 @@ def parse_python_outline(source_code: str) -> OutlineResult:
                         line_start=node.lineno - 1,
                         line_end=end,
                         col_start=node.col_offset,
+                        detail=f"from {module}",
                     )
                 )
 

@@ -6,11 +6,16 @@ HoverController:
 from __future__ import annotations
 
 import inspect
+import logging
+import queue
+import threading
 from typing import Optional, Tuple
 
-from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QTimer, Qt
+from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QApplication, QWidget
+
+logger = logging.getLogger(__name__)
 
 _HOVER_DELAY_MS = 500
 _HOVER_MOVE_THRESHOLD = 3
@@ -30,8 +35,49 @@ def _accepts_file_path(resolver) -> bool:
     except (TypeError, ValueError):
         return False
 
+class _HoverWorker(threading.Thread):
+    """Single background thread that runs provider hover lookups (Jedi, libclang).
+
+    Jobs are plain callables; each one checks its own staleness before doing work, so a
+    burst of hovers only pays for the newest one.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(name="DreamStudio-HoverWorker", daemon=True)
+        self._jobs: "queue.Queue" = queue.Queue()
+
+    def submit(self, job) -> None:
+        """Queue *job* for execution on the worker thread."""
+        self._jobs.put(job)
+
+    def run(self) -> None:
+        """Execute queued jobs forever (daemon thread, dies with the process)."""
+        while True:
+            job = self._jobs.get()
+            try:
+                job()
+            except Exception:
+                logger.debug("Hover job failed", exc_info=True)
+
+
+_HOVER_WORKER: Optional[_HoverWorker] = None
+_HOVER_WORKER_LOCK = threading.Lock()
+
+
+def _hover_worker() -> _HoverWorker:
+    """Return the process-wide hover worker, starting it on first use."""
+    global _HOVER_WORKER
+    with _HOVER_WORKER_LOCK:
+        if _HOVER_WORKER is None:
+            _HOVER_WORKER = _HoverWorker()
+            _HOVER_WORKER.start()
+        return _HOVER_WORKER
+
+
 class HoverController(QObject):
     """Control symbol hover resolution and DocumentationFlyout lifetime."""
+
+    _hover_resolved = pyqtSignal(int, object)
 
     def __init__(self, editor: QWidget, flyout: QWidget, provider=None) -> None:
         super().__init__(editor)
@@ -49,6 +95,10 @@ class HoverController(QObject):
         self._target_position = -1
         self._token_rect_global = QRect()
         self._last_editor_pos = QPoint(-10_000, -10_000)
+
+        self._hover_generation = 0
+        self._pending_hover: Optional[tuple] = None
+        self._hover_resolved.connect(self._on_hover_resolved)
 
         self._hover_timer = QTimer(self)
         self._hover_timer.setSingleShot(True)
@@ -353,11 +403,13 @@ class HoverController(QObject):
         self._cursor_timer.stop()
 
     def cancel_pending_hover(self) -> None:
-        """Drop a pending hover so a stale timer can't fire after navigation."""
+        """Drop a pending hover so a stale timer or late result can't show after navigation."""
         try:
             self._hover_timer.stop()
         except Exception:
             pass
+        self._hover_generation += 1
+        self._pending_hover = None
         self._target_line = -1
         self._target_col = -1
         self._target_position = -1
@@ -403,38 +455,102 @@ class HoverController(QObject):
         except Exception:
             diag_text = ""
         if diag_text and diag_text.strip():
+            self._present_hover(
+                text, self._target_line, self._target_col, anchor, None, diag_text
+            )
+            return
+
+        self._request_hover(text, self._target_line, self._target_col)
+
+    def _request_hover(self, text: str, line: int, col: int) -> None:
+        """Resolve hover content on the background worker (never on the UI thread).
+
+        Args:
+            text: Buffer snapshot taken on the UI thread.
+            line: 0-based hover line.
+            col: 0-based hover column.
+        """
+        self._hover_generation += 1
+        generation = self._hover_generation
+        self._pending_hover = (generation, text, line, col)
+        resolver = getattr(self.provider, "get_hover_display", None)
+        file_path = getattr(self.editor, "current_file_path", None) or None
+        wants_path = resolver is not None and _accepts_file_path(resolver)
+        controller = self
+
+        def job() -> None:
+            if controller._shutdown or controller._hover_generation != generation:
+                return
+            result = None
+            if resolver is not None:
+                try:
+                    if wants_path:
+                        result = resolver(text, line, col, file_path=file_path)
+                    else:
+                        result = resolver(text, line, col)
+                except Exception:
+                    result = None
+            try:
+                controller._hover_resolved.emit(generation, result)
+            except RuntimeError:
+                pass
+
+        _hover_worker().submit(job)
+
+    def _on_hover_resolved(self, generation: int, result: object) -> None:
+        """Show a finished lookup if it still matches the symbol under the mouse."""
+        pending = self._pending_hover
+        if self._shutdown or pending is None or pending[0] != generation:
+            return
+        self._pending_hover = None
+        _generation, text, line, col = pending
+        if (line, col) != (self._target_line, self._target_col):
+            return
+        if not self._point_inside_editor(QCursor.pos()):
+            return
+        try:
+            if self.editor.text() != text:
+                return
+        except Exception:
+            return
+        anchor = self._position_flyout_anchor(line, col)
+        if anchor is None:
+            return
+        self._present_hover(text, line, col, anchor, result, "")
+
+    def _present_hover(
+        self,
+        text: str,
+        line: int,
+        col: int,
+        anchor: QPoint,
+        result: object,
+        diag_text: str,
+    ) -> None:
+        """Fill and show the flyout for a resolved hover or a diagnostic label."""
+        if diag_text and diag_text.strip():
             title_markdown = "## Diagnostic"
             body_markdown = diag_text
-            result = None
-        else:
-            result = self._resolve_hover_content(
-                text,
-                self._target_line,
-                self._target_col,
-            )
-
         if not result and not (diag_text and diag_text.strip()):
             # Only show a fallback for genuine identifiers; suppress the
             # flyout for comments, strings, numbers, operators, etc.
-            token = self._get_token_at_position(
-                text, self._target_line, self._target_col
-            )
+            token = self._get_token_at_position(text, line, col)
             if not token or not token[0].isalpha() and token[0] != "_":
                 self.cancel_pending_hover()
                 return
             # Suppress hover inside comment lines
             try:
                 lines = text.splitlines()
-                if 0 <= self._target_line < len(lines):
-                    stripped = lines[self._target_line].lstrip()
+                if 0 <= line < len(lines):
+                    stripped = lines[line].lstrip()
                     if stripped.startswith(("//", "#", "/*", "*", '"""', "'''")):
                         self.cancel_pending_hover()
                         return
                     # Suppress hover inside string literals
-                    line_text = lines[self._target_line]
-                    if self._target_col < len(line_text):
+                    line_text = lines[line]
+                    if col < len(line_text):
                         # Count quotes before the target column
-                        prefix = line_text[: self._target_col + 1]
+                        prefix = line_text[: col + 1]
                         # Simple heuristic: if odd number of double or single quotes before col
                         if prefix.count('"') % 2 == 1 or prefix.count("'") % 2 == 1:
                             self.cancel_pending_hover()
@@ -471,19 +587,6 @@ class HoverController(QObject):
 
         self._cursor_timer.start()
         self._track_cursor()
-
-    def _resolve_hover_content(self, text: str, line: int, col: int):
-        """Ask the provider for hover markdown, scoped to this editor's file."""
-        resolver = getattr(self.provider, "get_hover_display", None)
-        if resolver is None:
-            return None
-        file_path = getattr(self.editor, "current_file_path", None) or None
-        try:
-            if _accepts_file_path(resolver):
-                return resolver(text, line, col, file_path=file_path)
-            return resolver(text, line, col)
-        except Exception:
-            return None
 
     def _get_token_at_position(self, text: str, line: int, col: int) -> str:
         """Extract the word/token at the given position for fallback display."""

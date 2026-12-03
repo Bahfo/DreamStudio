@@ -9,6 +9,9 @@ from editor.api.shortcuts_api import ShortcutsAPI
 
 logger = logging.getLogger(__name__)
 
+#: Delay after ``ui_ready`` before the startup heap is frozen for the garbage collector.
+_GC_FREEZE_DELAY_MS = 2000
+
 from editor.base.statusBar import StatusBar
 from editor.base.optionsBar import OptionsMenu
 from editor.base.verticalBar import VerticalSidebar
@@ -371,6 +374,10 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
         QTimer.singleShot(0, self._sync_menu_state)
 
     def _on_ui_ready(self):
+        from editor.utils.gc_tuning import freeze_startup_heap
+
+        # NOTE: delayed so the one-time collection does not land on the window reveal.
+        QTimer.singleShot(_GC_FREEZE_DELAY_MS, freeze_startup_heap)
         workspace_root = self.currentDirectory
         problems = self.hero_window._lower_widget.problems_window
         problems.run_workspace_analysis(workspace_root)
