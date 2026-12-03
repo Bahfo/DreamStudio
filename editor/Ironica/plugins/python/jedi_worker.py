@@ -260,10 +260,14 @@ class DiagnosticManager(QObject):
             except RuntimeError:
                 pass
 
+    def _owned_elsewhere(self) -> bool:
+        """Return whether another component (the Problems panel) paints this editor."""
+        return getattr(self._editor, "_diagnostics_owner", None) == "problems"
+
     @pyqtSlot()
     def _on_debounce_fired(self) -> None:
         """Submit the current buffer to the worker once debounced."""
-        if not self._enabled:
+        if not self._enabled or self._owned_elsewhere():
             return
         _profile.mark(self._editor, "diag-fire")
         widget = getattr(self._editor, "_autocompletion_widget", None)
@@ -300,7 +304,7 @@ class DiagnosticManager(QObject):
     @pyqtSlot(int, list)
     def _apply_results(self, request_id: int, diagnostics: List[dict]) -> None:
         """Paint worker diagnostics onto the editor on the UI thread."""
-        if request_id < self._request_counter:
+        if request_id < self._request_counter or self._owned_elsewhere():
             return
 
         try:

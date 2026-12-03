@@ -78,6 +78,14 @@ SEVERITY_GROUPS: Dict[str, frozenset] = {
 
 _SCAN_DEBOUNCE_MS = 250
 _LIVE_DEBOUNCE_MS = 250
+
+#: Store source used for the slow, type-aware live pass (kept apart from the fast pass).
+LIVE_SEMANTIC_SOURCE = "semantic"
+
+#: Attribute set on editors whose squiggles this panel paints; other painters
+#: (e.g. a plugin's own diagnostics manager) must leave such editors alone.
+DIAGNOSTICS_OWNER_ATTR = "_diagnostics_owner"
+DIAGNOSTICS_OWNER = "problems"
 _LAZY_BATCH_SIZE = 24
 _LAZY_BATCH_GAP_MS = 40
 _LAZY_WATCH_INTERVAL_MS = 4000
@@ -318,7 +326,26 @@ class _LiveParseThread(QThread):
 
         if not self._semantic:
             return
-        self.live_done.emit(self._gen, self._path, self._revision, [], [], [], None)
+        # NOTE: the semantic pass is published under its own source so it can never
+        # overwrite the fast pass stored for the same revision.
+        semantic: List[Problem] = []
+        semantic_errors: List[str] = []
+        try:
+            semantic = DiagnosticRouter.analyze_buffer_semantic(
+                self._path, self._text, self._root
+            )
+        except Exception as exc:
+            logger.warning("Semantic live parse failed %s: %s", self._path, exc)
+            semantic_errors = [str(exc)]
+        self.live_done.emit(
+            self._gen,
+            self._path,
+            self._revision,
+            semantic,
+            semantic_errors,
+            [],
+            LIVE_SEMANTIC_SOURCE,
+        )
 
 
 class _WorkspaceProviderThread(QThread):
@@ -1253,6 +1280,7 @@ class ProblemsWidget(QWidget):
         """Mirror an editor's saved/unsaved state into the coordinator."""
         if editor is None:
             return
+        self._claim_editor(editor)
         self._connect_dirty_signal(editor)
         path = getattr(editor, "current_file_path", "") or ""
         if not path:
@@ -1461,9 +1489,18 @@ class ProblemsWidget(QWidget):
             except Exception:
                 pass
 
+    @staticmethod
+    def _claim_editor(editor) -> None:
+        """Mark *editor* as painted by this panel (single squiggle owner)."""
+        try:
+            setattr(editor, DIAGNOSTICS_OWNER_ATTR, DIAGNOSTICS_OWNER)
+        except Exception:
+            pass
+
     def _paint_editor(self, editor, problems: list) -> None:
         """Paint squiggle indicators for *problems* into *editor*."""
         try:
+            self._claim_editor(editor)
             setter = getattr(editor, "set_diagnostic_ranges", None)
             if setter is None:
                 setter = getattr(editor, "set_diagnostics", None)

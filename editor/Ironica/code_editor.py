@@ -20,6 +20,7 @@ from editor.Ironica.document_io import (
     write_document,
 )
 from editor.Ironica.right_click import RightClickMenu
+from editor.Ironica.file_watcher import disk_signature, external_change_watcher
 from editor.utils.shortcuts.manager import install_editor_shortcuts
 from editor.Ironica.regex import *
 
@@ -97,6 +98,8 @@ class CodeEditor(QsciScintilla):
         self._navigation_manager = None
         self._font_size = 10
         self._is_dirty = False
+        self._disk_signature: tuple | None = None
+        self._external_prompt_open = False
         self._diagnostic_ranges: list = []
         self._diagnostic_labels: list = []
         self._deemphasized_ranges: list = []
@@ -113,6 +116,8 @@ class CodeEditor(QsciScintilla):
         self.customContextMenuRequested.connect(lambda pos: self.show_context_menu(pos))
 
         self._bracket_hl_ranges: list = []
+
+        self.file_path_changed.connect(self._watch_file_on_disk)
 
         self._hovered_breakpoint_line = None
 
@@ -2277,6 +2282,7 @@ class CodeEditor(QsciScintilla):
                 pass
         self._dismiss_hover_flyout()
         self._recompute_folds()
+        self._disk_signature = disk_signature(file_path)
 
         try:
             write_bits = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
@@ -2297,6 +2303,95 @@ class CodeEditor(QsciScintilla):
             logger.warning(
                 "Could not check file permissions for %s: %s", file_path, exc
             )
+
+    def _watch_file_on_disk(self, file_path: str) -> None:
+        """Register *file_path* with the process-wide external-change watcher."""
+        try:
+            external_change_watcher().track(self, file_path)
+        except Exception as exc:
+            logger.debug("Could not watch %s for external changes: %s", file_path, exc)
+
+    def handle_external_change(self) -> None:
+        """React to another program changing this editor's file on disk.
+
+        A clean buffer reloads in place. A buffer with unsaved edits asks first, so local
+        work is never discarded silently. Changes this editor wrote itself are ignored.
+        """
+        path = self.current_file_path
+        if not path or getattr(self, "_binary_mode", False):
+            return
+        signature = disk_signature(path)
+        if signature is None or signature == self._disk_signature:
+            return
+        if self._is_dirty:
+            if self._external_prompt_open:
+                return
+            self._external_prompt_open = True
+            try:
+                from editor.widgets.QExitDialog import ConfirmDialog
+
+                dialog = ConfirmDialog(
+                    parent=self,
+                    title="File Changed on Disk",
+                    message=(
+                        f"{os.path.basename(path)} was changed by another program.\n"
+                        "Reload it and discard your unsaved changes?"
+                    ),
+                    confirm_text="RELOAD",
+                    cancel_text="KEEP MINE",
+                    destructive=True,
+                )
+                accepted = dialog.exec() == QDialog.DialogCode.Accepted
+            finally:
+                self._external_prompt_open = False
+            if not accepted:
+                # NOTE: remember this disk version so the same change is not asked about twice.
+                self._disk_signature = signature
+                return
+        self.reload_from_disk()
+
+    def reload_from_disk(self) -> None:
+        """Replace the buffer with the file's current contents, keeping the view.
+
+        The replacement is one undo step, so ``Ctrl+Z`` restores the previous text.
+        Cursor and scroll position are preserved (clamped to the new length).
+        """
+        path = self.current_file_path
+        if not path:
+            return
+        content, document_format = read_document(
+            path, default_eol=self._eol_from_mode(self.eolMode())
+        )
+        self._document_format = document_format
+        self._disk_signature = disk_signature(path)
+        if content == self.text():
+            self.clear_dirty()
+            return
+
+        line, col = self.getCursorPosition()
+        first_visible = self.firstVisibleLine()
+        was_read_only = self.isReadOnly()
+        self._is_replacing = True
+        try:
+            if was_read_only:
+                self.setReadOnly(False)
+            self.beginUndoAction()
+            self.selectAll()
+            self.replaceSelectedText(content)
+            self.endUndoAction()
+            self.setEolMode(self._eol_mode_for(document_format.eol))
+        finally:
+            if was_read_only:
+                self.setReadOnly(True)
+            self._is_replacing = False
+
+        last_line = max(0, self.lines() - 1)
+        line = min(line, last_line)
+        self.setCursorPosition(line, min(col, len(self.text(line).rstrip("\r\n"))))
+        self.setFirstVisibleLine(min(first_visible, last_line))
+        self.clear_dirty()
+        self._fold_display_text_cache.clear()
+        self._recompute_folds()
 
     def save(self) -> bool:
         """Save the current buffer to ``current_file_path``."""
@@ -2362,6 +2457,7 @@ class CodeEditor(QsciScintilla):
         try:
             previous_format = self._document_format
             written_format = write_document(file_path, self.text(), previous_format)
+            self._disk_signature = disk_signature(file_path)
             self._document_format = written_format
             self._report_format_change(file_path, previous_format, written_format)
             self.current_file_path = file_path
