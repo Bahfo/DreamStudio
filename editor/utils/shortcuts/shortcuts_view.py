@@ -1,30 +1,15 @@
 """
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
-Keyboard shortcuts reference tab (Help > View Shortcuts): every shortcut of the catalogue grouped by
-category in searchable columns, styled by the active IDE theme.
+Keyboard shortcuts reference tab (Help > View Shortcuts): every
+shortcut of the catalogue grouped by category in searchable columns,
+styled by the active IDE theme.
 """
 
 from __future__ import annotations
 
 from typing import Optional
-
-from PyQt6.QtCore import QKeyCombination, QModelIndex, QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QPen
-from PyQt6.QtWidgets import (
-    QAbstractItemView,
-    QHBoxLayout,
-    QHeaderView,
-    QLabel,
-    QLineEdit,
-    QStyle,
-    QStyledItemDelegate,
-    QStyleOptionViewItem,
-    QTreeWidget,
-    QTreeWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from editor import *
 
 from editor.utils.shortcuts.registry import (
     BINDING_BUILTIN,
@@ -68,7 +53,9 @@ def _key_name(combination: QKeyCombination) -> str:
     Returns:
         The key label, e.g. ``K``, ``F12`` or ``Enter``.
     """
-    text = QKeySequence(combination.key()).toString(QKeySequence.SequenceFormat.NativeText)
+    text = QKeySequence(combination.key()).toString(
+        QKeySequence.SequenceFormat.NativeText
+    )
     return _KEY_DISPLAY_NAMES.get(text, text)
 
 
@@ -134,7 +121,9 @@ def key_text(tokens: list[list[list[str]]]) -> str:
     Returns:
         Plain-text rendering used for search, copy and accessibility.
     """
-    return " or ".join(" ".join("+".join(chord) for chord in chords) for chords in tokens)
+    return " or ".join(
+        " ".join("+".join(chord) for chord in chords) for chords in tokens
+    )
 
 
 class KeyCapDelegate(QStyledItemDelegate):
@@ -182,7 +171,9 @@ class KeyCapDelegate(QStyledItemDelegate):
         height = metrics.height() + 2 * self._CAP_PADDING_Y + 8
         return QSize(max(base.width(), width), max(base.height(), height))
 
-    def _tokens_width(self, tokens, cap_metrics: QFontMetrics, text_metrics: QFontMetrics) -> int:
+    def _tokens_width(
+        self, tokens, cap_metrics: QFontMetrics, text_metrics: QFontMetrics
+    ) -> int:
         """Return the total painted width of *tokens*.
 
         Args:
@@ -202,11 +193,17 @@ class KeyCapDelegate(QStyledItemDelegate):
                     width += self._CHORD_SPACING
                 for cap_index, cap in enumerate(caps):
                     if cap_index:
-                        width += text_metrics.horizontalAdvance("+") + 2 * self._CAP_SPACING
-                    width += cap_metrics.horizontalAdvance(cap) + 2 * self._CAP_PADDING_X
+                        width += (
+                            text_metrics.horizontalAdvance("+") + 2 * self._CAP_SPACING
+                        )
+                    width += (
+                        cap_metrics.horizontalAdvance(cap) + 2 * self._CAP_PADDING_X
+                    )
         return width
 
-    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+    def paint(
+        self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex
+    ) -> None:
         """Paint the row background and the key caps of one keybinding cell.
 
         Args:
@@ -225,12 +222,17 @@ class KeyCapDelegate(QStyledItemDelegate):
         style = view_option.widget.style() if view_option.widget is not None else None
         if style is not None:
             style.drawControl(
-                QStyle.ControlElement.CE_ItemViewItem, view_option, painter, view_option.widget
+                QStyle.ControlElement.CE_ItemViewItem,
+                view_option,
+                painter,
+                view_option.widget,
             )
 
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         text_color = option.palette.color(
-            option.palette.ColorRole.HighlightedText if selected else option.palette.ColorRole.Text
+            option.palette.ColorRole.HighlightedText
+            if selected
+            else option.palette.ColorRole.Text
         )
         base_color = option.palette.color(option.palette.ColorRole.Base)
         cap_fill = self._blend(base_color, text_color, 0.10)
@@ -258,14 +260,18 @@ class KeyCapDelegate(QStyledItemDelegate):
                     x += self._CHORD_SPACING
                 for cap_index, cap in enumerate(caps):
                     if cap_index:
-                        x = self._draw_separator(painter, "+", x, option, text_metrics, separator_color)
+                        x = self._draw_separator(
+                            painter, "+", x, option, text_metrics, separator_color
+                        )
                     width = cap_metrics.horizontalAdvance(cap) + 2 * self._CAP_PADDING_X
                     if x >= right:
                         break
                     rect = QRectF(x, top, width, cap_height)
                     painter.setPen(QPen(cap_border, 1.0))
                     painter.setBrush(cap_fill)
-                    painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 3.0, 3.0)
+                    painter.drawRoundedRect(
+                        rect.adjusted(0.5, 0.5, -0.5, -0.5), 3.0, 3.0
+                    )
                     painter.setPen(text_color)
                     painter.setFont(cap_font)
                     painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), cap)
@@ -329,7 +335,11 @@ class ShortcutsView(QWidget):
         filter_input: Search field filtering by command, key, context or source.
     """
 
-    def __init__(self, parent: Optional[QWidget] = None, registry: Optional[ShortcutRegistry] = None):
+    def __init__(
+        self,
+        parent: Optional[QWidget] = None,
+        registry: Optional[ShortcutRegistry] = None,
+    ):
         """Build the view from the shortcut catalogue.
 
         Args:
@@ -358,7 +368,9 @@ class ShortcutsView(QWidget):
         search_row.setSpacing(8)
         self.filter_input = QLineEdit()
         self.filter_input.setObjectName("ShortcutsFilter")
-        self.filter_input.setPlaceholderText("Search by command, key (e.g. ctrl+shift), or context")
+        self.filter_input.setPlaceholderText(
+            "Search by command, key (e.g. ctrl+shift), or context"
+        )
         self.filter_input.setClearButtonEnabled(True)
         self.filter_input.textChanged.connect(self.apply_filter)
         search_row.addWidget(self.filter_input, 1)
@@ -443,7 +455,9 @@ class ShortcutsView(QWidget):
         row.setData(
             COLUMN_COMMAND,
             SEARCH_TEXT_ROLE,
-            " ".join((entry.command, keys, entry.condition_text(), entry.shortcut_id)).lower(),
+            " ".join(
+                (entry.command, keys, entry.condition_text(), entry.shortcut_id)
+            ).lower(),
         )
         return row
 
@@ -462,7 +476,9 @@ class ShortcutsView(QWidget):
             (COLUMN_WHERE, 160, 24),
         ):
             self.tree.resizeColumnToContents(column)
-            header.resizeSection(column, max(minimum, header.sectionSize(column) + padding))
+            header.resizeSection(
+                column, max(minimum, header.sectionSize(column) + padding)
+            )
 
     def apply_filter(self, text: str) -> None:
         """Show only the shortcuts matching every search term.
@@ -476,12 +492,18 @@ class ShortcutsView(QWidget):
         """
         terms = text.lower().split()
         key_queries = [term for term in terms if "+" in term.strip("+")]
-        words = [term.strip("+") for term in terms if term not in key_queries and term.strip("+")]
+        words = [
+            term.strip("+")
+            for term in terms
+            if term not in key_queries and term.strip("+")
+        ]
         any_visible = False
         for group_index in range(self.tree.topLevelItemCount()):
             group = self.tree.topLevelItem(group_index)
             group_text = group.data(COLUMN_COMMAND, SEARCH_TEXT_ROLE) or ""
-            group_match = bool(words) and not key_queries and all(w in group_text for w in words)
+            group_match = (
+                bool(words) and not key_queries and all(w in group_text for w in words)
+            )
             visible_rows = 0
             for row_index in range(group.childCount()):
                 row = group.child(row_index)

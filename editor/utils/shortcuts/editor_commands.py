@@ -1,33 +1,62 @@
 """
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
-Line-editing commands bound to code-editor keyboard shortcuts (move, duplicate, delete, comment, indent,
-go to line). Each command takes the focused ``CodeEditor`` and respects read-only and binary buffers.
+Line-editing commands bound to code-editor keyboard shortcuts
+(move, duplicate, delete, comment, indent, go to line). Each
+command takes the focused ``CodeEditor`` and respects read-only
+and binary buffers.
 """
 
 from __future__ import annotations
 
-import logging
-import os
-from typing import Optional
-
-from PyQt6.QtWidgets import QApplication, QInputDialog
-from PyQt6.Qsci import QsciScintilla
+from editor import *
 
 logger = logging.getLogger(__name__)
 
 _HASH_SUFFIXES = frozenset(
     {
-        ".py", ".pyw", ".pyi", ".sh", ".bash", ".zsh", ".yaml", ".yml", ".toml", ".rb", ".pl",
-        ".cmake", ".cfg", ".ini", ".conf", ".r", ".jl", ".ps1", ".mk", ".dockerfile",
+        ".py",
+        ".pyw",
+        ".pyi",
+        ".sh",
+        ".bash",
+        ".zsh",
+        ".yaml",
+        ".yml",
+        ".toml",
+        ".rb",
+        ".pl",
+        ".cmake",
+        ".cfg",
+        ".ini",
+        ".conf",
+        ".r",
+        ".jl",
+        ".ps1",
+        ".mk",
+        ".dockerfile",
     }
 )
 _HTML_SUFFIXES = frozenset({".html", ".htm", ".xhtml", ".xml", ".svg", ".md", ".vue"})
 _DASH_SUFFIXES = frozenset({".sql", ".lua", ".hs"})
 _HASH_FILENAMES = frozenset({"makefile", "dockerfile", "cmakelists.txt", ".gitignore"})
-_HASH_LANGUAGES = frozenset({"python", "bash", "shell", "cmake", "yaml", "toml", "ruby", "perl"})
+_HASH_LANGUAGES = frozenset(
+    {"python", "bash", "shell", "cmake", "yaml", "toml", "ruby", "perl"}
+)
 _SLASH_LANGUAGES = frozenset(
-    {"cpp", "c", "c++", "javascript", "typescript", "java", "csharp", "rust", "go", "d", "css"}
+    {
+        "cpp",
+        "c",
+        "c++",
+        "javascript",
+        "typescript",
+        "java",
+        "csharp",
+        "rust",
+        "go",
+        "d",
+        "css",
+    }
 )
 
 
@@ -169,7 +198,7 @@ def _uncomment_text(text: str, prefix: str, suffix: str) -> str:
     if not _is_commented(text, prefix, suffix):
         return text
     indent = len(text) - len(text.lstrip())
-    body = text[indent + len(prefix):]
+    body = text[indent + len(prefix) :]
     if body.startswith(" "):
         body = body[1:]
     if suffix:
@@ -202,9 +231,11 @@ def _apply_comment(editor, mode: str) -> None:
         code_lines = [first]
 
     if mode == "toggle":
-        mode = "remove" if all(
-            _is_commented(bodies[line], prefix, suffix) for line in code_lines
-        ) else "add"
+        mode = (
+            "remove"
+            if all(_is_commented(bodies[line], prefix, suffix) for line in code_lines)
+            else "add"
+        )
 
     column = min(len(bodies[line]) - len(bodies[line].lstrip()) for line in code_lines)
     editor.beginUndoAction()
@@ -223,7 +254,9 @@ def _apply_comment(editor, mode: str) -> None:
     if had_selection:
         editor.setSelection(first, 0, last, len(_line_body(editor, last)))
     else:
-        editor.setCursorPosition(cursor_line, min(cursor_index, len(_line_body(editor, cursor_line))))
+        editor.setCursorPosition(
+            cursor_line, min(cursor_index, len(_line_body(editor, cursor_line)))
+        )
 
 
 def toggle_line_comment(editor) -> None:
@@ -342,7 +375,10 @@ def delete_lines(editor) -> None:
             editor.setSelection(first, 0, last + 1, 0)
         elif first > 0:
             editor.setSelection(
-                first - 1, len(_line_body(editor, first - 1)), last, len(_line_body(editor, last))
+                first - 1,
+                len(_line_body(editor, first - 1)),
+                last,
+                len(_line_body(editor, last)),
             )
         else:
             editor.setSelection(first, 0, last, len(_line_body(editor, last)))
@@ -448,7 +484,12 @@ def go_to_line(editor, line_number: Optional[int] = None) -> None:
     if line_number is None:
         current, _ = editor.getCursorPosition()
         value, accepted = QInputDialog.getInt(
-            editor.window(), "Go to Line", f"Line number (1 - {total}):", current + 1, 1, total
+            editor.window(),
+            "Go to Line",
+            f"Line number (1 - {total}):",
+            current + 1,
+            1,
+            total,
         )
         if not accepted:
             return

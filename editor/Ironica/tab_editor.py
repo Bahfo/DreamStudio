@@ -938,7 +938,11 @@ class DreamTabbedEditor(QDreamTabEditor):
         if widget is None:
             return None
         code_editor = self._unwrap_code_editor(widget)
-        path = getattr(code_editor, "current_file_path", None) if code_editor is not None else None
+        path = (
+            getattr(code_editor, "current_file_path", None)
+            if code_editor is not None
+            else None
+        )
         if path:
             return path
         key = getattr(widget, "file_key", "") or ""
@@ -991,7 +995,9 @@ class DreamTabbedEditor(QDreamTabEditor):
             The title.
         """
         file_name = pathlib.Path(file_path).name
-        return composer_tab_title(file_name) if is_composer_file(file_path) else file_name
+        return (
+            composer_tab_title(file_name) if is_composer_file(file_path) else file_name
+        )
 
     @staticmethod
     def resolve_key(file_path):
