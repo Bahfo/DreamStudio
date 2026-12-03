@@ -53,6 +53,7 @@ class _CppCompletionWorker(threading.Thread):
         self._wake = threading.Event()
         self._started_once = False
         self._current: Optional[_CompletionRequest] = None
+        self._request_lock = threading.Lock()
         self._shutting_down = False
         self._running = False
         self._last_hint_key = None
@@ -76,8 +77,9 @@ class _CppCompletionWorker(threading.Thread):
         """
         if self._shutting_down:
             return
-        self._current = _CompletionRequest(request_id, context, warmup, prefetch)
-        self._wake.set()
+        with self._request_lock:
+            self._current = _CompletionRequest(request_id, context, warmup, prefetch)
+            self._wake.set()
         if not self._started_once:
             self._started_once = True
             self.start()
@@ -88,11 +90,11 @@ class _CppCompletionWorker(threading.Thread):
         """
         while not self._shutting_down:
             self._wake.wait(timeout=0.2)
-            self._wake.clear()
-            request = self._current
+            with self._request_lock:
+                self._wake.clear()
+                request, self._current = self._current, None
             if request is None:
                 continue
-            self._current = None
             if self._shutting_down:
                 continue
             self._running = True

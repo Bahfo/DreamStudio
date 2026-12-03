@@ -45,6 +45,33 @@ def _is_block_header(line: str) -> str | None:
     return None
 
 
+def _header_end_line(
+    lines: List[str], start: int, is_inside_string: List[bool]
+) -> int | None:
+    """Return the line that closes the ``def``/``class`` header starting at *start*.
+
+    Args:
+        lines: Source lines.
+        start: Index of the header line.
+        is_inside_string: Per-line flag marking multi-line string content.
+
+    Returns:
+        The index of the line ending the header with ``:``, or ``None`` when the
+        statement is a one-liner (``class E(Exception): pass``) or never closes.
+    """
+    depth = 0
+    for idx in range(start, len(lines)):
+        if idx > start and is_inside_string[idx]:
+            continue
+        code = lines[idx].split("#")[0]
+        depth += sum(code.count(ch) for ch in "([{")
+        depth -= sum(code.count(ch) for ch in ")]}")
+        if depth > 0:
+            continue
+        return idx if code.rstrip().endswith(":") else None
+    return None
+
+
 def compute_fold_regions(text: str) -> List[FoldRegion]:
     """Parse Python source *text* and return a list of fold regions."""
     if not text:
@@ -164,17 +191,10 @@ def compute_fold_regions(text: str) -> List[FoldRegion]:
             i = j
 
         elif header_kind in ("class", "function"):
-            colon_line = i
-            for idx in range(i, total):
-                if is_inside_string[idx]:
-                    colon_line = idx
-                    continue
-                l_no_comment = lines[idx].split("#")[0].rstrip()
-                if l_no_comment.endswith(":"):
-                    colon_line = idx
-                    break
-                if ":" in l_no_comment:
-                    colon_line = idx
+            colon_line = _header_end_line(lines, i, is_inside_string)
+            if colon_line is None:
+                i += 1
+                continue
 
             body_search_start = colon_line + 1
             end_line = start_line

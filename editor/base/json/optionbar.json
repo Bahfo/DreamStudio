@@ -235,6 +235,10 @@
                 "callback": "_set_theme_material_light"
             },
             {
+                "text": "Acrylic Material",
+                "callback": "_set_theme_acrylic"
+            },
+            {
                 "type": "separator"
             },
             {

@@ -278,6 +278,11 @@
           "icon": null,
           "action": "_set_theme_material_light"
         },
+        {
+          "text": "Acrylic Material",
+          "icon": null,
+          "action": "_set_theme_acrylic"
+        },
         null,
         {
           "text": "Custom Gradient...",

@@ -21,6 +21,7 @@ THEMES = [
     ("coffee_light", "Coffee Light"),
     ("material_dark", "Material Dark"),
     ("material_light", "Material Light"),
+    ("acrylic", "Acrylic Material"),
 ]
 
 

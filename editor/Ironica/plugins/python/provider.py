@@ -332,9 +332,21 @@ class PythonLanguageProvider(BaseLanguageProvider):
                 return match.group(0)
         return None
 
-    def get_hover_display(self, text: str, line: int, col: int) -> Optional[tuple]:
-        """Return ``(title_markdown, body_markdown)`` for the DocumentationFlyout."""
-        details = self.get_hover_details(text, line, col)
+    def get_hover_display(
+        self, text: str, line: int, col: int, file_path: Optional[str] = None
+    ) -> Optional[tuple]:
+        """Return ``(title_markdown, body_markdown)`` for the DocumentationFlyout.
+
+        Args:
+            text: Buffer text of the hovering editor.
+            line: 0-based line.
+            col: 0-based column.
+            file_path: Path of the hovering editor (falls back to the provider's).
+
+        Returns:
+            ``(title, body)`` markdown, or ``None`` when nothing resolves.
+        """
+        details = self.get_hover_details(text, line, col, file_path=file_path)
         if not details:
             return None
 
@@ -464,7 +476,8 @@ class PythonLanguageProvider(BaseLanguageProvider):
         """Create a Jedi-backed CompletionManager for *editor*."""
         from .jedi_worker import CompletionManager
 
-        # NOTE: assign unconditionally — keeping the previous value for a
+        # NOTE: the provider is shared by every editor; this is only a fallback
+        # path for callers that do not pass their own ``file_path``.
         self._file_path = file_path or None
         self._completion_manager = CompletionManager(
             editor=editor, file_path=file_path, parent=parent

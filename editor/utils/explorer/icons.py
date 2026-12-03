@@ -4,6 +4,7 @@ from editor.utils.resource_path import resource_path
 
 class DreamStudioIconProvider(QFileIconProvider):
     """Provides file, name-based, and folder icons for the explorer tree."""
+
     _EXT_ICON = {
         "bash": "bash.png",
         "bat": "bat.png",
@@ -23,6 +24,7 @@ class DreamStudioIconProvider(QFileIconProvider):
         "ipynb": "ipynb.png",
         "js": "javascript.png",
         "json": "json.png",
+        "kv": "kivy.png",
         "png": "jpeg.png",
         "jpeg": "jpeg.png",
         "apng": "jpeg.png",

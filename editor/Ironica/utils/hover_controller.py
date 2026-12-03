@@ -5,6 +5,7 @@ HoverController:
 
 from __future__ import annotations
 
+import inspect
 from typing import Optional, Tuple
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QTimer, Qt
@@ -20,6 +21,14 @@ _FLYOUT_CLOSE_MS = 180
 
 _CURSOR_TRACK_MS = 16
 
+
+
+def _accepts_file_path(resolver) -> bool:
+    """Return whether *resolver* takes a ``file_path`` keyword argument."""
+    try:
+        return "file_path" in inspect.signature(resolver).parameters
+    except (TypeError, ValueError):
+        return False
 
 class HoverController(QObject):
     """Control symbol hover resolution and DocumentationFlyout lifetime."""
@@ -464,10 +473,14 @@ class HoverController(QObject):
         self._track_cursor()
 
     def _resolve_hover_content(self, text: str, line: int, col: int):
+        """Ask the provider for hover markdown, scoped to this editor's file."""
         resolver = getattr(self.provider, "get_hover_display", None)
         if resolver is None:
             return None
+        file_path = getattr(self.editor, "current_file_path", None) or None
         try:
+            if _accepts_file_path(resolver):
+                return resolver(text, line, col, file_path=file_path)
             return resolver(text, line, col)
         except Exception:
             return None

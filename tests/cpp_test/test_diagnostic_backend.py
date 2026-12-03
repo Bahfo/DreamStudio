@@ -117,3 +117,35 @@ def test_scan_workspace_empty_dir(tmp_path: Path):
     problems = backend.scan_workspace(str(project))
 
     assert problems == []
+
+
+def test_analyze_buffer_uses_unsaved_text(tmp_path: Path):
+    """Buffer diagnostics reflect the editor text, not the file on disk."""
+    source = tmp_path / "live.cpp"
+    source.write_text("int main() { return 0; }\n")
+
+    problems = CppDiagnosticBackend().analyze_buffer(
+        str(source), "int main() { undefined_thing; return 0; }\n", None
+    )
+
+    assert [p.message for p in problems] == [
+        "use of undeclared identifier 'undefined_thing'"
+    ]
+    assert (problems[0].line, problems[0].column, problems[0].end_column) == (
+        1,
+        14,
+        29,
+    )
+
+
+def test_analyze_buffer_drops_header_diagnostics(tmp_path: Path):
+    """Errors inside an included header are not reported at main-file lines."""
+    (tmp_path / "broken.h").write_text("int broken = ;\n")
+    source = tmp_path / "main.cpp"
+    text = '#include "broken.h"\nint main() { return 0; }\n'
+    source.write_text(text)
+
+    problems = CppDiagnosticBackend().analyze_buffer(str(source), text, None)
+
+    assert all(p.file_path == str(source) for p in problems)
+    assert not any("expected expression" in p.message for p in problems)

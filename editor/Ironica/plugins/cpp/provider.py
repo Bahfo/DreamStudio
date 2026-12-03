@@ -6,6 +6,7 @@ New C++ provider (Feature 1:
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Optional
 
 from PyQt6.QtCore import QObject
@@ -44,7 +45,9 @@ class CppProvider(BaseLanguageProvider):
         self._file_path: str | None = None
         self._completion_manager = None
         self._fold_engine = None
+        self._fold_engine_lock = threading.Lock()
         self._highlight_cache = None
+        self._nav_lock = threading.RLock()
         self._nav_engine_instance: NavigationEngine | None = None
         self._navigation_manager: NavigationManager | None = None
         self._tab_editor: QObject | None = None
@@ -78,8 +81,9 @@ class CppProvider(BaseLanguageProvider):
         if cached is not None and cached[0] == key:
             return list(cached[1])
         try:
-            if self._fold_engine is None:
-                self._fold_engine = self._make_engine()
+            with self._fold_engine_lock:
+                if self._fold_engine is None:
+                    self._fold_engine = self._make_engine()
             engine = self._fold_engine
             context = CppContext(
                 source_code=text,
@@ -88,14 +92,15 @@ class CppProvider(BaseLanguageProvider):
                 file_path=file_path,
                 compile_args=cpp_args.args_for_file(file_path, text),
             )
-            try:
-                tu = engine._tu(context)
-            except Exception:
-                tu = None
-            colors = _resolve_colors(config, theme)
-            ranges = compute_highlights(
-                text, tu, colors, file_path or cpp_args.unsaved_name()
-            )
+            with engine.lock:
+                try:
+                    tu = engine._tu(context)
+                except Exception:
+                    tu = None
+                colors = _resolve_colors(config, theme)
+                ranges = compute_highlights(
+                    text, tu, colors, file_path or cpp_args.unsaved_name()
+                )
         except Exception:
             return []
         self._highlight_cache = (key, ranges)
@@ -115,23 +120,35 @@ class CppProvider(BaseLanguageProvider):
         return None
 
     def get_hover_display(
-        self, text: str, line: int, col: int
+        self, text: str, line: int, col: int, file_path: str | None = None
     ) -> Optional[tuple[str, str]]:
-        """Return (title_markdown, body_markdown) for the DocumentationFlyout."""
+        """Return (title_markdown, body_markdown) for the DocumentationFlyout.
+
+        Args:
+            text: Buffer text of the hovering editor.
+            line: 0-based line.
+            col: 0-based column.
+            file_path: Path of the hovering editor; the provider's last-opened
+                file is used only when the caller does not supply one.
+
+        Returns:
+            ``(title, body)`` markdown, or ``None`` when nothing resolves.
+        """
         if not text or not text.strip():
             return None
 
+        file_path = file_path or self._file_path
         ctx = CppContext(
             source_code=text,
             line=line + 1,
             col=col + 1,
-            file_path=self._file_path,
-            compile_args=cpp_args.args_for_file(self._file_path, text),
+            file_path=file_path,
+            compile_args=cpp_args.args_for_file(file_path, text),
         )
 
         try:
-            nav_engine = self._nav_engine(self._file_path)
-            hover = nav_engine.get_hover(ctx)
+            with self._nav_lock:
+                hover = self._nav_engine(file_path).get_hover(ctx)
             if hover is None:
                 return None
         except Exception as exc:
@@ -198,8 +215,9 @@ class CppProvider(BaseLanguageProvider):
             return []
         file_path = file_path or self._file_path
         try:
-            if self._fold_engine is None:
-                self._fold_engine = self._make_engine()
+            with self._fold_engine_lock:
+                if self._fold_engine is None:
+                    self._fold_engine = self._make_engine()
             engine = self._fold_engine
             context = CppContext(
                 source_code=text,
@@ -208,13 +226,14 @@ class CppProvider(BaseLanguageProvider):
                 file_path=file_path,
                 compile_args=cpp_args.args_for_file(file_path, text),
             )
-            try:
-                tu = engine._tu(context)
-            except Exception:
-                tu = None
-            regions = compute_fold_regions(
-                text, tu, file_path or cpp_args.unsaved_name()
-            )
+            with engine.lock:
+                try:
+                    tu = engine._tu(context)
+                except Exception:
+                    tu = None
+                regions = compute_fold_regions(
+                    text, tu, file_path or cpp_args.unsaved_name()
+                )
         except Exception:
             try:
                 regions = compute_fold_regions(text)
@@ -331,8 +350,9 @@ class CppProvider(BaseLanguageProvider):
     def _nav_engine(self, file_path: str | None = None) -> NavigationEngine:
         """Get or create the navigation engine for *file_path*."""
         if self._nav_engine_instance is None:
-            engine = getattr(self._completion_manager, "_engine", None)
-            self._nav_engine_instance = NavigationEngine(engine or self._make_engine())
+            # NOTE: never borrow a completion manager's engine — its translation
+            # units belong to that manager's worker thread.
+            self._nav_engine_instance = NavigationEngine(self._make_engine())
         if self._tab_editor is not None:
             try:
                 self._nav_engine_instance.set_unsaved_buffers(
@@ -394,7 +414,8 @@ class CppProvider(BaseLanguageProvider):
         """Return list of (file_path, line, col) for the symbol's definition(s)."""
         ctx = self._create_context(text, line, col, file_path)
         try:
-            results = self._nav_engine(file_path).get_definition(ctx)
+            with self._nav_lock:
+                results = self._nav_engine(file_path).get_definition(ctx)
             return self._results_to_locations(results)
         except Exception as exc:
             logger.debug("get_definition_location failed: %s", exc)
@@ -411,7 +432,8 @@ class CppProvider(BaseLanguageProvider):
         """Return list of (file_path, line, col) for the symbol's declaration(s)."""
         ctx = self._create_context(text, line, col, file_path)
         try:
-            results = self._nav_engine(file_path).get_declaration(ctx)
+            with self._nav_lock:
+                results = self._nav_engine(file_path).get_declaration(ctx)
             return self._results_to_locations(results)
         except Exception as exc:
             logger.debug("get_declaration_location failed: %s", exc)
@@ -428,7 +450,8 @@ class CppProvider(BaseLanguageProvider):
         """Return list of (file_path, line, col) for the symbol's implementation(s)."""
         ctx = self._create_context(text, line, col, file_path)
         try:
-            results = self._nav_engine(file_path).get_implementation(ctx)
+            with self._nav_lock:
+                results = self._nav_engine(file_path).get_implementation(ctx)
             return self._results_to_locations(results)
         except Exception as exc:
             logger.debug("get_implementation_location failed: %s", exc)
@@ -445,7 +468,8 @@ class CppProvider(BaseLanguageProvider):
         """Return list of (file_path, line, col) for the symbol's reference(s)."""
         ctx = self._create_context(text, line, col, file_path)
         try:
-            results = self._nav_engine(file_path).get_references(ctx)
+            with self._nav_lock:
+                results = self._nav_engine(file_path).get_references(ctx)
             return self._results_to_locations(results)
         except Exception as exc:
             logger.debug("get_references failed: %s", exc)

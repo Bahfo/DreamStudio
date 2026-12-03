@@ -48,14 +48,18 @@ TOOLBAR_BUTTONS: dict[str, tuple[str, str]] = {
 }
 
 NEW_FILE_TEMPLATES: tuple = (
-    ("Python File", "assets/types/python.png", "New.py"),
-    ("C Code File", "assets/types/c.png", "New.c"),
-    ("C Header File", "assets/types/h.png", "New.h"),
-    ("Empty Text File", "assets/types/file.png", "New.txt"),
+    ("Python File", "assets/types/python.png", "main.py"),
+    ("C Code File", "assets/types/c.png", "main.c"),
+    ("C Header File", "assets/types/h.png", "header.h"),
+    ("C++ Header File", "assets/types/cpp.png", "main.cpp"),
+    ("C++ Header File", "assets/types/hpp.png", "header.hpp"),
+    ("Empty Text File", "assets/types/file.png", "source.txt"),
     (None, None, None),
-    ("HTML File", "assets/types/html.png", "New.html"),
-    ("CSS File", "assets/types/css.png", "New.css"),
+    ("HTML File", "assets/types/html.png", "index.html"),
+    ("CSS File", "assets/types/css.png", "style.css"),
     ("Docker File", "assets/types/docker.png", "Dockerfile"),
+    (None, None, None),
+    ("Kivy UI File", "assets/types/kivy.png", "Main.kv"),
     (None, None, None),
     ("Scratch File", "assets/menus/new_file.png", "scratch.txt"),
 )

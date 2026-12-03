@@ -1,0 +1,29 @@
+{
+    "theme": "acrylic",
+    "name": "Acrylic Material",
+    "palette": {
+        "KEYWORD_COLOR": "#60CDFF",
+        "BUILTIN_COLOR": "#99EBFF",
+        "DEFINITION_COLOR": "#F1D597",
+        "CLASS_COLOR": "#6CE4C4",
+        "STRING_COLOR": "#E8A87C",
+        "NUMBER_COLOR": "#B5E48C",
+        "COMMENT_COLOR": "#8A8A8A",
+        "DECORATOR_COLOR": "#D9B3FF",
+        "ADDITIONAL_COLOR": "#60CDFF",
+        "OPERATOR_COLOR": "#D6D6D6",
+        "BRACKET_COLOR": "#FCE100",
+        "BRACKET2_COLOR": "#D9B3FF",
+        "BRACKET3_COLOR": "#60CDFF",
+        "EXCEPTION_COLOR": "#FF99A4",
+        "IMPORT_COLOR": "#C3A6FF",
+        "VARIABLE_COLOR": "#B9DCFF",
+        "HEADER_COLOR": "#60CDFF",
+        "PREPROC_COLOR": "#D9B3FF",
+        "ERROR_COLOR": "#FF99A4",
+        "WARNING_COLOR": "#FCE100",
+        "CHECK_COLOR": "#6CCB5F",
+        "TYPO_COLOR": "#99EBFF",
+        "INFO_COLOR": "#60CDFF"
+    }
+}
