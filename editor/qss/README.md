@@ -6,6 +6,7 @@ This folder contains all `.qss` files for DreamStudio styles.
 Mainly, you are going to find the following: 
 
 1. Theme Files for IDE Main Window: These include the following: 
+- `acrylic.qss`
 - `coffee_dark.qss`
 - `coffee_light.qss`
 - `dark_hc.qss`

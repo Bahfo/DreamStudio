@@ -404,6 +404,9 @@ class EditorAPI:
     def _set_theme_material_light(self) -> None:
         self._set_theme_by_name("material_light")
 
+    def _set_theme_acrylic(self) -> None:
+        self._set_theme_by_name("acrylic")
+
     def _open_color_picker(self) -> str | None:
         """Open a color dialog and return the selected color as hex string."""
         color = QColorDialog.getColor(parent=self)

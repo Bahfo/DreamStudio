@@ -369,3 +369,35 @@ class TestImportFoldLabels:
         _apply_import_fold_text(editor, [FoldRegion(0, 2, kind="import")])
 
         assert editor.calls == ["setup"]
+
+
+class TestOneLinerHeaders:
+    """One-line ``class``/``def`` statements have no body to fold."""
+
+    def test_one_line_class_does_not_swallow_following_code(self):
+        """``class E(Exception): pass`` must not fold the code after it."""
+        source = (
+            "class E(Exception): pass\n"
+            "\n"
+            "x = 1\n"
+            "\n"
+            "def g():\n"
+            "    d = {1: 2}\n"
+            "    return d\n"
+        )
+        assert _spans(source) == [(4, 6, "function")]
+
+    def test_multi_line_signature_folds_from_def_to_body_end(self):
+        """A signature spanning lines ending in ``:`` still folds its body."""
+        source = "def g(a,\n      b: int = 1,\n) -> dict:\n    return {}\n"
+        assert _spans(source) == [(0, 3, "function")]
+
+    def test_one_line_method_is_skipped_inside_class(self):
+        """Only multi-line members of a class get their own region."""
+        source = (
+            "class K:\n"
+            "    def m(self): return 1\n"
+            "    def n(self):\n"
+            "        pass\n"
+        )
+        assert _spans(source) == [(0, 3, "class"), (2, 3, "function")]

@@ -212,26 +212,74 @@ def _system_include_args() -> list[str]:
     return args
 
 
+_VALUE_FLAGS = frozenset(
+    {
+        "-I",
+        "-isystem",
+        "-iquote",
+        "-idirafter",
+        "-iprefix",
+        "-iwithprefix",
+        "-isysroot",
+        "--sysroot",
+        "-D",
+        "-U",
+        "-include",
+        "-imacros",
+        "-include-pch",
+        "-x",
+        "-Xclang",
+        "-Xpreprocessor",
+        "-target",
+        "--target",
+        "-F",
+        "-arch",
+        "-resource-dir",
+    }
+)
+
+# NOTE: Flags whose value replaces the previous value; only the last one is meaningful.
+_LAST_WINS_FLAGS = frozenset({"-x", "-resource-dir", "-target", "--target"})
+
+
 def _dedupe_flags(flags: list) -> list:
-    """Remove repeated flags while preserving order (``-I`` pairs included)."""
-    result: list = []
-    seen: set = set()
+    """Remove exact duplicate compiler arguments while preserving order.
+
+    Separate-value flags (``-D NAME``, ``-include file``, ``-Xclang opt`` …) are
+    treated as one unit, so a repeated flag never loses its value.
+
+    Args:
+        flags: Raw compiler arguments.
+
+    Returns:
+        The arguments with exact duplicate units removed.
+    """
+    units: list[tuple] = []
     index = 0
     while index < len(flags):
-        if flags[index] in ("-I", "-isystem") and index + 1 < len(flags):
-            pair = (flags[index], flags[index + 1])
+        flag = flags[index]
+        if flag in _VALUE_FLAGS and index + 1 < len(flags):
+            units.append((flag, flags[index + 1]))
             index += 2
-            if pair in seen:
+        else:
+            units.append((flag,))
+            index += 1
+
+    last_seen: dict = {}
+    for position, unit in enumerate(units):
+        if len(unit) == 2 and unit[0] in _LAST_WINS_FLAGS:
+            last_seen[unit[0]] = position
+
+    result: list = []
+    seen: set = set()
+    for position, unit in enumerate(units):
+        if len(unit) == 2 and unit[0] in _LAST_WINS_FLAGS:
+            if last_seen.get(unit[0]) != position:
                 continue
-            seen.add(pair)
-            result.extend(pair)
+        if unit in seen:
             continue
-        value = flags[index]
-        index += 1
-        if value in seen:
-            continue
-        seen.add(value)
-        result.append(value)
+        seen.add(unit)
+        result.extend(unit)
     return result
 
 

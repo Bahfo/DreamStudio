@@ -5,8 +5,10 @@ Fresh libclang completion engine (no reuse of plugins/clang).
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
+import threading
 import time
 from typing import List, Tuple
 
@@ -90,12 +92,26 @@ _KIND_RANK = {
 }
 
 
+def _locked(method):
+    """Run *method* while holding the engine's re-entrant TU lock."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self.lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class CppEngine:
     """Owns one shared Index + bounded TU cache."""
 
     def __init__(self, shared_index=None, owner_id=None) -> None:
         self._index = shared_index if shared_index is not None else Index.create()
         self._owner_id = owner_id
+        # NOTE: libclang translation units are not thread-safe; every TU access
+        # (parse, reparse, codeComplete, cursor walks) must hold this lock.
+        self.lock = threading.RLock()
         self._cache: dict[str, tuple] = {}
         self._order: list[str] = []
         self._query_cost_ms = 0.0
@@ -139,6 +155,7 @@ class CppEngine:
         except Exception:
             return frozenset()
 
+    @_locked
     def complete(self, ctx: CppContext) -> list[CppCompletion]:
         """
         Return ranked completions or empty list; one row per overload.
@@ -351,6 +368,7 @@ class CppEngine:
             )
         return out
 
+    @_locked
     def prime(self, ctx: CppContext) -> None:
         """Build the translation unit without completing (idle warmup)."""
         try:
@@ -358,6 +376,7 @@ class CppEngine:
         except Exception as exc:
             logger.debug("completion warmup failed: %s", exc)
 
+    @_locked
     def missing_includes(self, ctx: CppContext) -> list:
         """Return header names the TU reports as not found, sorted."""
         try:
@@ -395,6 +414,7 @@ class CppEngine:
         self._cache[key] = (tu, source, flags, opts)
         self._order.append(key)
 
+    @_locked
     def _tu_for_completion(self, ctx: CppContext):
         """Return a TU for completion without reparsing (fast path)."""
         key = self._cache_key(ctx)
@@ -408,6 +428,7 @@ class CppEngine:
             self._store_tu(key, tu, ctx.source_code, flags, _PARSE_OPTIONS)
         return tu
 
+    @_locked
     def _tu(self, ctx: CppContext):
         """Return a TU matching *ctx*'s current buffer, reparsing if needed."""
         key = self._cache_key(ctx)

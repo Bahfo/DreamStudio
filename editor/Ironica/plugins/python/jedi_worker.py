@@ -116,6 +116,7 @@ class _DiagnosticWorker(threading.Thread):
         self._wake = threading.Event()
         self._started_once = False
         self._current_request: Optional[_AnalysisRequest] = None
+        self._request_lock = threading.Lock()
         self._is_shutting_down = False
 
     def process(self, request_id: int, source: str, file_path: Optional[str]) -> None:
@@ -123,10 +124,11 @@ class _DiagnosticWorker(threading.Thread):
         if self._is_shutting_down:
             return
 
-        self._current_request = _AnalysisRequest(
-            request_id=request_id, source=source, file_path=file_path
-        )
-        self._wake.set()
+        with self._request_lock:
+            self._current_request = _AnalysisRequest(
+                request_id=request_id, source=source, file_path=file_path
+            )
+            self._wake.set()
         if not self._started_once:
             self._started_once = True
             self.start()
@@ -153,12 +155,11 @@ class _DiagnosticWorker(threading.Thread):
         """Consume the newest request and emit results unless superseded."""
         while not self._is_shutting_down:
             self._wake.wait(timeout=0.2)
-            self._wake.clear()
-
-            request = self._current_request
+            with self._request_lock:
+                self._wake.clear()
+                request, self._current_request = self._current_request, None
             if request is None:
                 continue
-            self._current_request = None
 
             if self._is_shutting_down:
                 continue
@@ -372,6 +373,7 @@ class _CompletionWorker(threading.Thread):
         self._wake = threading.Event()
         self._started_once = False
         self._current_request: Optional[_CompletionRequest] = None
+        self._request_lock = threading.Lock()
         self._is_shutting_down = False
 
     def process(
@@ -387,15 +389,16 @@ class _CompletionWorker(threading.Thread):
         if self._is_shutting_down:
             return
 
-        self._current_request = _CompletionRequest(
-            request_id=request_id,
-            source=source,
-            line=line,
-            col=col,
-            file_path=file_path,
-            warmup=warmup,
-        )
-        self._wake.set()
+        with self._request_lock:
+            self._current_request = _CompletionRequest(
+                request_id=request_id,
+                source=source,
+                line=line,
+                col=col,
+                file_path=file_path,
+                warmup=warmup,
+            )
+            self._wake.set()
         if not self._started_once:
             self._started_once = True
             self.start()
@@ -431,7 +434,7 @@ class _CompletionWorker(threading.Thread):
             jedi_col = request.col
             if 0 < jedi_line <= len(lines):
                 line_len = len(lines[jedi_line - 1])
-                jedi_col = min(jedi_col, max(0, line_len - 1))
+                jedi_col = min(max(0, jedi_col), line_len)
 
             script = jedi.Script(code=request.source, path=request.file_path)
             comps = script.complete(line=jedi_line, column=jedi_col)
@@ -458,12 +461,11 @@ class _CompletionWorker(threading.Thread):
         """Consume the newest request and emit results unless superseded."""
         while not self._is_shutting_down:
             self._wake.wait(timeout=0.2)
-            self._wake.clear()
-
-            request = self._current_request
+            with self._request_lock:
+                self._wake.clear()
+                request, self._current_request = self._current_request, None
             if request is None:
                 continue
-            self._current_request = None
 
             if self._is_shutting_down:
                 continue

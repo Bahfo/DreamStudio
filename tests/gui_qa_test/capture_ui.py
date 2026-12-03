@@ -39,6 +39,7 @@ if str(SUITE_DIR) not in sys.path:
 SCREENSHOT_ROOT = PROJECT_ROOT / "docs" / "ui" / "screenshots"
 
 ALL_THEMES = (
+    "acrylic",
     "coffee_dark",
     "coffee_light",
     "dark",

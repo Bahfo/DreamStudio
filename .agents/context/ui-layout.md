@@ -223,9 +223,9 @@ Every key binding lives in one catalogue, loaded and validated by `editor/utils/
 | **Shell QSS** | `editor/qss/<theme>.qss` | The IDE chrome: window, bars, panels, menus, status bar. |
 | **Editor palette JSON** | `editor/Ironica/themes/<theme>.json` | Scintilla syntax colors for the code editor. |
 
-Both layers must exist for a theme to work. The 14 shipped themes are:
+Both layers must exist for a theme to work. The 15 shipped themes are:
 
-`coffee_dark`, `coffee_light`, `dark`, `dark_hc`, `davy`, `light`, `light_hc`, `material_dark`, `material_light`, `monokai`, `moses`, `solarized_dark`, `solarized_light`, `tokyonight`
+`acrylic`, `coffee_dark`, `coffee_light`, `dark`, `dark_hc`, `davy`, `light`, `light_hc`, `material_dark`, `material_light`, `monokai`, `moses`, `solarized_dark`, `solarized_light`, `tokyonight`
 
 Plus shell-only stylesheets: `startup_dark.qss`, `startup_light.qss`, `create_dialog.qss`.
 

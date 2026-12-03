@@ -10,10 +10,11 @@ from typing import List
 
 from editor import *
 
-from editor.analysis.backend import DiagnosticBackend
 from editor.analysis.types import Problem, ProblemSeverity
 from editor.Ironica.language_engine import LanguageRegistry
 from editor.Ironica.plugins.cpp.intellisense import args as cpp_args
+
+logger = logging.getLogger("DreamStudio.Cpp.Diagnostics")
 
 _CLANG_SEVERITY_MAP = {
     0: None,  # Ignored — skip
@@ -22,6 +23,30 @@ _CLANG_SEVERITY_MAP = {
     3: ProblemSeverity.ERROR,  # Error
     4: ProblemSeverity.ERROR,  # Fatal
 }
+
+
+_TOKEN_RE = re.compile(r"[A-Za-z_]\w*|\d[\w.']*|\S")
+
+
+def _token_end_column(lines: List[str], line: int, col: int) -> int:
+    """Return the 1-based exclusive end column of the token at *line*/*col*.
+
+    Args:
+        lines: Buffer lines.
+        line: 1-based diagnostic line.
+        col: 1-based diagnostic column (libclang byte column).
+
+    Returns:
+        The column just past the token, or ``col + 1`` when nothing matches.
+    """
+    if not 0 < line <= len(lines):
+        return col + 1
+    encoded = lines[line - 1].encode("utf-8")
+    text = encoded[col - 1 :].decode("utf-8", "ignore")
+    match = _TOKEN_RE.match(text)
+    if not match:
+        return col + 1
+    return col + len(match.group(0).encode("utf-8"))
 
 
 class CppDiagnosticBackend:
@@ -46,82 +71,79 @@ class CppDiagnosticBackend:
         return (".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hxx", ".hh")
 
     def _analyze(self, path: str, content: str) -> List[Problem]:
+        """Parse *content* as *path* with libclang and convert its diagnostics.
+
+        Args:
+            path: File the buffer belongs to.
+            content: Current buffer text (parsed instead of the on-disk file).
+
+        Returns:
+            Problems located in *path* itself; header diagnostics are dropped.
+        """
         problems: List[Problem] = []
         try:
             from clang.cindex import Index, TranslationUnit
-            import re
+        except Exception as exc:
+            logger.debug("libclang unavailable for diagnostics: %s", exc)
+            return problems
 
-            a = cpp_args.args_for_file(path, content)
-            tu = Index.create().parse(
-                path, args=a, options=TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD
+        def _parse(arguments: list):
+            return Index.create().parse(
+                path,
+                args=arguments,
+                unsaved_files=[(path, content)],
+                options=TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD,
             )
 
-            # Resolve missing headers (mirrors NavigationEngine._active_translation_unit)
-            missing = set()
-            for diag in getattr(tu, "diagnostics", []) or []:
-                spelling = getattr(diag, "spelling", "") or ""
-                m = re.search(r"'([^']+)' file not found", spelling)
-                if m:
-                    missing.add(m.group(1))
+        try:
+            arguments = cpp_args.args_for_file(path, content)
+            tu = _parse(arguments)
+        except Exception as exc:
+            logger.debug("C++ diagnostics parse failed for %s: %s", path, exc)
+            return problems
 
-            if missing:
-                try:
-                    from editor.Ironica.plugins.cpp.intellisense import (
-                        headers as header_resolution,
-                    )
-
-                    if header_resolution.resolve_missing(list(missing), path, list(a)):
-                        a = cpp_args.args_for_file(path, content)
-                        tu = Index.create().parse(
-                            path,
-                            args=a,
-                            options=TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD,
-                        )
-                except Exception:
-                    pass
-
-            for diag in tu.diagnostics:
-                sev = int(getattr(diag, "severity", 0))
-                problem_severity = _CLANG_SEVERITY_MAP.get(sev)
-                if problem_severity is None:
-                    continue
-                location = getattr(diag, "location", None)
-                line = int(getattr(location, "line", 1) or 1) if location else 1
-                col = int(getattr(location, "column", 1) or 1) if location else 1
-                spelling = getattr(diag, "spelling", "") or ""
-                if not spelling:
-                    continue
-                # Compute the token length at the error location for proper underlining
-                end_col = col
-                try:
-                    for tok in tu.get_tokens(extent=tu.cursor.extent):
-                        if (
-                            tok.location.line == line
-                            and tok.location.column
-                            <= col
-                            < tok.location.column + len(tok.spelling)
-                        ):
-                            end_col = tok.location.column + len(tok.spelling)
-                            break
-                except Exception:
-                    pass
-                if end_col <= col:
-                    end_col = col + 1
-                problems.append(
-                    Problem(
-                        file_path=path,
-                        line=line,
-                        column=col,
-                        end_line=line,
-                        end_column=end_col,
-                        severity=problem_severity,
-                        message=spelling,
-                        code="",
-                        source="clang",
-                    )
+        missing = set()
+        for diag in getattr(tu, "diagnostics", []) or []:
+            match = re.search(r"'([^']+)' file not found", getattr(diag, "spelling", "") or "")
+            if match:
+                missing.add(match.group(1))
+        if missing:
+            try:
+                from editor.Ironica.plugins.cpp.intellisense import (
+                    headers as header_resolution,
                 )
-        except Exception:
-            pass
+
+                if header_resolution.resolve_missing(list(missing), path, list(arguments)):
+                    tu = _parse(cpp_args.args_for_file(path, content))
+            except Exception as exc:
+                logger.debug("C++ header resolution failed for %s: %s", path, exc)
+
+        target = os.path.normcase(os.path.abspath(path))
+        lines = content.split("\n")
+        for diag in tu.diagnostics:
+            problem_severity = _CLANG_SEVERITY_MAP.get(int(getattr(diag, "severity", 0)))
+            spelling = getattr(diag, "spelling", "") or ""
+            if problem_severity is None or not spelling:
+                continue
+            location = getattr(diag, "location", None)
+            diag_file = getattr(getattr(location, "file", None), "name", "") or ""
+            if not diag_file or os.path.normcase(os.path.abspath(diag_file)) != target:
+                continue
+            line = int(getattr(location, "line", 1) or 1)
+            col = int(getattr(location, "column", 1) or 1)
+            problems.append(
+                Problem(
+                    file_path=path,
+                    line=line,
+                    column=col,
+                    end_line=line,
+                    end_column=_token_end_column(lines, line, col),
+                    severity=problem_severity,
+                    message=spelling,
+                    code="",
+                    source="clang",
+                )
+            )
         return problems
 
     def analyze_file(self, path: str, content: str, root: str | None) -> List[Problem]:
