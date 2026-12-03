@@ -745,7 +745,9 @@ class FilePropertiesGrid(QTreeWidget):
                         widget.file_key = new_key or getattr(widget, "file_key", None)
                     except Exception:
                         pass
-                    tabs.setTabText(index, os.path.basename(new_path))
+                    title_for = getattr(tabs, "tab_title_for", None)
+                    title = title_for(new_path) if callable(title_for) else os.path.basename(new_path)
+                    tabs.setTabText(index, title)
                 except Exception:
                     pass
                 return

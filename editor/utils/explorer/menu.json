@@ -2,7 +2,6 @@
     {
         "id": "toggle_header_visibility",
         "text": "Toggle Header Visibility",
-        "shortcut": "Ctrl+Shift+H",
         "icon": "assets/menu/eye.png",
         "category": "tools",
         "show_for": "all"
@@ -14,7 +13,6 @@
     {
         "id": "open_explorer",
         "text": "Open Solution in Explorer",
-        "shortcut": "Ctrl+Shift+O",
         "icon": "",
         "category": "actions",
         "show_for": "all"
@@ -22,7 +20,6 @@
     {
         "id": "open",
         "text": "Open",
-        "shortcut": "Enter",
         "icon": "assets/menu/open.png",
         "category": "actions",
         "show_for": "all"
@@ -30,7 +27,6 @@
     {
         "id": "view_code",
         "text": "View Code",
-        "shortcut": "F7",
         "icon": "assets/menu/view_code.png",
         "category": "actions",
         "show_for": "file"
@@ -42,7 +38,6 @@
     {
         "id": "cut",
         "text": "Cut",
-        "shortcut": "Ctrl+X",
         "icon": "assets/menu/cut.png",
         "category": "clipboard",
         "show_for": "all"
@@ -50,7 +45,6 @@
     {
         "id": "copy",
         "text": "Copy",
-        "shortcut": "Ctrl+C",
         "icon": "assets/menu/copy.png",
         "category": "clipboard",
         "show_for": "all"
@@ -58,7 +52,6 @@
     {
         "id": "paste",
         "text": "Paste",
-        "shortcut": "Ctrl+V",
         "icon": "assets/menu/paste.png",
         "category": "clipboard",
         "show_for": "all"
@@ -66,7 +59,6 @@
     {
         "id": "copy_path",
         "text": "Copy Path",
-        "shortcut": "Ctrl+Shift+C",
         "icon": "",
         "category": "clipboard",
         "show_for": "all"
@@ -78,7 +70,6 @@
     {
         "id": "rename",
         "text": "Rename",
-        "shortcut": "F2",
         "icon": "assets/menu/rename.png",
         "category": "organize",
         "show_for": "all"
@@ -86,7 +77,6 @@
     {
         "id": "delete",
         "text": "Delete",
-        "shortcut": "Del",
         "icon": "assets/menu/delete.png",
         "category": "organize",
         "show_for": "all"
@@ -98,7 +88,6 @@
     {
         "id": "properties",
         "text": "Properties",
-        "shortcut": "Alt+Enter",
         "icon": "assets/menu/properties.png",
         "category": "tools",
         "show_for": "all"

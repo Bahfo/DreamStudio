@@ -188,6 +188,30 @@ Each entry:
 
 > The `action` vs `callback` naming split is a known inconsistency — keep using whichever the file you are editing already uses.
 
+### 4.1 Keyboard shortcuts — `editor/base/json/shortcuts.json`
+
+Every key binding lives in one catalogue, loaded and validated by `editor/utils/shortcuts/registry.py`
+(`get_shortcut_registry()`). Nothing else may hard-code a key.
+
+| Field | Meaning |
+|---|---|
+| `keys` | Portable `QKeySequence` strings; chords as `"Ctrl+K, Ctrl+S"`. VS Code's default keymap is the reference. |
+| `scope` | `global` (main window), `editor` (focused `CodeEditor`), `explorer` (focused explorer tree), `terminal` (integrated terminal). |
+| `binding` | `dispatch` → installed by `editor/utils/shortcuts/manager.py`; `builtin` → the widget handles the key itself (listed for the reference view and the overlap check). |
+| `target` / `action` | `window` → method on `DreamStudio`; `editor` → function in `editor_commands.EDITOR_COMMANDS`; `explorer` → method on `SolutionExplorer`. |
+| `requires` | State flags from `titleBar._editor_action_flags()` (plus `not_debug_running` / `not_debug_paused`); unmet → the key does nothing. |
+| `terminal` | Global shortcut that still reaches the IDE while the terminal has focus (otherwise the shell keeps the key). |
+| `menu_actions` / `context_menu` / `explorer_menu` | Menu items that display these keys (`apply_action_shortcut`, `WidgetShortcut` context so menus never create a second live binding). |
+
+- `ShortcutRegistry.find_conflicts()` must stay empty: two entries overlap when their scopes can be live
+  together (`global` overlaps everything), their `requires` are not mutually exclusive, and one key equals
+  or is a chord prefix of the other. `tests/shortcuts_test/` enforces this.
+- QScintilla binds many keys itself (`Ctrl+L`, `Ctrl+/`, `Ctrl+[`, `Ctrl+Shift+U`, …) and accepts
+  `ShortcutOverride` for them; `install_editor_shortcuts` releases every key the catalogue claims.
+- `TerminalDisplay.event` accepts `ShortcutOverride` for every key except catalogue entries flagged
+  `"terminal": true`, so readline keys (`Ctrl+W`, `Ctrl+R`, `Ctrl+K`, …) keep working in the shell.
+- Help > View Shortcuts (`ShortcutsAPI.show_shortcuts`) opens `ShortcutsView`, rendered from the catalogue.
+
 ---
 
 ## 5. Theming
@@ -294,6 +318,8 @@ All 23 keys are required — a missing key means the token falls back to a hard-
 1. Add an entry to `editor/base/json/menus.json` under the right top-level key, using `"action": "set_<name>"`.
 2. Implement `set_<name>` on the window (usually in `editor/api/menus_api.py`).
 3. If it should be state-dependent, extend `_editor_action_flags()` in `editor/base/titleBar.py:248`.
+4. To give it a key, add (or extend) an entry in `editor/base/json/shortcuts.json` and list the action in
+   `menu_actions`; run `tests/shortcuts_test/` to prove the key does not overlap another binding.
 
 ### 6.3 A new side panel
 

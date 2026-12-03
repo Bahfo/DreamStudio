@@ -9,6 +9,7 @@ from editor.Ironica.api import EditorAPI
 from editor.Ironica.tab_editor import DreamTabbedEditor
 from editor.base.user.quickStartMenu import QuickStartMenu
 from editor.Ironica.utils.minimap import MiniMapHostWidget
+from android.compose_screen.ui_composer import UIComposer
 
 from editor.terminal.api import TerminalPanel
 from editor.debugger.problems_widget import ProblemsWidget
@@ -97,7 +98,7 @@ class EditorContainer(QWidget):
         widget = self._tabs.currentWidget()
         if widget is None:
             return None
-        if isinstance(widget, MiniMapHostWidget):
+        if isinstance(widget, (MiniMapHostWidget, UIComposer)):
             return EditorAPI(widget)
         return None
 

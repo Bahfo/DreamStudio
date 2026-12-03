@@ -17,6 +17,22 @@ from editor.base.user.trial import FreeTrialWindow
 from editor.base.user.whats_new import IDEStartPage
 from editor.Ironica.process_manager import process_manager
 from editor.Ironica.utils.minimap import MiniMapHostWidget
+from android.compose_screen import composer_tab_title, is_composer_file
+from android.compose_screen.ui_composer import UIComposer
+
+EDITOR_HOST_TYPES = (MiniMapHostWidget, UIComposer)
+
+
+def is_editor_host(widget: Optional[QWidget]) -> bool:
+    """Return ``True`` when *widget* is a tab page that hosts a ``CodeEditor``.
+
+    Args:
+        widget: A tab page.
+
+    Returns:
+        Whether the page is a ``MiniMapHostWidget`` or a ``UIComposer``.
+    """
+    return isinstance(widget, EDITOR_HOST_TYPES)
 
 
 def _webviewer_cls():
@@ -63,18 +79,6 @@ class DreamTabbedEditor(QDreamTabEditor):
 
         self._close_interceptors = []
         self.tabCloseRequested.connect(self._on_close_requested)
-
-        self._save_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
-        self._save_shortcut.activated.connect(self.save_current_file)
-
-        self._save_as_shortcut = QShortcut(QKeySequence("Ctrl+Shift+S"), self)
-        self._save_as_shortcut.activated.connect(self.save_current_file_as)
-
-        self._save_all_shortcut = QShortcut(QKeySequence("Ctrl+Alt+S"), self)
-        self._save_all_shortcut.activated.connect(self.save_all_files)
-
-        self._format_shortcut = QShortcut(QKeySequence("Ctrl+Alt+F"), self)
-        self._format_shortcut.activated.connect(self.format_current_file)
 
         self.currentChanged.connect(self._on_editor_tab_changed)
 
@@ -141,7 +145,7 @@ class DreamTabbedEditor(QDreamTabEditor):
 
         for i in range(self.count()):
             w = self.widget(i)
-            if isinstance(w, MiniMapHostWidget):
+            if is_editor_host(w):
                 w.set_minimap_visible(self._minimap_visible)
 
     def changeEvent(self, event) -> None:
@@ -493,7 +497,12 @@ class DreamTabbedEditor(QDreamTabEditor):
             try:
                 code_editor = CodeEditor(self, language=language)
                 code_editor.load_from_file(file_path)
-                new_editor = MiniMapHostWidget(code_editor, parent=self)
+                if is_composer_file(file_path):
+                    new_editor = UIComposer(code_editor, parent=self)
+                    new_editor.set_minimap_visible(self._minimap_visible)
+                else:
+                    new_editor = MiniMapHostWidget(code_editor, parent=self)
+                file_name = self.tab_title_for(file_path)
             except (UnicodeDecodeError, OSError, ValueError) as exc:
                 logger.warning("Failed to load %s: %s", file_path, exc)
                 new_editor = FallBack(self)
@@ -514,7 +523,7 @@ class DreamTabbedEditor(QDreamTabEditor):
                 if finish_handler is not None:
                     code_editor.analysis_finished.connect(finish_handler)
 
-        if isinstance(new_editor, MiniMapHostWidget) and language:
+        if is_editor_host(new_editor) and language:
             from editor.Ironica.language_engine import LanguageRegistry
 
             provider = LanguageRegistry.get_provider(language)
@@ -533,7 +542,7 @@ class DreamTabbedEditor(QDreamTabEditor):
                 )
                 self._schedule_completion_warmup(code_editor, file_path)
 
-        if isinstance(new_editor, MiniMapHostWidget):
+        if is_editor_host(new_editor):
             if hasattr(self._parent, "update_position_status"):
                 new_editor.position_changed.connect(self._parent.update_position_status)
 
@@ -550,7 +559,7 @@ class DreamTabbedEditor(QDreamTabEditor):
 
         self.opened_files[key] = index
 
-        if isinstance(new_editor, MiniMapHostWidget):
+        if is_editor_host(new_editor):
             new_editor.dirty_state_changed.connect(
                 lambda is_dirty, ed=new_editor: self._on_editor_dirty_changed_explicit(
                     ed, is_dirty
@@ -559,7 +568,7 @@ class DreamTabbedEditor(QDreamTabEditor):
 
         self.tabBar().rebuild_dirty_indices()
 
-        if isinstance(new_editor, MiniMapHostWidget) and new_editor.isReadOnly():
+        if is_editor_host(new_editor) and new_editor.isReadOnly():
             self.tabBar().mark_readonly(index, True)
 
         self.setFocus()
@@ -719,6 +728,12 @@ class DreamTabbedEditor(QDreamTabEditor):
                     break
                 parent = getattr(parent, "parent", lambda: None)()
 
+        if isinstance(editor, UIComposer):
+            try:
+                editor.dispose()
+            except Exception as exc:
+                logger.debug("Composer dispose failed: %s", exc)
+
         if hasattr(editor, "dirty_state_changed"):
             try:
                 editor.dirty_state_changed.disconnect()
@@ -800,8 +815,9 @@ class DreamTabbedEditor(QDreamTabEditor):
             self.currentDirectory,
             "All Supported Files "
             "(*.py *.pyw *.pyi *.txt *.json *.xml "
-            "*.yaml *.yml *.md);;"
+            "*.yaml *.yml *.md *.kv);;"
             "Python Files (*.py *.pyw *.pyi);;"
+            "Kivy UI Files (*.kv);;"
             "Text/Config Files "
             "(*.txt *.json *.xml *.yaml *.yml);;"
             "All Files (*)",
@@ -877,7 +893,7 @@ class DreamTabbedEditor(QDreamTabEditor):
         if widget is None:
             return None
 
-        if isinstance(widget, MiniMapHostWidget):
+        if is_editor_host(widget):
             return widget.editor
 
         if isinstance(widget, CodeEditor):
@@ -960,6 +976,22 @@ class DreamTabbedEditor(QDreamTabEditor):
         if closed:
             logger.info("Closed %d tab(s) for deleted path %s", closed, path)
         return closed
+
+    @staticmethod
+    def tab_title_for(file_path: str) -> str:
+        """Return the tab title for *file_path*.
+
+        ``.kv`` files open in the UI Composer and are titled ``"UI Preview of <name>"``; every other file
+        uses its base name.
+
+        Args:
+            file_path: The file shown by the tab.
+
+        Returns:
+            The title.
+        """
+        file_name = pathlib.Path(file_path).name
+        return composer_tab_title(file_name) if is_composer_file(file_path) else file_name
 
     @staticmethod
     def resolve_key(file_path):

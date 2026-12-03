@@ -20,6 +20,7 @@ from editor.Ironica.document_io import (
     write_document,
 )
 from editor.Ironica.right_click import RightClickMenu
+from editor.utils.shortcuts.manager import install_editor_shortcuts
 from editor.Ironica.regex import *
 
 from assets.fonts.font_strapper import Fonts
@@ -139,6 +140,8 @@ class CodeEditor(QsciScintilla):
             _sc.activated.connect(self.zoomOut)
             self._zoom_out_shortcuts.append(_sc)
         self.shortcut_zoom_out = self._zoom_out_shortcuts[0]
+
+        install_editor_shortcuts(self)
 
         self._debug_stack_widget = None
         self._paused_line = -1
@@ -1185,11 +1188,15 @@ class CodeEditor(QsciScintilla):
         if isinstance(font, QFont):
             self._font = QFont(font)
             if not Fonts.is_installed(self._font.family()):
-                self._font.setFamily(Fonts.resolve_family(self._font.family(), monospace=True))
+                self._font.setFamily(
+                    Fonts.resolve_family(self._font.family(), monospace=True)
+                )
         else:
             # NOTE: Scintilla receives the family *name*; an uninstalled name makes fontconfig pick
             # a proportional face on some desktops (e.g. Fedora KDE) and glyphs overlap.
-            self._font = Fonts.monospace([str(font), "Consolas", "Courier New"], self.font_size)
+            self._font = Fonts.monospace(
+                [str(font), "Consolas", "Courier New"], self.font_size
+            )
         self._font.setStyleHint(QFont.StyleHint.Monospace)
         self._font.setFixedPitch(True)
 
@@ -2448,9 +2455,13 @@ class CodeEditor(QsciScintilla):
             return
         logger.warning("%s", " ".join(messages))
         try:
-            from editor.utils.notifications.notification_manager import get_notification_manager
+            from editor.utils.notifications.notification_manager import (
+                get_notification_manager,
+            )
 
-            get_notification_manager().add_warning("File Encoding", " ".join(messages), "Editor")
+            get_notification_manager().add_warning(
+                "File Encoding", " ".join(messages), "Editor"
+            )
         except Exception:
             pass
 

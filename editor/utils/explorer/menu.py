@@ -6,6 +6,8 @@ Modern Visual Studio–style right-click context menu for the file explorer.
 from __future__ import annotations
 
 from editor import *
+from editor.utils.shortcuts.manager import apply_action_shortcut
+from editor.utils.shortcuts.registry import get_shortcut_registry
 
 
 class MenuItem:
@@ -284,7 +286,10 @@ class ExplorerClickMenu(QMenu):
     def _add_action(self, item: MenuItem) -> None:
         action = QAction(item.text, self)
 
-        if item.shortcut:
+        entry = get_shortcut_registry().for_explorer_menu(item.item_id)
+        if entry is not None:
+            apply_action_shortcut(action, entry)
+        elif item.shortcut:
             action.setShortcut(QKeySequence(item.shortcut))
 
         icon_path = item.icon

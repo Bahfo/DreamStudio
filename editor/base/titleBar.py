@@ -2,6 +2,8 @@ from editor import *
 from editor.utils.resource_path import resource_path
 
 from editor.utils.tools.commands_window import CommandWindow
+from editor.utils.shortcuts.manager import apply_action_shortcut
+from editor.utils.shortcuts.registry import get_shortcut_registry
 from editor.base.window_frame import (
     ensure_restorable_geometry,
     prefers_system_move,
@@ -328,6 +330,10 @@ class DreamStudioTitleBar(QWidget):
                 if action_str in self._UNAVAILABLE_ACTIONS:
                     action.setEnabled(False)
                     action.setToolTip(self._UNAVAILABLE_TOOLTIP)
+                elif action_str:
+                    apply_action_shortcut(
+                        action, get_shortcut_registry().for_menu_action(action_str)
+                    )
 
                 if action_str in self._EDITOR_MENU_ACTIONS or (
                     action_str in self._ACTION_REQUIREMENTS
