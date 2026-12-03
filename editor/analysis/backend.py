@@ -82,6 +82,27 @@ class DiagnosticRouter:
         return backend.analyze_buffer(path, content, root)
 
     @classmethod
+    def analyze_buffer_semantic(
+        cls, path: str, content: str, root: str | None = None
+    ) -> List[Problem]:
+        """Run the optional slow (type-aware) buffer pass for *path*.
+
+        Args:
+            path: File the buffer belongs to.
+            content: Current buffer text.
+            root: Workspace root, when known.
+
+        Returns:
+            The semantic problems, or an empty list when the backend has no
+            semantic pass.
+        """
+        backend = cls.backend_for(path)
+        semantic = getattr(backend, "analyze_buffer_semantic", None)
+        if semantic is None:
+            return []
+        return list(semantic(path, content, root))
+
+    @classmethod
     def scan_workspace(cls, root: str) -> List[Problem]:
         """Run every registered backend's workspace scan."""
         problems: List[Problem] = []
