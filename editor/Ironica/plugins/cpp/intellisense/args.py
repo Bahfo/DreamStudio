@@ -10,11 +10,34 @@ import logging
 import os
 import shlex
 import subprocess
+import threading
 from typing import List, Optional
 from editor.utils.platform_support import hidden_console_kwargs
 
 logger = logging.getLogger("DreamStudio.CPP.Args")
 _DEFAULTS: tuple[str, ...] = ("-x", "c++", "-std=c++20")
+_C_DEFAULTS: tuple[str, ...] = ("-x", "c", "-std=c17")
+
+#: Extensions parsed as C. Headers stay C++ (``.h`` is ambiguous and usually C++ here);
+#: a compile database entry for the file always overrides these defaults.
+_C_SUFFIXES = frozenset({".c"})
+
+
+def is_c_source(file_path: str | None) -> bool:
+    """Return ``True`` when *file_path* should be parsed as C rather than C++."""
+    return bool(file_path) and os.path.splitext(file_path)[1].lower() in _C_SUFFIXES
+
+
+def language_defaults(file_path: str | None) -> tuple[str, ...]:
+    """Return the ``-x``/``-std`` defaults for *file_path*'s language.
+
+    Args:
+        file_path: Source or header path, or ``None`` for an untitled buffer.
+
+    Returns:
+        ``("-x", "c", "-std=c17")`` for C sources, otherwise the C++20 defaults.
+    """
+    return _C_DEFAULTS if is_c_source(file_path) else _DEFAULTS
 _RESOURCE_DIR: Optional[List[str]] = None
 _MODEL_CACHE: dict = {}
 
@@ -57,12 +80,40 @@ def _find_solution_root(start: str) -> str | None:
         cur = parent
 
 
-def _db_args_for_file(db_path: str, file_path: str) -> list[str]:
-    """Extract this file's arguments from the compile database at *db_path*."""
+_DB_INDEX_CACHE: dict = {}
+_DB_INDEX_LOCK = threading.Lock()
+
+
+def _db_index(db_path: str) -> dict:
+    """Return ``{source: (directory, raw_args)}`` for *db_path*, parsed once per change.
+
+    Compile databases can be several megabytes and arguments are resolved on every
+    keystroke and for every indexed file, so the parsed table is cached per mtime.
+
+    Args:
+        db_path: Path to a ``compile_commands.json``.
+
+    Returns:
+        Entries keyed by normalised absolute source path.
+    """
     try:
-        with open(db_path, encoding="utf-8") as fh:
-            raw = json.load(fh)
-        target = os.path.abspath(file_path)
+        stamp = os.stat(db_path).st_mtime_ns
+    except OSError:
+        return {}
+    cached = _DB_INDEX_CACHE.get(db_path)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    with _DB_INDEX_LOCK:
+        cached = _DB_INDEX_CACHE.get(db_path)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
+        index: dict = {}
+        try:
+            with open(db_path, encoding="utf-8") as fh:
+                raw = json.load(fh)
+        except (OSError, ValueError) as exc:
+            logger.debug("Ignoring compile DB %s: %s", db_path, exc)
+            raw = []
         for entry in raw if isinstance(raw, list) else []:
             if not isinstance(entry, dict):
                 continue
@@ -71,13 +122,27 @@ def _db_args_for_file(db_path: str, file_path: str) -> list[str]:
             full = os.path.normpath(
                 source if os.path.isabs(source) else os.path.join(entry_dir, source)
             )
-            if full != target:
+            if full in index:
                 continue
-            parts = (
-                entry["arguments"][1:]
-                if isinstance(entry.get("arguments"), list)
-                else shlex.split(entry.get("command", ""))[1:]
-            )
+            try:
+                parts = (
+                    entry["arguments"][1:]
+                    if isinstance(entry.get("arguments"), list)
+                    else shlex.split(entry.get("command", ""))[1:]
+                )
+            except ValueError:
+                continue
+            index[full] = (entry_dir, parts)
+        _DB_INDEX_CACHE[db_path] = (stamp, index)
+        return index
+
+
+def _db_args_for_file(db_path: str, file_path: str) -> list[str]:
+    """Extract this file's arguments from the compile database at *db_path*."""
+    try:
+        target = os.path.abspath(file_path)
+        found = _db_index(db_path).get(os.path.normpath(target))
+        for entry_dir, parts in [found] if found else []:
             cleaned: list = []
             skip_next = False
             for part in parts:
@@ -198,13 +263,14 @@ def resource_args() -> List[str]:
     return list(_RESOURCE_DIR)
 
 
-def _system_include_args() -> list[str]:
-    """Return compiler-probed system include flags for libclang."""
+def _system_include_args(file_path: str | None = None) -> list[str]:
+    """Return compiler-probed system include flags for *file_path*'s language."""
     args: list[str] = []
     try:
         from ..autocompletion.includes import system_include_dirs
 
-        for directory in system_include_dirs():
+        language = "c" if is_c_source(file_path) else "c++"
+        for directory in system_include_dirs(language):
             if directory and os.path.isdir(directory):
                 args += ["-isystem", directory]
     except Exception as exc:
@@ -466,6 +532,7 @@ def args_for_file(
     file_path: str | None,
     source: str = "",
     solution_root: str | None = None,
+    include_pch: bool = True,
 ) -> list[str]:
     """Build deterministic libclang arguments for *file_path*.
 
@@ -473,12 +540,18 @@ def args_for_file(
         file_path: Source or header path being parsed.
         source: Current buffer content (owned by the caller).
         solution_root: Optional explicit solution root.
+        include_pch: Add the solution's precompiled header when it is valid for these
+            flags (never for C sources).
 
     Returns:
         A list of compiler arguments suitable for ``clang.cindex``.
     """
     _ = source
-    args = list(_DEFAULTS) + resource_args() + _system_include_args()
+    args = (
+        list(language_defaults(file_path))
+        + resource_args()
+        + _system_include_args(file_path)
+    )
     if not file_path or not os.path.isfile(file_path):
         return _dedupe_flags(args)
 
@@ -492,17 +565,15 @@ def args_for_file(
     args += _project_include_args(absolute)
     args += ["-I", os.path.dirname(absolute)]
     args += _resolved_header_args(absolute)
-    try:
-        from . import pch as pch_support
+    args = _dedupe_flags(args)
+    if include_pch and not is_c_source(absolute):
+        try:
+            from . import pch as pch_support
 
-        caller_std = None
-        for flag in args:
-            if isinstance(flag, str) and flag.startswith("-std="):
-                caller_std = flag
-        args += pch_support.include_args(root, caller_std=caller_std)
-    except Exception as exc:
-        logger.debug("Ignoring pch flags: %s", exc)
-    return _dedupe_flags(args)
+            args += pch_support.include_args(root, flags=args)
+        except Exception as exc:
+            logger.debug("Ignoring pch flags: %s", exc)
+    return args
 
 
 __all__ = ["args_for_file", "resource_args", "unsaved_name"]

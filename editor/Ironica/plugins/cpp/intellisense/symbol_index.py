@@ -346,6 +346,31 @@ class SymbolIndex:
         finally:
             connection.close()
 
+    def file_stamp(self, path: str) -> tuple[int, int, str] | None:
+        """Return the stored ``(mtime_ns, size, args_digest)`` for *path*, if indexed.
+
+        Args:
+            path: Absolute source path.
+
+        Returns:
+            The stamp recorded when the file was last indexed, or ``None``.
+        """
+        connection = self._read_connect()
+        if connection is None:
+            return None
+        try:
+            row = connection.execute(
+                "SELECT mtime_ns, size, args_digest FROM files WHERE path = ?",
+                (os.path.abspath(path),),
+            ).fetchone()
+        except sqlite3.DatabaseError:
+            return None
+        finally:
+            connection.close()
+        if row is None:
+            return None
+        return int(row[0]), int(row[1]), str(row[2])
+
     def counts(self) -> dict[str, int]:
         """Return row counts useful for diagnostics and tests."""
         connection = self._read_connect()

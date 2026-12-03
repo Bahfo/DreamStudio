@@ -493,6 +493,14 @@ class CppEngine:
                 return None
 
         tu = _try_parse(_PARSE_OPTIONS, "primary")
+        if tu is not None and _has_pch(list(flags)):
+            from . import pch as pch_support
+
+            if pch_support.is_pch_failure(tu):
+                logger.info("Precompiled header rejected for %s; parsing without it", clang_path)
+                retry = _try_parse(_PARSE_OPTIONS, "without-pch", _strip_pch(list(flags)))
+                if retry is not None:
+                    return retry
         if tu is not None:
             return tu
 

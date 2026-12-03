@@ -35,6 +35,7 @@ _HEADER_EXTS = frozenset(
 _PLAIN_HEADER_NAME = re.compile(r"[A-Za-z_][\w+.\-]*$")
 _MAX_HEADERS = 100
 _SYSTEM_DIRS: Optional[List[str]] = None
+_SYSTEM_DIRS_BY_LANGUAGE: dict = {}
 
 
 def parse_include(line_text: str, col: int) -> Optional[Tuple[str, str]]:
@@ -66,14 +67,27 @@ def project_include_dirs(
     return dirs
 
 
-def system_include_dirs() -> List[str]:
-    """
-    Return cached system include dirs probed from the active compiler.
+def system_include_dirs(language: str = "c++") -> List[str]:
+    """Return cached system include dirs probed from the active compiler.
+
+    Args:
+        language: ``"c++"`` or ``"c"``. C must not see libstdc++'s folder, whose
+            ``math.h``/``stdlib.h`` wrappers pull in C++ headers.
+
+    Returns:
+        The compiler's ``#include <...>`` search directories for *language*.
     """
     global _SYSTEM_DIRS
-    if _SYSTEM_DIRS is not None:
-        return list(_SYSTEM_DIRS)
-    candidates = [os.environ.get("CXX", ""), "clang++", "g++", "c++", "clang"]
+    language = "c" if language == "c" else "c++"
+    cached = _SYSTEM_DIRS_BY_LANGUAGE.get(language)
+    if cached is None and language == "c++" and _SYSTEM_DIRS is not None:
+        cached = _SYSTEM_DIRS
+    if cached is not None:
+        return list(cached)
+    if language == "c":
+        candidates = [os.environ.get("CC", ""), "clang", "gcc", "cc"]
+    else:
+        candidates = [os.environ.get("CXX", ""), "clang++", "g++", "c++", "clang"]
     drivers: List[str] = []
     for driver in candidates:
         if driver and driver not in drivers:
@@ -82,7 +96,7 @@ def system_include_dirs() -> List[str]:
     for driver in drivers:
         try:
             proc = subprocess.run(
-                [driver, "-E", "-x", "c++", "-", "-v"],
+                [driver, "-E", "-x", language, "-", "-v"],
                 input=b"",
                 capture_output=True,
                 timeout=10,
@@ -104,7 +118,9 @@ def system_include_dirs() -> List[str]:
                     directories.append(resolved)
         if directories:
             break
-    _SYSTEM_DIRS = directories
+    _SYSTEM_DIRS_BY_LANGUAGE[language] = directories
+    if language == "c++":
+        _SYSTEM_DIRS = directories
     return list(directories)
 
 

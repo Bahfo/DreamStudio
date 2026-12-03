@@ -47,6 +47,9 @@ class OutlineResult:
 
     root: OutlineNode
     language: str = ""
+    #: ``True`` when the source could not be parsed (e.g. mid-edit syntax error), as
+    #: opposed to a file that genuinely has no symbols.
+    parse_failed: bool = False
 
 
 _PARSERS: dict[str, Callable[[str], OutlineResult]] = {}
@@ -72,7 +75,8 @@ def build_outline(
 
     try:
         result = parser(source_code)
-        if result.root.name == "" and filename:
+        if filename:
+            # NOTE: parsers are shared by every editor; the caller's file always names the root.
             result.root.name = filename
         return result
     except Exception as exc:

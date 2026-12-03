@@ -87,10 +87,13 @@ class CppDiagnosticBackend:
             logger.debug("libclang unavailable for diagnostics: %s", exc)
             return problems
 
+        from editor.Ironica.plugins.cpp.intellisense import pch as pch_support
+
         def _parse(arguments: list):
-            return Index.create().parse(
+            return pch_support.parse_with_pch_fallback(
+                Index.create(),
                 path,
-                args=arguments,
+                arguments,
                 unsaved_files=[(path, content)],
                 options=TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD,
             )

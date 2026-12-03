@@ -381,7 +381,13 @@ def _jedi_script(source: str, file_path):
         and source == _JEDI_LAST_SOURCE
     ):
         return _JEDI_LAST_SCRIPT
-    script = jedi.Script(code=source, path=file_path)
+    from editor.Ironica.plugins.python.jedi_adapter import project_for_path
+
+    project = project_for_path(file_path)
+    if project is not None:
+        script = jedi.Script(code=source, path=file_path, project=project)
+    else:
+        script = jedi.Script(code=source, path=file_path)
     _JEDI_LAST_SOURCE = source
     _JEDI_LAST_PATH = file_path
     _JEDI_LAST_SCRIPT = script
