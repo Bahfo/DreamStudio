@@ -1,19 +1,13 @@
 """
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
-Loads and validates the declarative keyboard-shortcut catalogue (`editor/base/json/shortcuts.json`).
-The catalogue is the single source of truth for every key binding the IDE shows or dispatches.
+Loads and validates the declarative keyboard-shortcut catalogue '
+(`editor/base/json/shortcuts.json`). The catalogue is the single
+source of truth for every key binding the IDE shows or dispatches.
 """
 
 from __future__ import annotations
-
-import json
-import logging
-import os
-from dataclasses import dataclass, field
-from typing import Iterable, Optional
-
-from PyQt6.QtGui import QKeySequence
+from editor import *
 
 from editor.utils.resource_path import resource_path
 
@@ -53,7 +47,6 @@ REQUIREMENT_FLAGS = frozenset(
     }
 )
 
-# NOTE: A paused session is always a running one, so "debug_paused" excludes "not_debug_running".
 _EXCLUSIVE_REQUIREMENTS = frozenset(
     {
         frozenset({"debug_paused", "not_debug_paused"}),
@@ -104,24 +97,6 @@ class ShortcutCategory:
 
 @dataclass(frozen=True)
 class ShortcutEntry:
-    """One command and the key sequences that trigger it.
-
-    Attributes:
-        shortcut_id: Stable dotted identifier, e.g. ``file.save``.
-        category: Identifier of the owning :class:`ShortcutCategory`.
-        command: Human-readable command name.
-        keys: Portable key-sequence strings (``Ctrl+K, Ctrl+S`` for chords).
-        scope: Where the keys are live: ``global``, ``editor``, ``terminal`` or ``explorer``.
-        binding: ``dispatch`` when the shortcut subsystem installs the keys, ``builtin`` when the
-            owning widget already handles them natively.
-        target: Object that owns ``action`` for dispatched entries.
-        action: Method or command name invoked on ``target``.
-        requires: State flags that must all hold for the command to run.
-        terminal: ``True`` when a global shortcut still reaches the IDE while the terminal has focus.
-        menu_actions: Title-bar menu actions that display these keys.
-        context_menu: Editor right-click menu keys that display these keys.
-        explorer_menu: Solution Explorer context-menu ids that display these keys.
-    """
 
     shortcut_id: str
     category: str
@@ -246,7 +221,9 @@ def _tuple_field(raw: dict, name: str) -> tuple[str, ...]:
     """
     value = raw.get(name, [])
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise ShortcutRegistryError(f"'{raw.get('id', '?')}': '{name}' must be a list of strings")
+        raise ShortcutRegistryError(
+            f"'{raw.get('id', '?')}': '{name}' must be a list of strings"
+        )
     return tuple(value)
 
 
@@ -258,7 +235,9 @@ class ShortcutRegistry:
         entries: Every shortcut entry in declaration order.
     """
 
-    def __init__(self, categories: list[ShortcutCategory], entries: list[ShortcutEntry]) -> None:
+    def __init__(
+        self, categories: list[ShortcutCategory], entries: list[ShortcutEntry]
+    ) -> None:
         """Build the lookup tables.
 
         Args:
@@ -307,7 +286,9 @@ class ShortcutRegistry:
         for raw in data.get("shortcuts", []):
             entry = cls._parse_entry(raw, category_ids)
             if entry.shortcut_id in seen_ids:
-                raise ShortcutRegistryError(f"duplicate shortcut id '{entry.shortcut_id}'")
+                raise ShortcutRegistryError(
+                    f"duplicate shortcut id '{entry.shortcut_id}'"
+                )
             seen_ids.add(entry.shortcut_id)
             entries.append(entry)
         return cls(categories, entries)
@@ -330,17 +311,25 @@ class ShortcutRegistry:
             raise ShortcutRegistryError(f"invalid shortcut entry: {raw!r}")
         shortcut_id = str(raw.get("id", ""))
         if not shortcut_id or not raw.get("command"):
-            raise ShortcutRegistryError(f"shortcut entry needs 'id' and 'command': {raw!r}")
+            raise ShortcutRegistryError(
+                f"shortcut entry needs 'id' and 'command': {raw!r}"
+            )
         if raw.get("category") not in category_ids:
-            raise ShortcutRegistryError(f"'{shortcut_id}': unknown category {raw.get('category')!r}")
+            raise ShortcutRegistryError(
+                f"'{shortcut_id}': unknown category {raw.get('category')!r}"
+            )
 
         keys = _tuple_field(raw, "keys")
         if not keys:
-            raise ShortcutRegistryError(f"'{shortcut_id}': at least one key is required")
+            raise ShortcutRegistryError(
+                f"'{shortcut_id}': at least one key is required"
+            )
         for text in keys:
             sequence = QKeySequence(text)
             if sequence.isEmpty() or sequence.toString() == "":
-                raise ShortcutRegistryError(f"'{shortcut_id}': unparsable key sequence {text!r}")
+                raise ShortcutRegistryError(
+                    f"'{shortcut_id}': unparsable key sequence {text!r}"
+                )
 
         scope = raw.get("scope")
         binding = raw.get("binding")
@@ -357,19 +346,25 @@ class ShortcutRegistry:
                     f"'{shortcut_id}': dispatched shortcuts need a valid 'target' and 'action'"
                 )
             if scope == SCOPE_TERMINAL:
-                raise ShortcutRegistryError(f"'{shortcut_id}': terminal shortcuts must be builtin")
+                raise ShortcutRegistryError(
+                    f"'{shortcut_id}': terminal shortcuts must be builtin"
+                )
             allowed_scopes = {
                 TARGET_WINDOW: (SCOPE_GLOBAL, SCOPE_EDITOR),
                 TARGET_EDITOR: (SCOPE_EDITOR,),
                 TARGET_EXPLORER: (SCOPE_EXPLORER,),
             }[target]
             if scope not in allowed_scopes:
-                raise ShortcutRegistryError(f"'{shortcut_id}': target does not match the scope")
+                raise ShortcutRegistryError(
+                    f"'{shortcut_id}': target does not match the scope"
+                )
 
         requires = _tuple_field(raw, "requires")
         unknown = set(requires) - REQUIREMENT_FLAGS
         if unknown:
-            raise ShortcutRegistryError(f"'{shortcut_id}': unknown requirements {sorted(unknown)}")
+            raise ShortcutRegistryError(
+                f"'{shortcut_id}': unknown requirements {sorted(unknown)}"
+            )
 
         return ShortcutEntry(
             shortcut_id=shortcut_id,
@@ -405,7 +400,9 @@ class ShortcutRegistry:
             with open(target, "r", encoding="utf-8") as handle:
                 data = json.load(handle)
         except (OSError, json.JSONDecodeError) as exc:
-            raise ShortcutRegistryError(f"cannot read {os.path.basename(target)}: {exc}") from exc
+            raise ShortcutRegistryError(
+                f"cannot read {os.path.basename(target)}: {exc}"
+            ) from exc
         return cls.from_dict(data)
 
     def get(self, shortcut_id: str) -> Optional[ShortcutEntry]:
@@ -452,7 +449,9 @@ class ShortcutRegistry:
         """
         return self._by_explorer_menu.get(item_id)
 
-    def entries_for(self, scope: str, binding: Optional[str] = None) -> list[ShortcutEntry]:
+    def entries_for(
+        self, scope: str, binding: Optional[str] = None
+    ) -> list[ShortcutEntry]:
         """Return the entries of one scope, optionally narrowed to one binding kind.
 
         Args:
@@ -527,13 +526,17 @@ class ShortcutRegistry:
         """
         conflicts: list[str] = []
         keyed = [
-            (entry, text, _key_chords(text)) for entry in self.entries for text in entry.keys
+            (entry, text, _key_chords(text))
+            for entry in self.entries
+            for text in entry.keys
         ]
         for index, (first, first_text, first_chords) in enumerate(keyed):
             for second, second_text, second_chords in keyed[index + 1 :]:
                 if first is second:
                     if first_chords == second_chords:
-                        conflicts.append(f"'{first.shortcut_id}' declares {first_text} twice")
+                        conflicts.append(
+                            f"'{first.shortcut_id}' declares {first_text} twice"
+                        )
                     continue
                 if not _scopes_overlap(first.scope, second.scope):
                     continue

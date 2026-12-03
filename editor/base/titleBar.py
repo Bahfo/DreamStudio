@@ -166,7 +166,9 @@ class DreamStudioTitleBar(QWidget):
         self.menubar = QMenuBar(self)
         # NOTE: Preferred (not Minimum) lets narrow screens shrink the bar; QMenuBar then moves the
         # menus that do not fit into its built-in extension button instead of widening the window.
-        self.menubar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.menubar.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred
+        )
         layout.addWidget(self.menubar)
         layout.addSpacing(30)
 

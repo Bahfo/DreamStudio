@@ -1,19 +1,14 @@
 """
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
-Installs the keyboard shortcuts declared in the shortcut catalogue on the main window, on every code
-editor and on the Solution Explorer tree, and dispatches them to the owning commands.
+Installs the keyboard shortcuts declared in the shortcut catalogue
+on the main window, on every code editor and on the Solution Explorer
+tree, and dispatches them to the owning commands.
 """
 
 from __future__ import annotations
 
-import logging
-from typing import Callable, Optional
-
-from PyQt6.QtCore import QObject, Qt
-from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import QWidget
-
+from editor import *
 from editor.utils.shortcuts.editor_commands import EDITOR_COMMANDS
 from editor.utils.shortcuts.registry import (
     BINDING_DISPATCH,
@@ -97,7 +92,10 @@ def requirements_met(entry: ShortcutEntry, flags: dict[str, bool]) -> bool:
 
 
 def _make_shortcut(
-    parent: QWidget, sequence_text: str, context: Qt.ShortcutContext, slot: Callable[[], None]
+    parent: QWidget,
+    sequence_text: str,
+    context: Qt.ShortcutContext,
+    slot: Callable[[], None],
 ) -> QShortcut:
     """Create one ``QShortcut`` bound to *slot*.
 
@@ -125,7 +123,9 @@ class ShortcutManager(QObject):
         shortcuts: Installed window shortcuts keyed by portable key text.
     """
 
-    def __init__(self, window: QWidget, registry: Optional[ShortcutRegistry] = None) -> None:
+    def __init__(
+        self, window: QWidget, registry: Optional[ShortcutRegistry] = None
+    ) -> None:
         """Install every dispatched global shortcut on *window*.
 
         Args:
@@ -178,7 +178,9 @@ class ShortcutManager(QObject):
         """
         handler = getattr(self._window, entry.action, None)
         if not callable(handler):
-            logger.warning("Shortcut '%s' has no handler '%s'", entry.shortcut_id, entry.action)
+            logger.warning(
+                "Shortcut '%s' has no handler '%s'", entry.shortcut_id, entry.action
+            )
             return False
         try:
             handler()
@@ -197,7 +199,11 @@ class ShortcutManager(QObject):
             ``True`` when the command ran.
         """
         entry = self.registry.get(shortcut_id)
-        if entry is None or entry.scope != SCOPE_GLOBAL or entry.binding != BINDING_DISPATCH:
+        if (
+            entry is None
+            or entry.scope != SCOPE_GLOBAL
+            or entry.binding != BINDING_DISPATCH
+        ):
             return False
         if not requirements_met(entry, self.flags()):
             return False
@@ -244,7 +250,9 @@ def run_editor_entry(editor: QWidget, entry: ShortcutEntry) -> bool:
             return False
         handler = getattr(window, entry.action, None)
         if not callable(handler):
-            logger.warning("Shortcut '%s' has no handler '%s'", entry.shortcut_id, entry.action)
+            logger.warning(
+                "Shortcut '%s' has no handler '%s'", entry.shortcut_id, entry.action
+            )
             return False
         handler()
         return True
@@ -274,7 +282,9 @@ def _release_scintilla_keys(editor: QWidget, claimed: frozenset[int]) -> None:
             command.setAlternateKey(0)
 
 
-def install_editor_shortcuts(editor: QWidget, registry: Optional[ShortcutRegistry] = None) -> None:
+def install_editor_shortcuts(
+    editor: QWidget, registry: Optional[ShortcutRegistry] = None
+) -> None:
     """Install the dispatched editor-scope shortcuts on one code editor.
 
     Args:
@@ -294,12 +304,16 @@ def install_editor_shortcuts(editor: QWidget, registry: Optional[ShortcutRegistr
                     return
 
         installed.append(
-            _make_shortcut(editor, text, Qt.ShortcutContext.WidgetWithChildrenShortcut, _activate)
+            _make_shortcut(
+                editor, text, Qt.ShortcutContext.WidgetWithChildrenShortcut, _activate
+            )
         )
     editor._ide_shortcuts = installed
 
 
-def install_explorer_shortcuts(explorer, registry: Optional[ShortcutRegistry] = None) -> None:
+def install_explorer_shortcuts(
+    explorer, registry: Optional[ShortcutRegistry] = None
+) -> None:
     """Install the dispatched Solution Explorer shortcuts on its tree view.
 
     Args:
