@@ -13,6 +13,12 @@ If you are new to the project and would like to get started quickly, please read
 
 You can see in the following picture **DreamStudio** in action.
 
+--- 
+
+## Big Thanks to Contributors
+*Bahfo* - *Repository Owner*        
+*M5BVO* - *Main Contributor*
+
 ---
 
 ## Getting the Source Code
