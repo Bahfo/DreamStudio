@@ -23,6 +23,9 @@ _SETTLE_MS = 150
 #: Retries while a file is briefly missing during an atomic rename-based save.
 _MISSING_RETRIES = 10
 
+#: How often deleted files are checked for re-creation (the inode watch is gone).
+_DELETED_POLL_MS = 1000
+
 
 def disk_signature(path: str) -> Optional[tuple[int, int]]:
     """Return ``(mtime_ns, size)`` for *path*, or ``None`` when it cannot be read.
@@ -61,6 +64,10 @@ class ExternalChangeWatcher(QObject):
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._process_pending)
+        self._deleted: set[str] = set()
+        self._deleted_timer = QTimer(self)
+        self._deleted_timer.setInterval(_DELETED_POLL_MS)
+        self._deleted_timer.timeout.connect(self._poll_deleted)
 
     @staticmethod
     def _key(path: str) -> str:
@@ -116,16 +123,41 @@ class ExternalChangeWatcher(QObject):
             if not os.path.isfile(path):
                 if attempts < _MISSING_RETRIES:
                     self._pending[path] = attempts + 1
+                else:
+                    self._mark_deleted(path)
                 continue
             if path not in self._watcher.files():
                 # NOTE: rename-based saves replace the inode, which drops the watch.
                 self._watcher.addPath(path)
+            self._deleted.discard(path)
             self._notify(path)
         if self._pending:
             self._timer.start(_SETTLE_MS)
 
-    def _notify(self, path: str) -> None:
-        """Ask every live editor showing *path* to handle the external change."""
+    def _mark_deleted(self, path: str) -> None:
+        """Flag editors showing *path* as deleted and poll for the file's return."""
+        self._deleted.add(path)
+        self._notify(path, "handle_external_deletion")
+        if not self._deleted_timer.isActive():
+            self._deleted_timer.start()
+
+    def _poll_deleted(self) -> None:
+        """Resume watching deleted files that reappeared; forget ones nobody shows."""
+        for path in list(self._deleted):
+            if not self._editors.get(self._key(path)):
+                self._deleted.discard(path)
+                continue
+            if not os.path.isfile(path):
+                continue
+            self._deleted.discard(path)
+            if path not in self._watcher.files():
+                self._watcher.addPath(path)
+            self._notify(path)
+        if not self._deleted:
+            self._deleted_timer.stop()
+
+    def _notify(self, path: str, method: str = "handle_external_change") -> None:
+        """Call *method* on every live editor showing *path*."""
         refs = self._editors.get(self._key(path), [])
         alive = []
         for ref in refs:
@@ -133,7 +165,7 @@ class ExternalChangeWatcher(QObject):
             if editor is None or sip.isdeleted(editor):
                 continue
             alive.append(ref)
-            handler = getattr(editor, "handle_external_change", None)
+            handler = getattr(editor, method, None)
             if handler is None:
                 continue
             try:

@@ -1,0 +1,19 @@
+{
+  "run_id": "20261203T170426Z-cb26b2a-dirty",
+  "timestamp": "2026-12-03T17:04:26Z",
+  "suites": [
+    "editor"
+  ],
+  "git_revision": "cb26b2a",
+  "dirty": true,
+  "duration_seconds": 32,
+  "exit_code": 1,
+  "verdict": "FAILED",
+  "counts": {
+    "passed": 121,
+    "failed": 1,
+    "skipped": 1,
+    "blocked": 0,
+    "errors": 0
+  }
+}

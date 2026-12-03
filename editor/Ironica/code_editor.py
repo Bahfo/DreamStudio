@@ -100,6 +100,7 @@ class CodeEditor(QsciScintilla):
         self._is_dirty = False
         self._disk_signature: tuple | None = None
         self._external_prompt_open = False
+        self._file_deleted = False
         self._diagnostic_ranges: list = []
         self._diagnostic_labels: list = []
         self._deemphasized_ranges: list = []
@@ -2283,6 +2284,7 @@ class CodeEditor(QsciScintilla):
         self._dismiss_hover_flyout()
         self._recompute_folds()
         self._disk_signature = disk_signature(file_path)
+        self.set_file_deleted(False)
 
         try:
             write_bits = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
@@ -2311,6 +2313,42 @@ class CodeEditor(QsciScintilla):
         except Exception as exc:
             logger.debug("Could not watch %s for external changes: %s", file_path, exc)
 
+    def is_file_deleted(self) -> bool:
+        """Return ``True`` when this editor's file no longer exists on disk."""
+        return self._file_deleted
+
+    def set_file_deleted(self, deleted: bool) -> None:
+        """Record whether the file was deleted and repaint the owning tab.
+
+        Args:
+            deleted: ``True`` once the file is gone, ``False`` when it exists again.
+        """
+        deleted = bool(deleted)
+        if deleted == self._file_deleted:
+            return
+        self._file_deleted = deleted
+        tab_bar = self._owning_tab_bar()
+        if tab_bar is not None:
+            tab_bar.update()
+
+    def _owning_tab_bar(self):
+        """Return the tab bar of the tab widget that shows this editor, if any."""
+        parent = self.parent()
+        while parent is not None:
+            if hasattr(parent, "tabBar") and hasattr(parent, "count"):
+                try:
+                    return parent.tabBar()
+                except Exception:
+                    return None
+            parent = parent.parent() if hasattr(parent, "parent") else None
+        return None
+
+    def handle_external_deletion(self) -> None:
+        """Mark the tab as deleted; the buffer is kept so it can be saved again."""
+        path = self.current_file_path
+        if path and not os.path.exists(path):
+            self.set_file_deleted(True)
+
     def handle_external_change(self) -> None:
         """React to another program changing this editor's file on disk.
 
@@ -2320,6 +2358,8 @@ class CodeEditor(QsciScintilla):
         path = self.current_file_path
         if not path or getattr(self, "_binary_mode", False):
             return
+        if os.path.exists(path):
+            self.set_file_deleted(False)
         signature = disk_signature(path)
         if signature is None or signature == self._disk_signature:
             return
@@ -2458,6 +2498,7 @@ class CodeEditor(QsciScintilla):
             previous_format = self._document_format
             written_format = write_document(file_path, self.text(), previous_format)
             self._disk_signature = disk_signature(file_path)
+            self.set_file_deleted(False)
             self._document_format = written_format
             self._report_format_change(file_path, previous_format, written_format)
             self.current_file_path = file_path
