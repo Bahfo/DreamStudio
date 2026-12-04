@@ -177,7 +177,7 @@ class DreamStudioTitleBar(QWidget):
         self._ide_search.setPlaceholderText("Search Anywhere in DreamStudio")
         layout.addWidget(self._ide_search)
 
-        self._commands_window = CommandWindow(self._ide_search)
+        self._commands_window = CommandWindow(self._ide_search, self)
         self._ide_search.mousePressEvent = self._commands_window._show
 
         layout.addStretch()

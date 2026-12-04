@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DreamStudio Dark — classic Darcula (IntelliJ IDEA / Android Studio 2020-2021)
+   DreamStudio Dark
 
    @chrome-style: classic
 
@@ -166,7 +166,7 @@ QCheckBox::indicator:focus {
     border: 1px solid #466D94;
 }
 
-/* Dialog buttons: the raised Darcula button with a blue default button. */
+/* Dialog buttons: raised buttons with an accent-coloured default button. */
 
 QDialog QPushButton {
     background-color: #4C5052;
@@ -991,22 +991,92 @@ QListWidget#GitChangesList::item:selected {
     color: #DFDFDF;
 }
 
-QTextEdit#GitCommitInput {
+QPlainTextEdit#GitCommitInput {
     background-color: #45494A;
     color: #BBBBBB;
     border: 1px solid #646464;
     border-radius: 3px;
+    padding: 4px 6px;
     font-size: 12px;
     selection-background-color: #214283;
 }
 
-QTextEdit#GitCommitInput:focus {
+QPlainTextEdit#GitCommitInput:focus {
     border: 1px solid #4A88C7;
 }
 
 QFrame#GitCommitBox {
     background: transparent;
     border: none;
+}
+
+QLabel#GitHistoryTitle {
+    background: transparent;
+    padding-left: 2px;
+}
+
+QTreeWidget#GitHistoryTable QHeaderView::section {
+    padding: 4px 4px;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    font-size: 11px;
+}
+
+GitChangesTree {
+    qproperty-added_color: #629755;
+    qproperty-removed_color: #C75450;
+}
+
+/* Commit hover card shared by the history table and the history graph. */
+
+QFrame#CommitInfoPopup {
+    background-color: #4B4D4D;
+    border: 1px solid #5B5D5F;
+    border-radius: 4px;
+}
+
+QFrame#CommitInfoPopup QLabel {
+    background: transparent;
+    color: #BFBFBF;
+    font-size: 12px;
+}
+
+QFrame#CommitInfoPopup QLabel#CommitPopupCaption,
+QFrame#CommitInfoPopup QLabel#CommitPopupDate,
+QFrame#CommitInfoPopup QLabel#CommitPopupFiles {
+    color: #808080;
+}
+
+QFrame#CommitInfoPopup QLabel#CommitPopupAuthor {
+    font-weight: bold;
+}
+
+QFrame#CommitInfoPopup QLabel#CommitPopupAdded {
+    color: #629755;
+    font-weight: bold;
+}
+
+QFrame#CommitInfoPopup QLabel#CommitPopupRemoved {
+    color: #C75450;
+    font-weight: bold;
+}
+
+QFrame#CommitInfoPopup QFrame#CommitPopupSeparator {
+    background-color: #5B5D5F;
+    border: none;
+}
+
+QFrame#CommitInfoPopup QToolButton#CommitPopupCopy {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    padding: 2px;
+}
+
+QFrame#CommitInfoPopup QToolButton#CommitPopupCopy:hover {
+    background-color: #333537;
+    border: 1px solid #5B5D5F;
 }
 
 /* ==========================================================================
@@ -1095,6 +1165,106 @@ QFrame#FindReplaceMenu QLabel#tipLabel {
     color: #808080;
     font-size: 11px;
     padding-bottom: 4px;
+}
+
+QFrame#FindReplaceMenu QPushButton#scopeButton {
+    border: 1px solid #646464;
+    padding: 3px 10px;
+}
+
+QFrame#FindReplaceMenu QPushButton#scopeButton:checked {
+    background-color: #365880;
+    border: 1px solid #4A88C7;
+    color: #FFFFFF;
+}
+
+QFrame#FindReplaceMenu QPushButton#filterToggle,
+QFrame#FindReplaceMenu QPushButton#filterToggle:checked {
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: #ABABAB;
+}
+
+QFrame#FindReplaceMenu QPushButton#filterToggle:hover {
+    color: #DFDFDF;
+}
+
+QFrame#FindReplaceMenu QLabel#findScopeLabel {
+    color: #ABABAB;
+    font-size: 12px;
+    padding-right: 4px;
+}
+
+QFrame#FindReplaceMenu QWidget#findFiltersContainer {
+    background-color: transparent;
+}
+
+/* Grouped results: file rows and occurrence rows painted by SearchResultDelegate. */
+
+SearchResultsList,
+QListWidget#resultsList {
+    background-color: #3C3F41;
+    border: 1px solid #323232;
+    outline: none;
+    padding: 2px;
+    qproperty-file_color: #DFDFDF;
+    qproperty-text_color: #A9B7C6;
+    qproperty-dim_color: #808080;
+    qproperty-match_bg: #214283;
+    qproperty-match_color: #FFFFFF;
+    qproperty-removed_color: #C75450;
+    qproperty-added_color: #629755;
+    qproperty-badge_bg: #4C5052;
+    qproperty-badge_color: #BBBBBB;
+    qproperty-select_bg: #2F65CA;
+    qproperty-select_color: #FFFFFF;
+    qproperty-hover_bg: #333537;
+}
+
+/* ==========================================================================
+   Command Palette
+   ========================================================================== */
+
+QFrame#CommandPalette {
+    background-color: #3C3F41;
+    border: 1px solid #515151;
+}
+
+QFrame#CommandPalette QLineEdit#commandSearchInput {
+    background-color: #45494A;
+    color: #DFDFDF;
+    border: none;
+    border-bottom: 1px solid #323232;
+    border-radius: 0px;
+    padding: 8px 10px;
+    font-size: 14px;
+    selection-background-color: #214283;
+}
+
+CommandList,
+QListWidget#commandList {
+    background-color: transparent;
+    border: none;
+    outline: none;
+    padding: 2px 0px;
+    qproperty-title_color: #BBBBBB;
+    qproperty-dim_color: #808080;
+    qproperty-match_color: #4A88C7;
+    qproperty-header_color: #ABABAB;
+    qproperty-select_bg: #2F65CA;
+    qproperty-select_color: #FFFFFF;
+    qproperty-hover_bg: #333537;
+    qproperty-disabled_color: #777777;
+    qproperty-key_bg: #4C5052;
+    qproperty-key_color: #BBBBBB;
+}
+
+QFrame#CommandPalette QLabel#commandTipLabel {
+    background-color: #3C3F41;
+    color: #808080;
+    border-top: 1px solid #323232;
+    font-size: 11px;
+    padding: 4px 10px;
 }
 
 /* ==========================================================================
@@ -1361,11 +1531,65 @@ QWidget#CodeEditor {
 
 QWidget#CodeEditor {
     alternate-background-color: #2B2B2B;
+    qproperty-link_color: #4A88C7;
 }
 
-QWidget#CodeEditor QFrame#DocumentationFlyout {
+/* Hover documentation: definition block, description, sections table and footer. */
+
+QFrame#documentationFlyout {
     background-color: #3C3F41;
-    border-left: 1px solid #323232;
+    border: 1px solid #515151;
+    qproperty-definition_bg: #2B2B2B;
+    qproperty-body_bg: #3C3F41;
+    qproperty-text_color: #BBBBBB;
+    qproperty-dim_color: #808080;
+    qproperty-link_color: #4A88C7;
+    qproperty-code_color: #A9B7C6;
+    qproperty-rule_color: #515151;
+}
+
+QFrame#documentationFlyout QTextBrowser#documentationFlyoutBrowser {
+    background-color: #3C3F41;
+    color: #BBBBBB;
+    border: none;
+    font-size: 12px;
+    selection-background-color: #214283;
+}
+
+QFrame#documentationFlyout QFrame#documentationFlyoutFooter {
+    background-color: #3C3F41;
+    border: none;
+    border-top: 1px solid #515151;
+}
+
+QFrame#documentationFlyout QLabel#documentationFlyoutKind {
+    color: #808080;
+    font-size: 11px;
+}
+
+QFrame#documentationFlyout QToolButton#documentationFlyoutAction,
+QFrame#documentationFlyout QToolButton#documentationFlyoutDismiss {
+    background-color: transparent;
+    border: none;
+    border-radius: 3px;
+    color: #4A88C7;
+    font-size: 11px;
+    padding: 2px 6px;
+}
+
+QFrame#documentationFlyout QToolButton#documentationFlyoutDismiss {
+    color: #808080;
+}
+
+QFrame#documentationFlyout QToolButton#documentationFlyoutAction:hover,
+QFrame#documentationFlyout QToolButton#documentationFlyoutDismiss:hover {
+    background-color: #4C5052;
+    color: #DFDFDF;
+}
+
+QFrame#documentationFlyout QToolButton#documentationFlyoutAction:checked {
+    background-color: #365880;
+    color: #FFFFFF;
 }
 
 QWidget#CodeEditor QFrame#IntelliSenseContainer {

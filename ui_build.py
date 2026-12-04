@@ -334,7 +334,6 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
 
     def _build_status_bar(self, main_layout: QVBoxLayout) -> None:
         self.status_bar = StatusBar(self, self.currentDirectory)
-        self.status_bar.notificationBtn.clicked.connect(self._toggle_notifications)
         self.status_bar.errorsBtn.clicked.connect(self._toggle_problems)
         self.status_bar.warningBtn.clicked.connect(self._toggle_problems)
         self.status_bar.checksBtn.clicked.connect(self._show_problem_checks)
@@ -344,7 +343,9 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
             self, resource_path("editor/base/json/bottombar.json")
         )
         self.bottom_stripe.bind(
-            self.hero_window._lower_widget, self.hero_window._vertical_menus_api
+            self.hero_window._lower_widget,
+            self.hero_window._vertical_menus_api,
+            sidebars=[self.left_sidebar, self.right_sidebar],
         )
         main_layout.addWidget(self.bottom_stripe)
         main_layout.addWidget(self.status_bar)

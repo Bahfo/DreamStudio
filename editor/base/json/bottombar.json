@@ -1,10 +1,7 @@
 [
     {
-        "id":"btn",
-        "icon_path":"assets/menus/terminal.png",
-        "label":"Terminal",
-        "tooltip":"Terminal",
-        "callback":"_toggle_terminal",
+        "id":"slot",
+        "tooltip":"Toggle Terminal",
         "tracks":"dock:terminal_window"
     },
     {
@@ -16,35 +13,23 @@
         "tracks":"dock:problems_window"
     },
     {
-        "id":"btn",
-        "icon_path":"assets/menus/py_shell.png",
-        "label":"Python Console",
-        "tooltip":"Python Interpreter Shell",
-        "callback":"_toggle_python_console"
+        "id":"slot",
+        "tooltip":"Python Interpreter Shell"
     },
     {
-        "id":"btn",
-        "icon_path":"assets/menus/gem.png",
-        "label":"Quality",
-        "tooltip":"Code Quality Insights",
-        "callback":false
+        "id":"slot",
+        "tooltip":"Code Quality Insights"
     },
     {
-        "id":"btn",
-        "icon_path":"assets/menus/package.png",
-        "label":"CodePush",
-        "tooltip":"CodePush",
-        "callback":false
+        "id":"slot",
+        "tooltip":"CodePush"
     },
     {
         "id":"stretch"
     },
     {
-        "id":"btn",
-        "icon_path":"assets/menus/settings.png",
-        "label":"Settings",
-        "tooltip":"Settings and Preferences",
-        "callback":"_toggle_settings_window"
+        "id":"slot",
+        "tooltip":"Settings"
     },
     {
         "id":"btn",

@@ -2,7 +2,8 @@
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
 Horizontal tool-window stripe shown above the status bar in the classic chrome, holding the
-bottom tool windows (Terminal, Problems, Python Console, Event Log) the way 2020-era IntelliJ did.
+bottom tool windows (Terminal, Problems, Python Console, Event Log).
+Sidebar buttons declaring ``"classic_stripe": "bottom"`` are moved into it, not duplicated.
 """
 
 import json
@@ -23,17 +24,7 @@ TRACK_PANEL_PREFIX = "panel:"
 
 
 class ToolWindowStripe(QFrame):
-    """Bottom tool-window stripe built from a bar JSON definition.
-
-    Entries use the sidebar schema (``btn`` / ``stretch``) plus ``label`` for the caption and an
-    optional ``tracks`` key that keeps the button checked while its tool window is open:
-    ``"dock:<attr>"`` follows a widget of the lower dock stack, ``"panel:<id>"`` a side panel.
-
-    Attributes:
-        master: Main window whose methods the button callbacks name.
-        chrome_style: Active chrome style; the stripe is only visible in the classic chrome.
-        stripe_buttons: Buttons in declaration order.
-    """
+    STRIPE_NAME = "bottom"
 
     HEIGHT = StripeButton.STRIPE_THICKNESS - 6
 
@@ -44,6 +35,10 @@ class ToolWindowStripe(QFrame):
         self.stripe_buttons: list[StripeButton] = []
         self._tracks: dict[StripeButton, str] = {}
         self._lower_dock: Optional[QWidget] = None
+        self._slots: list[tuple[QWidget, str, str]] = []
+        self._sidebars: list[QWidget] = []
+        self._adopted: dict[QWidget, list[StripeButton]] = {}
+        self._sync_connected: set[StripeButton] = set()
 
         self.setObjectName("ToolWindowStripe")
         self.setFixedHeight(self.HEIGHT)
@@ -74,6 +69,19 @@ class ToolWindowStripe(QFrame):
             if widget_id == "stretch":
                 self._layout.addStretch(1)
                 continue
+            if widget_id == "slot":
+                placeholder = QWidget(self)
+                placeholder.setFixedSize(0, 0)
+                placeholder.hide()
+                self._layout.addWidget(placeholder)
+                self._slots.append(
+                    (
+                        placeholder,
+                        str(item.get("tooltip", "")),
+                        str(item.get("tracks", "")),
+                    )
+                )
+                continue
             if widget_id != "btn":
                 continue
 
@@ -99,14 +107,19 @@ class ToolWindowStripe(QFrame):
             self._layout.addWidget(btn)
 
     def bind(
-        self, lower_dock: QWidget, vertical_menus_api: Optional[QObject] = None
+        self,
+        lower_dock: QWidget,
+        vertical_menus_api: Optional[QObject] = None,
+        sidebars: Optional[list[QWidget]] = None,
     ) -> None:
         """Follow the lower dock and the side panels so tracked buttons mirror their state.
 
         Args:
             lower_dock: The ``UtilsContainer`` hosting the terminal and problems pages.
             vertical_menus_api: Panel controller emitting ``panel_visibility_changed``.
+            sidebars: Sidebars that lend their ``"classic_stripe": "bottom"`` buttons.
         """
+        self._sidebars = list(sidebars or [])
         self._lower_dock = lower_dock
         lower_dock.installEventFilter(self)
         stack = getattr(lower_dock, "_stack", None)
@@ -171,12 +184,69 @@ class ToolWindowStripe(QFrame):
             return bool(api.is_visible(tracks[len(TRACK_PANEL_PREFIX) :]))
         return False
 
+    def buttons(self) -> list[StripeButton]:
+        """Return every button currently on the stripe, adopted ones included, in layout order.
+
+        Returns:
+            The buttons from left to right.
+        """
+        found = []
+        for index in range(self._layout.count()):
+            widget = self._layout.itemAt(index).widget()
+            if isinstance(widget, StripeButton):
+                found.append(widget)
+        return found
+
+    def _adopt_buttons(self) -> None:
+        """Move the sidebar buttons named by the slots onto the stripe."""
+        for sidebar in self._sidebars:
+            if sidebar in self._adopted or not hasattr(sidebar, "lend_buttons"):
+                continue
+            lent = sidebar.lend_buttons(self.STRIPE_NAME)
+            self._adopted[sidebar] = lent
+            by_tooltip = {btn.toolTip(): btn for btn in lent}
+            for placeholder, tooltip, tracks in self._slots:
+                btn = by_tooltip.pop(tooltip, None)
+                if btn is None:
+                    continue
+                self._layout.insertWidget(self._layout.indexOf(placeholder), btn)
+                btn.set_stripe_mode(STRIPE_BOTTOM)
+                btn.show()
+                if tracks:
+                    btn.setCheckable(True)
+                    self._tracks[btn] = tracks
+                    if btn not in self._sync_connected:
+                        btn.clicked.connect(lambda _checked=False: self.sync_states())
+                        self._sync_connected.add(btn)
+            for orphan in by_tooltip.values():
+                logger.warning("No bottom-stripe slot for '%s'", orphan.toolTip())
+                self._layout.insertWidget(self._layout.count(), orphan)
+                orphan.set_stripe_mode(STRIPE_BOTTOM)
+                orphan.show()
+
+    def _return_buttons(self) -> None:
+        """Give every adopted button back to the sidebar it came from."""
+        for sidebar, lent in self._adopted.items():
+            for btn in lent:
+                self._layout.removeWidget(btn)
+                if self._tracks.pop(btn, None) is not None:
+                    btn.setChecked(False)
+            sidebar.return_buttons(lent)
+        self._adopted.clear()
+
     def set_chrome_style(self, style: str) -> None:
         """Show the stripe in the classic chrome and hide it in the modern one.
+
+        The classic chrome moves the lent sidebar buttons into their slots; the modern chrome
+        returns them to the exact sidebar positions they were declared in.
 
         Args:
             style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
         """
         self.chrome_style = CHROME_CLASSIC if style == CHROME_CLASSIC else CHROME_MODERN
+        if self.chrome_style == CHROME_CLASSIC:
+            self._adopt_buttons()
+        else:
+            self._return_buttons()
         self.setVisible(self.chrome_style == CHROME_CLASSIC)
         self.sync_states()

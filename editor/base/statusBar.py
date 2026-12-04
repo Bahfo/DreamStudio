@@ -202,15 +202,6 @@ class StatusBar(QFrame):
         self.terminalWindow.setText("   Open Terminal")
         statusbar_layout.addWidget(self.terminalWindow)
 
-        self.notificationBtn = ToolbarButton(
-            icon_path=resource_path("assets/menus/notificaiton.png"),
-            tooltip="Notifications",
-            fixed_size=(30, 23),
-            icon_size=(20, 20),
-        )
-        self.notificationBtn.setObjectName("notificationButton")
-        statusbar_layout.addWidget(self.notificationBtn)
-
         self._bootstrap_log: list[str] = []
 
     def set_bootstrap_status(self, step_name: str, message: str) -> None:
