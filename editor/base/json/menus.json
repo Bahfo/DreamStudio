@@ -708,7 +708,7 @@
     {
       "text": "Welcome",
       "icon": null,
-      "action": "show_welcome"
+      "action": "_toggle_welcome_screen"
     },
     {
       "text": "Show All Commands",

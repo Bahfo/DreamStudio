@@ -4,8 +4,9 @@ from editor.utils.theme import extract_qss_color as _shared_qss_color
 
 from editor.utils.find_replace.find_replace import FindReplace
 from editor.terminal.PythonConsole.console import PythonShell
-from docs.doc_panel import DocumentationWindow
 from editor.utils.node_editor.ui_build import NodeBuilder
+from editor.base.user.whats_new import IDEStartPage
+from docs.doc_panel import DocumentationWindow
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +148,9 @@ class EditorAPI:
             SystemMonitor, "System Monitor"
         )
 
+    def _toggle_welcome_screen(self):
+        self.hero_window._text_editor_center._tabs.add_new_tab(IDEStartPage, "Welcome")
+
     def _toggle_python_console(self):
         self.hero_window._text_editor_center._tabs.add_new_tab(
             PythonShell, "Python Shell"
@@ -211,7 +215,9 @@ class EditorAPI:
             problems.show_group("checks")
             container._stack.setCurrentWidget(problems)
             container.setVisible(True)
-            self.hero_window._main_vertical_splitter.setSizes(self.hero_window.lower_dock_sizes())
+            self.hero_window._main_vertical_splitter.setSizes(
+                self.hero_window.lower_dock_sizes()
+            )
         except Exception:
             self._toggle_lower_panel("problems_window")
 
@@ -727,7 +733,9 @@ class EditorAPI:
         container._stack.setCurrentWidget(terminal)
         if not container.isVisible():
             container.setVisible(True)
-            self.hero_window._main_vertical_splitter.setSizes(self.hero_window.lower_dock_sizes())
+            self.hero_window._main_vertical_splitter.setSizes(
+                self.hero_window.lower_dock_sizes()
+            )
         terminal.switch_tab(TAB_OUTPUT)
         terminal.output_tab.show_source("Debug")
 

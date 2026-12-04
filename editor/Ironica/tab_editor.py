@@ -625,20 +625,6 @@ class DreamTabbedEditor(QDreamTabEditor):
         self.setCurrentIndex(index)
         self.setFocus()
 
-    def open_welcome_window(self) -> None:
-        """
-        Opens the welcome tab.
-        """
-        for i in range(self.count()):
-            if isinstance(self.widget(i), IDEStartPage):
-                self.setCurrentIndex(i)
-                return
-
-        tab = IDEStartPage()
-        index = self.addTab(tab, "Welcome")
-        self.setCurrentIndex(index)
-        self.setFocus()
-
     def add_close_interceptor(self, callback) -> None:
         """Register a callback that is invoked before a tab is closed."""
         self._close_interceptors.append(callback)
