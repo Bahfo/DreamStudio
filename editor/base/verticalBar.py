@@ -1,10 +1,31 @@
 from editor import *
 
-from editor.widgets.QToolButton import ToolbarButton
+from editor.base.chrome_style import CHROME_CLASSIC, CHROME_MODERN
+from editor.widgets.QStripeButton import (
+    STRIPE_ICON,
+    STRIPE_LEFT,
+    STRIPE_RIGHT,
+    StripeButton,
+)
 
 
 class VerticalSidebar(QFrame):
-    """A vertical sidebar that houses multiple buttons configured to a certain task."""
+    """A vertical sidebar that houses multiple buttons configured to a certain task.
+
+    In the modern chrome the sidebar is a narrow column of icon buttons; in the classic chrome it
+    becomes an IntelliJ-style tool-window stripe whose buttons carry rotated captions.
+
+    Attributes:
+        side: ``"left"`` or ``"right"``; decides the caption rotation in the classic chrome.
+        chrome_style: Active chrome style.
+        stripe_buttons: Buttons built from the JSON definition, in declaration order.
+    """
+
+    MODERN_WIDTH = 38
+    MODERN_MARGINS: tuple[int, int, int, int] = (0, 5, 0, 5)
+    MODERN_SPACING = 8
+    CLASSIC_WIDTH = StripeButton.STRIPE_THICKNESS
+    TRACK_PANEL_PREFIX = "panel:"
 
     BAR_POLICIES = {
         "compact": {
@@ -15,21 +36,27 @@ class VerticalSidebar(QFrame):
         "standard": {"forbidden_ids": [], "max_items": 15, "required_ids": []},
     }
 
-    def __init__(self, master, json_file=None, bar_type="standard"):
+    def __init__(self, master, json_file=None, bar_type="standard", side: str = "left"):
         super().__init__(master)
         self.master = master
         self.bar_type = bar_type if bar_type in self.BAR_POLICIES else "standard"
+        self.side = side if side in ("left", "right") else "left"
+        self.chrome_style = CHROME_MODERN
+        self.stripe_buttons: list[StripeButton] = []
+        self._tracked_panels: dict[StripeButton, str] = {}
+        self._menus_api: Optional[QObject] = None
 
         self.setObjectName("VerticalSidebar")
+        self.setProperty("side", self.side)
         self.setFrameShape(QFrame.Shape.Panel)
-        self.setFixedWidth(45)
+        self.setFixedWidth(self.MODERN_WIDTH)
 
         self.sidebar_layout = QVBoxLayout(self)
         self.sidebar_layout.setAlignment(
             Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop
         )
-        self.sidebar_layout.setContentsMargins(0, 5, 0, 5)
-        self.sidebar_layout.setSpacing(2)
+        self.sidebar_layout.setContentsMargins(*self.MODERN_MARGINS)
+        self.sidebar_layout.setSpacing(self.MODERN_SPACING)
 
         if json_file and os.path.exists(json_file):
             self._build_bar(json_file)
@@ -90,17 +117,76 @@ class VerticalSidebar(QFrame):
                 if callback_name and hasattr(self.master, callback_name):
                     callback_func = getattr(self.master, callback_name)
 
-                btn = ToolbarButton(
+                btn = StripeButton(
                     icon_path=icon_path,
                     tooltip=tooltip,
+                    label=item.get("label", ""),
                     fixed_size=size,
                     icon_size=icon_size,
                     callback=callback_func,
+                    classic_hidden=bool(item.get("classic_hidden", False)),
                 )
                 if callback_func:
                     btn.setCheckable(True)
                     btn.setChecked(False)
+                tracks = str(item.get("tracks", ""))
+                if callback_func and tracks.startswith(self.TRACK_PANEL_PREFIX):
+                    self._tracked_panels[btn] = tracks[len(self.TRACK_PANEL_PREFIX) :]
+                self.stripe_buttons.append(btn)
                 self.sidebar_layout.addWidget(btn)
 
             elif widget_id == "stretch":
                 self.sidebar_layout.addStretch(1)
+
+    def bind(self, vertical_menus_api: QObject) -> None:
+        """Keep buttons declaring ``"tracks": "panel:<id>"`` checked while their panel is open.
+
+        Args:
+            vertical_menus_api: Panel controller emitting ``panel_visibility_changed``.
+        """
+        self._menus_api = vertical_menus_api
+        vertical_menus_api.panel_visibility_changed.connect(
+            lambda _panel, _visible: self.sync_states()
+        )
+        self.sync_states()
+
+    def sync_states(self) -> None:
+        """Mirror the visibility of every tracked panel on its button."""
+        api = self._menus_api
+        if api is None:
+            return
+        for btn, panel_id in self._tracked_panels.items():
+            try:
+                btn.setChecked(bool(api.is_visible(panel_id)))
+            except RuntimeError:
+                continue
+
+    def set_chrome_style(self, style: str) -> None:
+        """Switch between the modern icon column and the classic captioned stripe.
+
+        Args:
+            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+        """
+        classic = style == CHROME_CLASSIC
+        self.chrome_style = CHROME_CLASSIC if classic else CHROME_MODERN
+        stripe_mode = STRIPE_ICON
+        if classic:
+            stripe_mode = STRIPE_LEFT if self.side == "left" else STRIPE_RIGHT
+
+        for btn in self.stripe_buttons:
+            btn.set_stripe_mode(stripe_mode)
+            btn.setVisible(not (classic and btn.classic_hidden))
+
+        if classic:
+            self.setFixedWidth(self.CLASSIC_WIDTH)
+            self.sidebar_layout.setContentsMargins(0, 0, 0, 0)
+            self.sidebar_layout.setSpacing(0)
+        else:
+            self.setFixedWidth(self.MODERN_WIDTH)
+            self.sidebar_layout.setContentsMargins(*self.MODERN_MARGINS)
+            self.sidebar_layout.setSpacing(self.MODERN_SPACING)
+
+        self.setProperty("chrome", self.chrome_style)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()

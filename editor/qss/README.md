@@ -7,8 +7,6 @@ Mainly, you are going to find the following:
 
 1. Theme Files for IDE Main Window: These include the following: 
 - `acrylic.qss`
-- `coffee_dark.qss`
-- `coffee_light.qss`
 - `dark_hc.qss`
 - `dark.qss`
 - `davy.qss`
@@ -20,7 +18,6 @@ Mainly, you are going to find the following:
 - `moses.qss`
 - `solarized_dark.qss`
 - `solarized_light.qss`
-- `tokyonight.qss`
 
 2. Startup Window Theme Files: Including: 
 - `startup_dark.qss`

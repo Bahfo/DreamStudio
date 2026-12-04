@@ -3,16 +3,19 @@
         "id":"btn",
         "icon_path":"assets/menus/folder.png",
         "tooltip":"Solution Explorer",
-        "size":[40, 40],
-        "icon_size":[28, 28],
+        "tracks":"panel:solution_explorer",
+        "label":"Project",
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": "_toggle_file_explorer"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/find.png",
         "tooltip":"Search Files",
-        "size":[40, 40],
-        "icon_size":[27, 27],
+        "label":"Find",
+        "size":[30, 30],
+        "icon_size":[24, 24],
         "callback": "_toggle_search_widget"
     },
     {
@@ -20,32 +23,38 @@
         "icon_path":"assets/menus/git.png",
         "text": "",
         "tooltip":"Version Control",
-        "size":[40, 40],
-        "icon_size":[28, 28],
+        "tracks":"panel:source_control",
+        "label":"Commit",
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": "_toggle_git_source_control"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/run.png",
         "tooltip":"Run and Debug",
-        "size":[40, 40],
-        "icon_size":[27, 27],
+        "label":"Run",
+        "size":[30, 30],
+        "icon_size":[24, 24],
         "callback": false
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/branch.png",
         "tooltip":"Outline",
-        "size":[40, 40],
-        "icon_size":[24, 24],
+        "tracks":"panel:file_outline",
+        "label":"Structure",
+        "size":[30, 30],
+        "icon_size":[21, 21],
         "callback": "_toggle_outline"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/manage_ext.png",
         "tooltip":"Plugins and Extensions",
-        "size":[40, 40],
-        "icon_size":[26, 26],
+        "label":"Plugins",
+        "size":[30, 30],
+        "icon_size":[22, 22],
         "callback": false
     },
     {
@@ -55,40 +64,50 @@
         "id":"btn",
         "icon_path":"assets/menus/gem.png",
         "tooltip":"Code Quality Insights",
-        "size":[40, 40],
-        "icon_size":[27, 27],
+        "label":"Quality",
+        "classic_hidden": true,
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": false
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/package.png",
         "tooltip":"CodePush",
-        "size":[40, 40],
-        "icon_size":[27, 27],
+        "label":"CodePush",
+        "classic_hidden": true,
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": false
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/terminal.png",
         "tooltip":"Toggle Terminal",
-        "size":[40, 40],
-        "icon_size":[27, 27],
+        "label":"Terminal",
+        "classic_hidden": true,
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": "_toggle_terminal"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/py_shell.png",
         "tooltip":"Python Interpreter Shell",
-        "size":[40, 40],
-        "icon_size":[24, 24],
+        "label":"Python Console",
+        "classic_hidden": true,
+        "size":[30, 30],
+        "icon_size":[23, 23],
         "callback":"_toggle_python_console"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/settings.png",
         "tooltip":"Settings",
-        "size":[40, 40],
-        "icon_size":[24, 24],
+        "label":"Settings",
+        "classic_hidden": true,
+        "size":[30, 30],
+        "icon_size":[23, 23],
         "callback": "_toggle_settings_window"
     }
 ]

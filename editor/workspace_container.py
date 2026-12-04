@@ -14,6 +14,7 @@ from editor.api.vertical_menus_api import VerticalMenusAPI
 
 from editor.utils.tools.todo_search import TODOSearch
 from editor.utils.utils_tabmanager import UtilityTabManager
+from editor.widgets.QDreamTabEditor import DreamStudioIDETabBar
 from editor.utils.explorer.explorer import SolutionExplorer
 from editor.utils.file_properties.tree_outline import TreeOutline
 from editor.utils.properties.properties import PropertiesExplorer
@@ -448,6 +449,20 @@ class WorkspaceContainer(QWidget):
         self._server_explorer = ServerExplorer()
         self._notifications_panel = NotificationsPanel()
         self._ether_ai = EtherAI()
+
+    def set_chrome_style(self, style: str) -> None:
+        """Propagate the chrome style to the side stacks, their panels and every tab bar.
+
+        Args:
+            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+        """
+        self._left_utils_manager.set_chrome_style(style)
+        self._right_utils_manager.set_chrome_style(style)
+        for panel in self._vertical_menus_api._widgets.values():
+            if hasattr(panel, "set_chrome_style"):
+                panel.set_chrome_style(style)
+        for tab_bar in self.findChildren(DreamStudioIDETabBar):
+            tab_bar.set_chrome_style(style)
 
     def set_theme(self, bg: str, fg: str, sel: str) -> None:
         self._left_utils_manager.set_theme(bg, fg, sel)

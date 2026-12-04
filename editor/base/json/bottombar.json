@@ -1,0 +1,57 @@
+[
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/terminal.png",
+        "label":"Terminal",
+        "tooltip":"Terminal",
+        "callback":"_toggle_terminal",
+        "tracks":"dock:terminal_window"
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/problem.png",
+        "label":"Problems",
+        "tooltip":"Problems",
+        "callback":"_toggle_problems",
+        "tracks":"dock:problems_window"
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/py_shell.png",
+        "label":"Python Console",
+        "tooltip":"Python Interpreter Shell",
+        "callback":"_toggle_python_console"
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/gem.png",
+        "label":"Quality",
+        "tooltip":"Code Quality Insights",
+        "callback":false
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/package.png",
+        "label":"CodePush",
+        "tooltip":"CodePush",
+        "callback":false
+    },
+    {
+        "id":"stretch"
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/settings.png",
+        "label":"Settings",
+        "tooltip":"Settings and Preferences",
+        "callback":"_toggle_settings_window"
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/notifications.png",
+        "label":"Event Log",
+        "tooltip":"Event Log",
+        "callback":"_toggle_notifications",
+        "tracks":"panel:notifications"
+    }
+]

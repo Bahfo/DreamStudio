@@ -57,11 +57,11 @@ class TestConfigurationService:
 
         service = ConfigurationService(base_dir=str(temp_config_dir))
         config = service.load()
-        config["editor"]["theme"] = "tokyonight"
+        config["editor"]["theme"] = "monokai"
         service.save()
 
         saved = json.loads((temp_config_dir / ".configs" / "config.json").read_text())
-        assert saved["editor"]["theme"] == "tokyonight"
+        assert saved["editor"]["theme"] == "monokai"
 
     def test_repair_corrupt_config(self, temp_config_dir):
         """Corrupt config is repaired and the original backed up."""

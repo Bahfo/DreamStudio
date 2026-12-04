@@ -106,16 +106,6 @@ class PropertiesExplorer(PanelShell):
         self._build_toolbar_row()
         self._build_body()
 
-    def _header_right_widgets(self) -> list[QWidget]:
-        return [
-            ToolbarButton(
-                resource_path("editor/utils/explorer/assets/icons/dropdown.png"),
-                "View more options",
-                (20, 20),
-                (15, 15),
-            ),
-        ]
-
     def _build_toolbar_row(self) -> None:
         self._toolbar_row = QHBoxLayout()
         self._toolbar_row.setContentsMargins(2, 0, 2, 0)
@@ -362,7 +352,9 @@ class PropertiesExplorer(PanelShell):
             viewport = self.env_tree.viewport()
         except Exception:
             viewport = None
-        if (source is self.env_tree or source is viewport) and event.type() == QEvent.Type.Resize:
+        if (
+            source is self.env_tree or source is viewport
+        ) and event.type() == QEvent.Type.Resize:
             try:
                 QTimer.singleShot(0, self._fit_languages_row)
             except Exception:

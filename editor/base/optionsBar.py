@@ -31,7 +31,7 @@ class OptionsMenu(QFrame):
 
         self.setObjectName("OptionsMenu")
         self.setFrameShape(QFrame.Shape.Panel)
-        self.setFixedHeight(35)
+        self.setFixedHeight(28)
 
         self._menu_buttons: dict[str, ToolbarMenuButton] = {}
         self._menu_actions: dict[str, dict[str, QAction]] = {}
@@ -55,6 +55,7 @@ class OptionsMenu(QFrame):
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         )
         self.optionsMenu_layout.setContentsMargins(5, 0, 5, 0)
+        self.optionsMenu_layout.setSpacing(8)
 
         if json_file and os.path.exists(json_file):
             self._build_bar(json_file)
@@ -137,7 +138,7 @@ class OptionsMenu(QFrame):
 
             elif widget_id == "sep":
                 width = item.get("width", 1)
-                height = item.get("height", 25)
+                height = item.get("height", 24)
 
                 sep = Separator(_width=width, _height=height)
                 self.optionsMenu_layout.addWidget(sep)
@@ -189,8 +190,9 @@ class OptionsMenu(QFrame):
                 self._track_item(menu_btn, item)
 
             elif widget_id == "stretch":
+                size = item.get("int", 1)
                 self._overflow_index = self.optionsMenu_layout.count()
-                self.optionsMenu_layout.addStretch(1)
+                self.optionsMenu_layout.addStretch(size)
                 self._after_stretch = True
 
             elif widget_id == "frame":
@@ -226,7 +228,9 @@ class OptionsMenu(QFrame):
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         button.setMenu(self._overflow_menu)
         button.setFixedSize(26, 26)
-        button.setStyleSheet("QToolButton#OptionsOverflowButton::menu-indicator { image: none; width: 0px; }")
+        button.setStyleSheet(
+            "QToolButton#OptionsOverflowButton::menu-indicator { image: none; width: 0px; }"
+        )
         button.hide()
 
         index = getattr(self, "_overflow_index", self.optionsMenu_layout.count())
@@ -300,7 +304,9 @@ class OptionsMenu(QFrame):
             spacing = max(0, layout.spacing())
             available = self.width() - margins.left() - margins.right()
 
-            trailing = sum(self._item_width(w) + spacing for w in self._trailing_widgets)
+            trailing = sum(
+                self._item_width(w) + spacing for w in self._trailing_widgets
+            )
             frame = getattr(self, "frame", None)
             if frame is not None:
                 trailing += frame.sizeHint().width() + spacing
