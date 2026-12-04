@@ -274,7 +274,7 @@ class DreamStudioIDETabBar(QTabBar):
     def set_chrome_style(self, style: str) -> None:
         """Switch the selected-tab marker between the modern line and the classic underline.
 
-        The classic chrome paints the thick, full-width underline of 2020-era IntelliJ editor tabs.
+        The classic chrome paints a thick, full-width underline under the selected tab.
 
         Args:
             style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.

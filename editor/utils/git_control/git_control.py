@@ -254,7 +254,8 @@ def get_file_diff(repo: Repo, file_path: str) -> dict:
 
 def get_commit_history(repo: Repo, count: int = 50) -> dict:
     try:
-        commits = list(repo.iter_commits(all=True, max_count=count))
+        # NOTE: date order keeps every child before its parents for the graph layout.
+        commits = list(repo.iter_commits(all=True, max_count=count, date_order=True))
         head_sha = repo.head.commit.hexsha
         branch = repo.active_branch.name
         return {

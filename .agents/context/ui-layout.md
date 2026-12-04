@@ -212,6 +212,44 @@ Every key binding lives in one catalogue, loaded and validated by `editor/utils/
   `"terminal": true`, so readline keys (`Ctrl+W`, `Ctrl+R`, `Ctrl+K`, …) keep working in the shell.
 - Help > View Shortcuts (`ShortcutsAPI.show_shortcuts`) opens `ShortcutsView`, rendered from the catalogue.
 
+### 4.1a Command palette — `editor/utils/tools/commands_window.py`
+
+`CommandWindow` (a `Qt.Popup` frame parented to the title bar, so theme switches cascade into it) lists
+`editor/utils/tools/json/commands_list.json`:
+
+| Key | Meaning |
+|---|---|
+| `categories` | Ordered `{id, title}` groups shown as headers when the query is empty. |
+| `commands[].id` / `title` / `category` / `keywords` | Identity, label, group and extra search terms. |
+| `commands[].action` | Method called on the IDE window (the editor API), e.g. `_toggle_file_explorer`. |
+| `commands[].target` | Optional dotted path from the window to another owner of `action`. |
+| `commands[].args` / `kwargs` | Optional call arguments. |
+| `commands[].requires` | Optional capability flag; by default the title bar's `_ACTION_REQUIREMENTS` entry for `action` applies. |
+
+Shortcuts shown next to commands come from the shortcut catalogue (`for_menu_action`). Unavailable
+commands are dimmed and refuse to run. Typing ranks matches (title prefix > word start > substring >
+id > keyword > category > subsequence). Colours are `qproperty-*` on `CommandList` in each theme.
+
+### 4.2 Find & Replace — `editor/utils/find_replace/`
+
+| File | Role |
+|---|---|
+| `search_engine.py` | `SearchOptions` → `compile_pattern` (multiline, case/word/regex); `PathFilter` (file include/exclude, **folder** include/exclude, default-ignored folders, `dir/` file excludes); `find_in_text` → `Occurrence(line, column, length, snippet, start)`; `replace_in_text`; `SearchWorker` (QThread, emits `file_matched(key, path, occurrences)` per file and `search_finished(total, files, truncated)`; capped at `MAX_OCCURRENCES`). |
+| `results_view.py` | `SearchResultsList` (QListWidget) + `SearchResultDelegate`: file row (type icon, name, relative folder, count badge, collapsible) and occurrence rows (`Ln x, Col y`, line text with the match highlighted, cut with `...` on both sides so the match stays visible). Colours are `qproperty-*` in each theme. Item text stays plain (`name` / `name:line:col - text`). |
+| `find_replace.py` | `FindReplace` popup: scope selector (`document`, `open_documents`, `directory` = folder of the active document, `project` = default), live debounced search, inline replacement preview (struck-out match + replacement, `Replace All (N)`), Replace All. |
+
+- Workers never touch widgets: open-document text is collected on the GUI thread and passed in (`SearchRequest.targets` / `overrides`), so searches always see unsaved buffers.
+- Replace All follows the scope and filters. Open documents change in their buffer as **one undo step** (a clean open file is written and reloaded so it stays clean); closed files go through `document_io.read_document`/`write_document`, keeping encoding, BOM and line endings; lossy-decoded files are skipped.
+- A finished `SearchWorker` is released through `_on_worker_stopped` (reference dropped, then `deleteLater`); never call methods on `searchWorker` after it stopped.
+
+### 4.3 Editor hover features
+
+| Feature | Where | Notes |
+|---|---|---|
+| Ruler hover | `utils/diagnostics_ruler.py`, `CodeEditor.set_hover_line` | Only a hovered **tick** (within `HOVER_SNAP` px) reports a line; the editor tints it with background marker `MARKER_RULER_HOVER` (9, in no margin mask, added via `SCI_MARKERADD`). |
+| Ctrl+hover links | `utils/goto_link.py` (`GotoLinkController`) | Identifier under the pointer (`SCI_POSITIONFROMPOINTCLOSE` + word bounds) is resolved on one daemon thread via `get_definition_location`; resolvable names get indicator slots 24 (underline) and 25 (link colour, `qproperty-link_color` on `QWidget#CodeEditor`) and a hand cursor. Cleared on Ctrl release, edit, scroll, focus loss. |
+| Documentation popup | `utils/hover_document.py`, `utils/documentation_flayout.py` | Provider Markdown is parsed (signature fence, parameter list, returns, Google/reST/NumPy docstring sections) and rendered as a definition block + sections table + footer (kind, Go to Source, Pin, Close); unrecognised bodies fall back to Markdown. Colours are `qproperty-*` on `QFrame#documentationFlyout` plus the theme's syntax palette. |
+
 ---
 
 ## 5. Theming
@@ -255,14 +293,15 @@ is undone by a modern theme.
 | Style | Declared by | Layout |
 |---|---|---|
 | `modern` (default) | no marker | Icon sidebars, panel tab rows under each side stack, panel headers with 10 px margins, gradient title bar. |
-| `classic` | `/* @chrome-style: classic */` (every shipped theme) | 2020-era IntelliJ / Android Studio: captioned side stripes (`StripeButton`, left captions read bottom-to-top, right top-to-bottom), a bottom tool-window stripe (`ToolWindowStripe`, `editor/base/json/bottombar.json`) above the status bar, side-stack tab rows hidden, compact 26 px tool-window headers (`QWidget#PanelHeader`) with a "Hide" button, flush panel bodies, a flat title bar and a 3 px editor-tab underline. |
+| `classic` | `/* @chrome-style: classic */` (every shipped theme) | Tool-window layout: captioned side stripes (`StripeButton`, left captions read bottom-to-top, right top-to-bottom), a bottom tool-window stripe (`ToolWindowStripe`, `editor/base/json/bottombar.json`) above the status bar, side-stack tab rows hidden, compact 26 px tool-window headers (`QWidget#PanelHeader`) with a "Hide" button, flush panel bodies, a flat title bar and a 3 px editor-tab underline. |
 
 Bar JSON keys used by the classic chrome:
 
 | Key | Meaning |
 |---|---|
 | `label` | Stripe caption (falls back to `tooltip`). |
-| `classic_hidden` | Hide the button in the classic chrome. Every left-stripe entry below the stretch (Quality, CodePush, Terminal, Python Console, Settings) moves to the bottom stripe, which reads: Terminal, Problems, Python Console, Quality, CodePush … Settings, Event Log. |
+| `classic_stripe` | `"bottom"` moves the button itself (same widget, same tooltip) into the bottom stripe in the classic chrome; the modern chrome returns it to its declared position. Every left-stripe entry below the stretch uses it. |
+| `slot` (bottom bar `id`) | Position in `bottombar.json` that adopts the sidebar button with that `tooltip`; an optional `tracks` applies while it lives there. The bottom stripe reads: Terminal, Problems, Python Console, Quality, CodePush … Settings, Event Log. |
 | `tracks` | `"panel:<id>"` keeps the button checked while that side panel is visible; `"dock:<attr>"` (bottom stripe only) while that `UtilsContainer` page is shown. |
 
 > `PanelShell.set_chrome_style` captures each panel's own modern margins on the first switch and

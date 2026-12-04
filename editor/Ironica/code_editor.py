@@ -86,6 +86,22 @@ class CodeEditor(QsciScintilla):
     MARGIN_ELF = 3
     MARKER_ELF = 5
 
+    MARKER_RULER_HOVER = 9
+    RULER_HOVER_ALPHA = 60
+
+    def _get_link_color(self) -> QColor:
+        """Return the colour of Ctrl+hover navigation links."""
+        return self._link_color
+
+    def _set_link_color(self, color: QColor) -> None:
+        """Set the colour of Ctrl+hover navigation links (``qproperty-link_color`` in themes)."""
+        self._link_color = QColor(color)
+        controller = getattr(self, "_goto_link", None)
+        if controller is not None:
+            controller.set_link_color(self._link_color)
+
+    link_color = pyqtProperty(QColor, _get_link_color, _set_link_color)
+
     def __init__(self, _parent=None, language=None, file_path=None):
         """Initialise the editor widget."""
         super().__init__(_parent)
@@ -108,8 +124,8 @@ class CodeEditor(QsciScintilla):
         self._severity_slots: dict = dict(self._SEVERITY_SLOTS)
 
         self._diagnostic_ticks: list = []
-        self._hover_band = None
         self._hover_line: int = -1
+        self._link_color = QColor("#4A88C7")
 
         self.SendScintilla(QsciScintilla.SCI_SETENDATLASTLINE, 0)
 
@@ -166,6 +182,11 @@ class CodeEditor(QsciScintilla):
 
         self.textChanged.connect(self.update_visible_color_indicators)
         self._init_color_debouncer()
+
+        from editor.Ironica.utils.goto_link import GotoLinkController
+
+        self._goto_link = GotoLinkController(self)
+        self._goto_link.set_link_color(self._link_color)
         self.verticalScrollBar().valueChanged.connect(self.update_visible_color_indicators)
 
         self.current_lang: Optional[str] = None
@@ -1057,6 +1078,8 @@ class CodeEditor(QsciScintilla):
         except Exception:
             pass
         super().wheelEvent(event)
+        self._goto_link.clear()
+        QTimer.singleShot(0, self._goto_link.refresh_from_cursor)
 
     def changeEvent(self, event) -> None:
         if event.type() in (
@@ -1088,7 +1111,8 @@ class CodeEditor(QsciScintilla):
         super().hideEvent(event)
 
     def focusOutEvent(self, event) -> None:
-        """Dismiss hover flyout when the editor loses focus."""
+        """Dismiss hover flyout and the navigation link when the editor loses focus."""
+        self._goto_link.clear()
         try:
             flyout = getattr(self, "_hover_flyout", None)
             if flyout is not None and flyout.isVisible():
@@ -1155,8 +1179,16 @@ class CodeEditor(QsciScintilla):
         """Set the editor font point size."""
         self.font_size = int(font_size)
 
+    def keyReleaseEvent(self, e: QKeyEvent) -> None:
+        """Remove the navigation link when Ctrl is released."""
+        if e.key() == Qt.Key.Key_Control:
+            self._goto_link.clear()
+        super().keyReleaseEvent(e)
+
     def keyPressEvent(self, e: QKeyEvent) -> None:
         """Intercept key events for goto definition and enhanced enter/return behaviour."""
+        if e.key() == Qt.Key.Key_Control:
+            self._goto_link.refresh_from_cursor(ctrl_down=True)
         self.hide_error_message()
         if bool(e.modifiers() & Qt.KeyboardModifier.ControlModifier):
             _k = e.key()
@@ -1237,9 +1269,13 @@ class CodeEditor(QsciScintilla):
         super().keyPressEvent(e)
 
     def mouseMoveEvent(self, e):
-        """Track cursor movement for breakpoint margin hover."""
+        """Track cursor movement for breakpoint margin hover and Ctrl+hover links."""
         super().mouseMoveEvent(e)
         self._last_mouse_pos = e.position().toPoint()
+        self._goto_link.update(
+            self._last_mouse_pos,
+            bool(e.modifiers() & Qt.KeyboardModifier.ControlModifier),
+        )
 
         if self._hover_controller is not None:
             self._hover_controller.eventFilter(self, e)
@@ -1266,6 +1302,7 @@ class CodeEditor(QsciScintilla):
     def leaveEvent(self, event):
         """Mouse left the editor."""
         self._clear_hover_breakpoint()
+        self._goto_link.clear()
         super().leaveEvent(event)
 
     def mousePressEvent(self, e: QKeyEvent) -> None:
@@ -1275,6 +1312,7 @@ class CodeEditor(QsciScintilla):
             px = int(e.position().x())
             py = int(e.position().y())
             position = self.SendScintilla(QsciScintilla.SCI_POSITIONFROMPOINT, px, py)
+            self._goto_link.clear()
             if position != -1:
                 line, col = self.lineIndexFromPosition(position)
                 self.setCursorPosition(line, col)
@@ -3386,87 +3424,53 @@ class CodeEditor(QsciScintilla):
             self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, slot)
             self.SendScintilla(QsciScintilla.SCI_INDICATORCLEARRANGE, 0, doc_length)
 
-    def _hover_band_widget(self):
-        """
-        Return (creating on first use) the hover-line highlight band.
-        """
-        band = getattr(self, "_hover_band", None)
-        if band is not None:
-            return band
-        band = QWidget(self)
-        band.setObjectName("DiagnosticHoverBand")
-        band.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        band.setAutoFillBackground(True)
-        band.hide()
-        self._hover_band = band
-        scrollbar = self.verticalScrollBar()
-        if scrollbar is not None:
-            scrollbar.valueChanged.connect(self._reposition_hover_band)
-        return band
-
     def set_hover_line(self, line: int) -> None:
-        """Highlight *line* (0-based) without moving the caret."""
+        """Tint *line* (0-based) without moving the caret, e.g. for a hovered ruler tick.
+
+        The tint is a translucent line-background marker, so Scintilla keeps it on the right
+        rows through folding, wrapping, scrolling and zooming.
+
+        Args:
+            line: Line to tint; out-of-range values clear the tint.
+        """
         try:
             line = int(line)
-            if line < 0 or line >= self.lines():
-                self.clear_hover_line()
-                return
-            self._hover_line = line
-            self._hover_band_widget()
-            self._reposition_hover_band()
-        except Exception:
+        except (TypeError, ValueError):
             self.clear_hover_line()
+            return
+        if line < 0 or line >= self.lines():
+            self.clear_hover_line()
+            return
+        if line == self._hover_line:
+            return
+        self.SendScintilla(QsciScintilla.SCI_MARKERDELETEALL, self.MARKER_RULER_HOVER)
+        self.SendScintilla(
+            QsciScintilla.SCI_MARKERDEFINE,
+            self.MARKER_RULER_HOVER,
+            QsciScintilla.SC_MARK_BACKGROUND,
+        )
+        color = QColor(self.palette().color(QPalette.ColorRole.Highlight))
+        self.SendScintilla(
+            QsciScintilla.SCI_MARKERSETBACK, self.MARKER_RULER_HOVER, color
+        )
+        self.SendScintilla(
+            QsciScintilla.SCI_MARKERSETALPHA,
+            self.MARKER_RULER_HOVER,
+            self.RULER_HOVER_ALPHA,
+        )
+        self.SendScintilla(QsciScintilla.SCI_MARKERADD, line, self.MARKER_RULER_HOVER)
+        self._hover_line = line
 
     def clear_hover_line(self) -> None:
-        """
-        Remove the hover-line highlight.
-        """
-        try:
-            self._hover_line = -1
-            band = getattr(self, "_hover_band", None)
-            if band is not None:
-                band.hide()
-        except Exception:
-            pass
+        """Remove the tint added by :meth:`set_hover_line`."""
+        if self._hover_line < 0:
+            return
+        self._hover_line = -1
+        self.SendScintilla(QsciScintilla.SCI_MARKERDELETEALL, self.MARKER_RULER_HOVER)
 
-    def _reposition_hover_band(self) -> None:
-        """
-        Move the hover band onto the hovered line's current screen row.
-        """
-        try:
-            line = getattr(self, "_hover_line", -1)
-            band = getattr(self, "_hover_band", None)
-            if band is None or line is None or line < 0:
-                return
-            line_height = self.SendScintilla(QsciScintilla.SCI_TEXTHEIGHT) or (
-                self.fontMetrics().lineSpacing()
-            )
-            first_visible = self.SendScintilla(QsciScintilla.SCI_GETFIRSTVISIBLELINE)
-            lines_on_screen = self.SendScintilla(QsciScintilla.SCI_LINESONSCREEN) or 1
-            y = (line - first_visible) * line_height
-            if y < 0 or y > lines_on_screen * line_height:
-                band.hide()
-                return
-            left = max(0, self.positionFromLineIndex(line, 0))
-            scrollbar = self.verticalScrollBar()
-            reserved = scrollbar.width() if scrollbar is not None else 0
-            width = max(0, self.width() - left - reserved - 2)
-            palette = QPalette(self.palette())
-            color = self.palette().color(QPalette.ColorRole.Highlight)
-            color.setAlpha(40)
-            palette.setColor(QPalette.ColorRole.Window, color)
-            band.setPalette(palette)
-            band.setGeometry(left, int(y), width, max(1, int(line_height)))
-            band.show()
-            band.raise_()
-            try:
-                popup = getattr(self, "_error_message", None)
-                if popup is not None and popup.isVisible():
-                    popup.raise_()
-            except Exception:
-                pass
-        except Exception:
-            pass
+    def hover_line(self) -> int:
+        """Return the tinted line, or ``-1`` when none is tinted."""
+        return self._hover_line
 
     def set_ghost_text(self, line: int, text: str, color_hex: str = "#8a8a8a") -> None:
         """Renders light gray overlay annotation text directly beneath or after a target line."""

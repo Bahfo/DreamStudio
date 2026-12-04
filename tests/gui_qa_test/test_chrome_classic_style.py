@@ -1,8 +1,8 @@
 """
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
-Classic chrome live tests: the dark theme declares the classic (2020-era IntelliJ / Android Studio)
-tool-window architecture, and switching to a theme without the declaration restores the modern one.
+Classic chrome live tests: every shipped theme declares the classic tool-window layout,
+and a stylesheet without the declaration restores the modern one.
 """
 
 import os
@@ -98,7 +98,9 @@ class TestClassicChromeLayout:
         ):
             assert sidebar.width() == sidebar.CLASSIC_WIDTH
             visible = [
-                btn for btn in sidebar.stripe_buttons if btn.isVisibleTo(sidebar)
+                btn
+                for btn in sidebar.stripe_buttons
+                if btn.parent() is sidebar and btn.isVisibleTo(sidebar)
             ]
             assert visible, "classic stripe has no buttons"
             for btn in visible:
@@ -107,24 +109,50 @@ class TestClassicChromeLayout:
                 assert btn.height() >= btn.stripe_length()
 
     def test_bottom_tool_windows_move_to_bottom_stripe(self, qapp, qa_window):
-        """The lower left-stripe entries move to the bottom stripe in the classic chrome."""
+        """The lower left-stripe buttons themselves move to the bottom stripe, in slot order."""
         stripe = qa_window.bottom_stripe
+        left = qa_window.left_sidebar
         assert (
             stripe.isVisible()
         ), "bottom tool-window stripe hidden in the classic chrome"
-        labels = [btn.label for btn in stripe.stripe_buttons]
-        moved = {"Terminal", "Python Console", "Quality", "CodePush", "Settings"}
-        assert moved | {"Problems", "Event Log"} <= set(labels)
-
-        hidden = [
-            btn.label
-            for btn in qa_window.left_sidebar.stripe_buttons
-            if btn.classic_hidden
+        labels = [btn.label for btn in stripe.buttons()]
+        assert labels == [
+            "Terminal",
+            "Problems",
+            "Python Console",
+            "Quality",
+            "CodePush",
+            "Settings",
+            "Event Log",
         ]
-        assert set(hidden) == moved
-        for btn in qa_window.left_sidebar.stripe_buttons:
-            if btn.classic_hidden:
-                assert not btn.isVisibleTo(qa_window.left_sidebar)
+
+        moved = [btn for btn in left.stripe_buttons if btn.classic_stripe == "bottom"]
+        assert {btn.label for btn in moved} == {
+            "Terminal",
+            "Python Console",
+            "Quality",
+            "CodePush",
+            "Settings",
+        }
+        for btn in moved:
+            assert btn.parent() is stripe, f"'{btn.label}' was duplicated, not moved"
+            assert btn.isVisibleTo(stripe)
+            assert left.sidebar_layout.indexOf(btn) == -1
+
+    def test_moved_terminal_button_tracks_dock(self, qapp, qa_window):
+        """The moved Terminal button keeps its tooltip and mirrors the terminal dock."""
+        from harness import find_button
+
+        button = find_button(qa_window, "Toggle Terminal")
+        assert button is not None and button.parent() is qa_window.bottom_stripe
+        dock = qa_window.hero_window._lower_widget
+
+        click(qapp, button)
+        assert pump_until(qapp, lambda: dock.isVisible(), 2000)
+        assert pump_until(qapp, button.isChecked, 2000)
+        click(qapp, button)
+        assert pump_until(qapp, lambda: not dock.isVisible(), 2000)
+        assert pump_until(qapp, lambda: not button.isChecked(), 2000)
 
     def test_side_stacks_hide_panel_tabs(self, qapp, qa_window):
         """Tool windows are switched from the stripes, so the panel tab rows are hidden."""
@@ -147,7 +175,7 @@ class TestClassicChromeLayout:
     def test_bottom_stripe_tracks_terminal_dock(self, qapp, qa_window):
         """The Terminal stripe button is checked exactly while the terminal page is open."""
         stripe = qa_window.bottom_stripe
-        button = next(btn for btn in stripe.stripe_buttons if btn.label == "Terminal")
+        button = next(btn for btn in stripe.buttons() if btn.label == "Terminal")
         dock = qa_window.hero_window._lower_widget
 
         click(qapp, button)
@@ -201,9 +229,19 @@ class TestModernChromeRestore:
         assert qa_window.chrome_style == "modern"
         assert not qa_window.bottom_stripe.isVisible()
         assert qa_window.left_sidebar.width() == qa_window.left_sidebar.MODERN_WIDTH
-        for btn in qa_window.left_sidebar.stripe_buttons:
+        left = qa_window.left_sidebar
+        for btn in left.stripe_buttons:
             assert btn.stripe_mode == STRIPE_ICON
-            assert btn.isVisibleTo(qa_window.left_sidebar)
+            assert btn.parent() is left
+            assert btn.isVisibleTo(left)
+        ordered = [
+            left.sidebar_layout.itemAt(i).widget()
+            for i in range(left.sidebar_layout.count())
+            if left.sidebar_layout.itemAt(i).widget() is not None
+        ]
+        assert (
+            ordered == left.stripe_buttons
+        ), "buttons not returned to their declared order"
         for manager in _managers(qa_window):
             assert manager._tab_bar.isVisibleTo(manager)
         for panel in _panels(qa_window):

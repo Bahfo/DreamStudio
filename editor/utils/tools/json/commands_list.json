@@ -1,12 +1,981 @@
 {
-    "open-explorer": "open_file_explorer",
-    "open-search": "open_search_generic",
-    "open-git": "open_source_control",
-    "open-extensions": "open_extensions",
-    "open-terminal": "open_terminals",
-    "open-promptx": "open_promptx",
-    "open-problems": "open_problems",
-    "open-debug": "open_debug",
-    "open-output": "open_output",
-    "new-terminal": "new_terminal"
+    "version": 1,
+    "categories": [
+        {
+            "id": "view",
+            "title": "Tool Windows"
+        },
+        {
+            "id": "terminal",
+            "title": "Terminal and Output"
+        },
+        {
+            "id": "file",
+            "title": "File"
+        },
+        {
+            "id": "edit",
+            "title": "Edit"
+        },
+        {
+            "id": "code",
+            "title": "Code"
+        },
+        {
+            "id": "run",
+            "title": "Run and Debug"
+        },
+        {
+            "id": "appearance",
+            "title": "Appearance"
+        },
+        {
+            "id": "help",
+            "title": "Help"
+        }
+    ],
+    "commands": [
+        {
+            "id": "open-explorer",
+            "title": "Solution Explorer",
+            "category": "view",
+            "action": "_toggle_file_explorer",
+            "keywords": [
+                "project",
+                "files",
+                "tree"
+            ]
+        },
+        {
+            "id": "open-git",
+            "title": "Source Control",
+            "category": "view",
+            "action": "_toggle_git_source_control",
+            "keywords": [
+                "git",
+                "commit",
+                "vcs"
+            ]
+        },
+        {
+            "id": "open-outline",
+            "title": "Structure / Outline",
+            "category": "view",
+            "action": "_toggle_outline",
+            "keywords": [
+                "symbols",
+                "members"
+            ]
+        },
+        {
+            "id": "open-properties",
+            "title": "Properties",
+            "category": "view",
+            "action": "_toggle_properties",
+            "keywords": [
+                "metadata",
+                "interpreter"
+            ]
+        },
+        {
+            "id": "open-todo",
+            "title": "TODO Search",
+            "category": "view",
+            "action": "_toggle_todo_search",
+            "keywords": [
+                "fixme",
+                "tasks"
+            ]
+        },
+        {
+            "id": "open-servers",
+            "title": "Server Explorer",
+            "category": "view",
+            "action": "_toggle_server_explorer",
+            "keywords": [
+                "remote",
+                "ssh"
+            ]
+        },
+        {
+            "id": "open-notifications",
+            "title": "Event Log",
+            "category": "view",
+            "action": "_toggle_notifications",
+            "keywords": [
+                "notifications",
+                "messages"
+            ]
+        },
+        {
+            "id": "open-ether-ai",
+            "title": "Ether AI",
+            "category": "view",
+            "action": "_toggle_ether_ai",
+            "keywords": [
+                "assistant",
+                "chat",
+                "ai"
+            ]
+        },
+        {
+            "id": "open-search",
+            "title": "Find in Files",
+            "category": "view",
+            "action": "_toggle_search_widget",
+            "keywords": [
+                "search",
+                "grep",
+                "replace"
+            ]
+        },
+        {
+            "id": "open-settings",
+            "title": "Settings and Preferences",
+            "category": "view",
+            "action": "_toggle_settings_window",
+            "keywords": [
+                "options",
+                "preferences",
+                "font"
+            ]
+        },
+        {
+            "id": "open-welcome",
+            "title": "Welcome Screen",
+            "category": "view",
+            "action": "_toggle_welcome_screen",
+            "keywords": [
+                "start",
+                "home"
+            ]
+        },
+        {
+            "id": "open-documentation",
+            "title": "Documentation",
+            "category": "view",
+            "action": "_toggle_documentation",
+            "keywords": [
+                "help",
+                "docs"
+            ]
+        },
+        {
+            "id": "open-nodes-editor",
+            "title": "Nodes Editor",
+            "category": "view",
+            "action": "_toggle_nodes_editor",
+            "keywords": [
+                "graph",
+                "visual"
+            ]
+        },
+        {
+            "id": "open-system-monitor",
+            "title": "System Monitor",
+            "category": "view",
+            "action": "_toggle_system_monitor",
+            "keywords": [
+                "cpu",
+                "memory",
+                "processes"
+            ]
+        },
+        {
+            "id": "toggle-left-bar",
+            "title": "Toggle Left Tool Window Bar",
+            "category": "view",
+            "action": "set_toggle_left_bar",
+            "keywords": [
+                "sidebar",
+                "stripe"
+            ]
+        },
+        {
+            "id": "toggle-right-bar",
+            "title": "Toggle Right Tool Window Bar",
+            "category": "view",
+            "action": "set_toggle_right_bar",
+            "keywords": [
+                "sidebar",
+                "stripe"
+            ]
+        },
+        {
+            "id": "toggle-options-bar",
+            "title": "Toggle Toolbar",
+            "category": "view",
+            "action": "set_toggle_options_bar",
+            "keywords": [
+                "options bar",
+                "toolbar"
+            ]
+        },
+        {
+            "id": "toggle-sidebar-side",
+            "title": "Swap Tool Window Bar Sides",
+            "category": "view",
+            "action": "set_toggle_sidebar_side",
+            "keywords": [
+                "sidebar",
+                "left",
+                "right"
+            ]
+        },
+        {
+            "id": "full-screen",
+            "title": "Toggle Full Screen",
+            "category": "view",
+            "action": "set_full_screen",
+            "keywords": [
+                "maximize"
+            ]
+        },
+        {
+            "id": "zen-mode",
+            "title": "Toggle Zen Mode",
+            "category": "view",
+            "action": "set_zen_mode",
+            "keywords": [
+                "distraction free",
+                "focus"
+            ]
+        },
+        {
+            "id": "open-terminal",
+            "title": "Terminal",
+            "category": "terminal",
+            "action": "_toggle_terminal",
+            "keywords": [
+                "shell",
+                "console"
+            ]
+        },
+        {
+            "id": "new-terminal",
+            "title": "New Terminal Session",
+            "category": "terminal",
+            "action": "new_terminal_session",
+            "keywords": [
+                "shell",
+                "tab"
+            ]
+        },
+        {
+            "id": "open-promptx",
+            "title": "PromptX Console",
+            "category": "terminal",
+            "action": "_toggle_lower_panel",
+            "keywords": [
+                "prompt",
+                "console"
+            ],
+            "args": [
+                "terminal_window"
+            ],
+            "kwargs": {
+                "switch_tab": true,
+                "tab_index": 1
+            }
+        },
+        {
+            "id": "open-native-terminal",
+            "title": "Open Native Terminal",
+            "category": "terminal",
+            "action": "_open_native_terminal",
+            "keywords": [
+                "external",
+                "system shell"
+            ]
+        },
+        {
+            "id": "open-output",
+            "title": "Output",
+            "category": "terminal",
+            "action": "_toggle_outputs_window",
+            "keywords": [
+                "log",
+                "build output"
+            ]
+        },
+        {
+            "id": "open-problems",
+            "title": "Problems",
+            "category": "terminal",
+            "action": "_toggle_problems",
+            "keywords": [
+                "errors",
+                "warnings",
+                "diagnostics"
+            ]
+        },
+        {
+            "id": "open-python-console",
+            "title": "Python Console",
+            "category": "terminal",
+            "action": "_toggle_python_console",
+            "keywords": [
+                "repl",
+                "interpreter",
+                "jupyter"
+            ]
+        },
+        {
+            "id": "open-python-packages",
+            "title": "Python Packages",
+            "category": "terminal",
+            "action": "_toggle_python_packages",
+            "keywords": [
+                "pip",
+                "dependencies"
+            ]
+        },
+        {
+            "id": "new-file",
+            "title": "New File",
+            "category": "file",
+            "action": "set_new_file",
+            "keywords": [
+                "create",
+                "untitled"
+            ]
+        },
+        {
+            "id": "open-file",
+            "title": "Open File...",
+            "category": "file",
+            "action": "set_open_file",
+            "keywords": [
+                "browse"
+            ]
+        },
+        {
+            "id": "new-project",
+            "title": "New Project...",
+            "category": "file",
+            "action": "set_new_project",
+            "keywords": [
+                "solution",
+                "create"
+            ]
+        },
+        {
+            "id": "open-recent-project",
+            "title": "Open Recent Project...",
+            "category": "file",
+            "action": "set_open_recent_project",
+            "keywords": [
+                "history",
+                "solution"
+            ]
+        },
+        {
+            "id": "save",
+            "title": "Save",
+            "category": "file",
+            "action": "set_save_current_file",
+            "keywords": [
+                "write"
+            ]
+        },
+        {
+            "id": "save-as",
+            "title": "Save As...",
+            "category": "file",
+            "action": "set_save_file_as",
+            "keywords": [
+                "copy",
+                "rename"
+            ]
+        },
+        {
+            "id": "save-all",
+            "title": "Save All",
+            "category": "file",
+            "action": "set_save_all_files",
+            "keywords": [
+                "write"
+            ]
+        },
+        {
+            "id": "save-all-close",
+            "title": "Save All and Close",
+            "category": "file",
+            "action": "set_save_all_and_close"
+        },
+        {
+            "id": "close-editor",
+            "title": "Close Editor",
+            "category": "file",
+            "action": "set_close_editor",
+            "keywords": [
+                "tab"
+            ]
+        },
+        {
+            "id": "exit",
+            "title": "Exit DreamStudio",
+            "category": "file",
+            "action": "set_exit",
+            "keywords": [
+                "quit",
+                "close"
+            ]
+        },
+        {
+            "id": "undo",
+            "title": "Undo",
+            "category": "edit",
+            "action": "set_undo"
+        },
+        {
+            "id": "redo",
+            "title": "Redo",
+            "category": "edit",
+            "action": "set_redo"
+        },
+        {
+            "id": "cut",
+            "title": "Cut",
+            "category": "edit",
+            "action": "set_cut",
+            "keywords": [
+                "clipboard"
+            ]
+        },
+        {
+            "id": "copy",
+            "title": "Copy",
+            "category": "edit",
+            "action": "set_copy",
+            "keywords": [
+                "clipboard"
+            ]
+        },
+        {
+            "id": "copy-plain",
+            "title": "Copy as Plain Text",
+            "category": "edit",
+            "action": "set_copy_as_plain_text",
+            "keywords": [
+                "clipboard"
+            ]
+        },
+        {
+            "id": "paste",
+            "title": "Paste",
+            "category": "edit",
+            "action": "set_paste",
+            "keywords": [
+                "clipboard"
+            ]
+        },
+        {
+            "id": "select-all",
+            "title": "Select All",
+            "category": "edit",
+            "action": "set_select_all"
+        },
+        {
+            "id": "unselect-all",
+            "title": "Clear Selection",
+            "category": "edit",
+            "action": "set_unselect_all",
+            "keywords": [
+                "deselect"
+            ]
+        },
+        {
+            "id": "delete-selection",
+            "title": "Delete Selection",
+            "category": "edit",
+            "action": "set_delete_selection",
+            "keywords": [
+                "remove"
+            ]
+        },
+        {
+            "id": "duplicate-line",
+            "title": "Duplicate Line",
+            "category": "edit",
+            "action": "set_duplicate_current_line",
+            "keywords": [
+                "copy line"
+            ]
+        },
+        {
+            "id": "duplicate-selection",
+            "title": "Duplicate Selection",
+            "category": "edit",
+            "action": "set_duplicate_current_selection"
+        },
+        {
+            "id": "indent",
+            "title": "Indent Selection",
+            "category": "edit",
+            "action": "set_indent_selection",
+            "keywords": [
+                "tab"
+            ]
+        },
+        {
+            "id": "unindent",
+            "title": "Unindent Selection",
+            "category": "edit",
+            "action": "set_unindent_selection",
+            "keywords": [
+                "dedent",
+                "outdent"
+            ]
+        },
+        {
+            "id": "manage-indentation",
+            "title": "Indentation Settings...",
+            "category": "edit",
+            "action": "set_manage_indentation",
+            "keywords": [
+                "spaces",
+                "tabs"
+            ]
+        },
+        {
+            "id": "comment-line",
+            "title": "Comment Line",
+            "category": "edit",
+            "action": "set_comment_current_line",
+            "keywords": [
+                "toggle comment"
+            ]
+        },
+        {
+            "id": "uncomment-line",
+            "title": "Uncomment Line",
+            "category": "edit",
+            "action": "set_uncomment_current_line"
+        },
+        {
+            "id": "comment-selection",
+            "title": "Comment Selection",
+            "category": "edit",
+            "action": "set_comment_current_selection",
+            "keywords": [
+                "block comment"
+            ]
+        },
+        {
+            "id": "uncomment-selection",
+            "title": "Uncomment Selection",
+            "category": "edit",
+            "action": "set_uncomment_current_selection"
+        },
+        {
+            "id": "find-replace",
+            "title": "Find and Replace",
+            "category": "edit",
+            "action": "set_find_replace",
+            "keywords": [
+                "search"
+            ]
+        },
+        {
+            "id": "find-in-files",
+            "title": "Replace in Files",
+            "category": "edit",
+            "action": "set_find_replace_in_files",
+            "keywords": [
+                "search",
+                "project"
+            ]
+        },
+        {
+            "id": "search-in-selection",
+            "title": "Search in Selection",
+            "category": "edit",
+            "action": "set_search_in_selected",
+            "keywords": [
+                "find"
+            ]
+        },
+        {
+            "id": "format-code",
+            "title": "Reformat Code",
+            "category": "code",
+            "action": "set_format_code",
+            "keywords": [
+                "formatter",
+                "beautify",
+                "ruff",
+                "black"
+            ]
+        },
+        {
+            "id": "goto-definition",
+            "title": "Go to Definition",
+            "category": "code",
+            "action": "set_goto_definition",
+            "keywords": [
+                "navigate",
+                "jump"
+            ]
+        },
+        {
+            "id": "goto-declaration",
+            "title": "Go to Declaration",
+            "category": "code",
+            "action": "set_goto_declaration",
+            "keywords": [
+                "navigate"
+            ]
+        },
+        {
+            "id": "goto-implementation",
+            "title": "Go to Implementation",
+            "category": "code",
+            "action": "set_goto_implementation",
+            "keywords": [
+                "navigate"
+            ]
+        },
+        {
+            "id": "goto-symbol",
+            "title": "Go to Symbol...",
+            "category": "code",
+            "action": "set_goto_symbol",
+            "keywords": [
+                "navigate",
+                "outline"
+            ]
+        },
+        {
+            "id": "find-usages",
+            "title": "Find Usages",
+            "category": "code",
+            "action": "set_find_usages",
+            "keywords": [
+                "references"
+            ]
+        },
+        {
+            "id": "fold-all",
+            "title": "Collapse All Regions",
+            "category": "code",
+            "action": "set_collapse_all_folds",
+            "keywords": [
+                "fold"
+            ]
+        },
+        {
+            "id": "unfold-all",
+            "title": "Expand All Regions",
+            "category": "code",
+            "action": "set_expand_all_folds",
+            "keywords": [
+                "unfold"
+            ]
+        },
+        {
+            "id": "fold-current",
+            "title": "Collapse Current Region",
+            "category": "code",
+            "action": "set_collapse_current_fold",
+            "keywords": [
+                "fold"
+            ]
+        },
+        {
+            "id": "unfold-current",
+            "title": "Expand Current Region",
+            "category": "code",
+            "action": "set_expand_current_fold",
+            "keywords": [
+                "unfold"
+            ]
+        },
+        {
+            "id": "fold-includes",
+            "title": "Collapse Imports",
+            "category": "code",
+            "action": "set_collapse_includes",
+            "keywords": [
+                "fold",
+                "includes"
+            ]
+        },
+        {
+            "id": "add-copyright",
+            "title": "Add Copyright Header",
+            "category": "code",
+            "action": "set_add_copyright",
+            "keywords": [
+                "license"
+            ]
+        },
+        {
+            "id": "update-copyright",
+            "title": "Update Copyright Header",
+            "category": "code",
+            "action": "set_update_copyright",
+            "keywords": [
+                "license"
+            ]
+        },
+        {
+            "id": "run-file",
+            "title": "Run Current File",
+            "category": "run",
+            "action": "set_run_current_file",
+            "keywords": [
+                "execute",
+                "start"
+            ]
+        },
+        {
+            "id": "run-without-debugging",
+            "title": "Run Without Debugging",
+            "category": "run",
+            "action": "set_run_without_debugging",
+            "keywords": [
+                "execute"
+            ]
+        },
+        {
+            "id": "run-with-arguments",
+            "title": "Run with Arguments...",
+            "category": "run",
+            "action": "set_run_with_arguments",
+            "keywords": [
+                "execute",
+                "argv"
+            ]
+        },
+        {
+            "id": "debug-file",
+            "title": "Debug Current File",
+            "category": "run",
+            "action": "_debug_current_file",
+            "keywords": [
+                "debugger",
+                "breakpoints"
+            ]
+        },
+        {
+            "id": "toggle-breakpoint",
+            "title": "Toggle Breakpoint",
+            "category": "run",
+            "action": "set_toggle_breakpoint",
+            "keywords": [
+                "debug"
+            ]
+        },
+        {
+            "id": "enable-breakpoints",
+            "title": "Enable All Breakpoints",
+            "category": "run",
+            "action": "set_enable_all_breakpoints",
+            "keywords": [
+                "debug"
+            ]
+        },
+        {
+            "id": "disable-breakpoints",
+            "title": "Disable All Breakpoints",
+            "category": "run",
+            "action": "set_disable_all_breakpoints",
+            "keywords": [
+                "debug"
+            ]
+        },
+        {
+            "id": "remove-breakpoints",
+            "title": "Remove All Breakpoints",
+            "category": "run",
+            "action": "set_remove_all_breakpoints",
+            "keywords": [
+                "debug",
+                "clear"
+            ]
+        },
+        {
+            "id": "open-debug",
+            "title": "Debug Output",
+            "category": "run",
+            "action": "_show_debug_output",
+            "keywords": [
+                "debugger",
+                "log"
+            ]
+        },
+        {
+            "id": "theme-dark",
+            "title": "Theme: Dark",
+            "category": "appearance",
+            "action": "_set_theme_dark",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-light",
+            "title": "Theme: Light",
+            "category": "appearance",
+            "action": "_set_theme_light",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-dark-hc",
+            "title": "Theme: Dark High Contrast",
+            "category": "appearance",
+            "action": "_set_theme_dark_hc",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-light-hc",
+            "title": "Theme: Light High Contrast",
+            "category": "appearance",
+            "action": "_set_theme_light_hc",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-acrylic",
+            "title": "Theme: Acrylic",
+            "category": "appearance",
+            "action": "_set_theme_acrylic",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-davy",
+            "title": "Theme: Davy",
+            "category": "appearance",
+            "action": "_set_theme_davy",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-material-dark",
+            "title": "Theme: Material Dark",
+            "category": "appearance",
+            "action": "_set_theme_material_dark",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-material-light",
+            "title": "Theme: Material Light",
+            "category": "appearance",
+            "action": "_set_theme_material_light",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-monokai",
+            "title": "Theme: Monokai",
+            "category": "appearance",
+            "action": "_set_theme_monokai",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-moses",
+            "title": "Theme: Moses",
+            "category": "appearance",
+            "action": "_set_theme_moses",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-solarized-dark",
+            "title": "Theme: Solarized Dark",
+            "category": "appearance",
+            "action": "_set_theme_solarized_dark",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-solarized-light",
+            "title": "Theme: Solarized Light",
+            "category": "appearance",
+            "action": "_set_theme_solarized_light",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "toggle-theme",
+            "title": "Toggle Light/Dark Theme",
+            "category": "appearance",
+            "action": "_toggle_theme",
+            "keywords": [
+                "theme",
+                "dark",
+                "light"
+            ]
+        },
+        {
+            "id": "reset-appearance",
+            "title": "Reset Appearance",
+            "category": "appearance",
+            "action": "set_reset_appearance",
+            "keywords": [
+                "theme",
+                "font",
+                "defaults"
+            ]
+        },
+        {
+            "id": "show-shortcuts",
+            "title": "Keyboard Shortcuts",
+            "category": "help",
+            "action": "show_shortcuts",
+            "keywords": [
+                "keymap",
+                "keys",
+                "bindings"
+            ]
+        },
+        {
+            "id": "analysis-manager",
+            "title": "Analysis Manager",
+            "category": "help",
+            "action": "set_show_analysis_manager",
+            "keywords": [
+                "diagnostics",
+                "linters"
+            ]
+        },
+        {
+            "id": "about",
+            "title": "About DreamStudio",
+            "category": "help",
+            "action": "set_show_about",
+            "keywords": [
+                "version"
+            ]
+        }
+    ]
 }

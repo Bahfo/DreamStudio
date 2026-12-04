@@ -8,8 +8,79 @@ from editor.utils.git_control.commit_text import ExpandingTextEdit
 from editor.widgets.QToolBox import ExplorerToolbar, ToolbarButton
 from editor.utils.git_control.status_service import get_status_service
 from editor.utils.git_control.commit_history import GitGraph, compute_commit_graph
+from editor.utils.git_control.commit_popup import CommitPopupController, build_commit_info
+from editor.utils.explorer.icons import DreamStudioIconProvider
 
 logger = logging.getLogger(__name__)
+
+HISTORY_COL_HASH = 0
+HISTORY_COL_SUMMARY = 1
+HISTORY_COL_AUTHOR = 2
+HISTORY_COL_DATE = 3
+HISTORY_COLUMN_COUNT = 4
+HISTORY_INFO_ROLE = Qt.ItemDataRole.UserRole + 1
+HISTORY_REF_ROLE = Qt.ItemDataRole.UserRole + 2
+
+CHANGES_COL_NAME = 0
+CHANGES_COL_ADDED = 1
+CHANGES_COL_REMOVED = 2
+
+
+class GitChangesTree(QTreeWidget):
+    """Changed-files tree of the Source Control panel.
+
+    Added-line counts are drawn in the theme's addition color and deleted-line counts in its deletion
+    color; both are theme properties set from the QSS files.
+
+    Attributes:
+        added_color: Color of the ``+N`` column.
+        removed_color: Color of the ``-N`` column.
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        """Create the tree with default diff colors.
+
+        Args:
+            parent: Owning widget.
+        """
+        super().__init__(parent)
+        self._added_color = QColor("#629755")
+        self._removed_color = QColor("#C75450")
+
+    def _get_added_color(self) -> QColor:
+        return self._added_color
+
+    def _set_added_color(self, color: QColor) -> None:
+        self._added_color = QColor(color)
+        self.recolor()
+
+    def _get_removed_color(self) -> QColor:
+        return self._removed_color
+
+    def _set_removed_color(self, color: QColor) -> None:
+        self._removed_color = QColor(color)
+        self.recolor()
+
+    added_color = pyqtProperty(QColor, _get_added_color, _set_added_color)
+    removed_color = pyqtProperty(QColor, _get_removed_color, _set_removed_color)
+
+    def color_item(self, item: QTreeWidgetItem) -> None:
+        """Apply the theme diff colors to the count columns of *item*.
+
+        Args:
+            item: A changed-file row.
+        """
+        if self.columnCount() <= CHANGES_COL_REMOVED:
+            return
+        item.setForeground(CHANGES_COL_ADDED, QBrush(self._added_color))
+        item.setForeground(CHANGES_COL_REMOVED, QBrush(self._removed_color))
+
+    def recolor(self) -> None:
+        """Re-apply the diff colors to every listed file, e.g. after a theme switch."""
+        for i in range(self.topLevelItemCount()):
+            parent = self.topLevelItem(i)
+            for j in range(parent.childCount()):
+                self.color_item(parent.child(j))
 
 
 class _ChangedFilesWorker:
@@ -68,163 +139,242 @@ class _ChangedFilesWorker:
                 pass
 
 
-class GitCommitHistory(QFrame):
-    """
-    Component for viewing Git log details formatted as a structured tree table.
+class _RefBadgeDelegate(QStyledItemDelegate):
+    """Paints the commit summary of the history table, prefixed by a branch badge on the HEAD row."""
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        """Paint the summary cell at *index*.
+
+        Args:
+            painter: Active painter of the viewport.
+            option: Style options of the cell.
+            index: Model index of the cell.
+        """
+        ref = index.data(HISTORY_REF_ROLE)
+        if not ref:
+            super().paint(painter, option, index)
+            return
+        cell = QStyleOptionViewItem(option)
+        self.initStyleOption(cell, index)
+        text = cell.text
+        cell.text = ""
+        widget = cell.widget
+        style = widget.style() if widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, cell, painter, widget)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        metrics = QFontMetrics(cell.font)
+        painter.setFont(cell.font)
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        text_color = option.palette.color(
+            QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text
+        )
+        accent = option.palette.color(QPalette.ColorRole.Highlight)
+        rect = option.rect.adjusted(4, 0, -4, 0)
+        badge_text = metrics.elidedText(str(ref), Qt.TextElideMode.ElideRight, 110)
+        badge_w = metrics.horizontalAdvance(badge_text) + 10
+        badge_h = metrics.height() + 2
+        badge = QRectF(rect.x(), rect.y() + (rect.height() - badge_h) / 2, badge_w, badge_h)
+        fill = QColor(accent)
+        fill.setAlpha(90)
+        painter.setPen(QPen(accent, 1))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(badge, 3, 3)
+        painter.setPen(text_color)
+        painter.drawText(badge, int(Qt.AlignmentFlag.AlignCenter), badge_text)
+
+        room = int(rect.right() - badge.right() - 6)
+        if room > 8:
+            text_rect = QRectF(badge.right() + 6, rect.y(), room, rect.height())
+            painter.drawText(
+                text_rect,
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                metrics.elidedText(text, Qt.TextElideMode.ElideRight, room),
+            )
+        painter.restore()
+
+
+class _HistoryTable(QTreeWidget):
+    """Flat commit table whose summary column absorbs the width left by the other columns."""
+
+    MIN_SUMMARY_WIDTH = 140
+    MAX_AUTHOR_WIDTH = 150
+
+    def resizeEvent(self, event) -> None:
+        """Refit the columns whenever the table is resized.
+
+        Args:
+            event: The resize event.
+        """
+        super().resizeEvent(event)
+        self.fit_columns()
+
+    def fit_columns(self) -> None:
+        """Size the hash, author and date columns to their contents and stretch the summary.
+
+        When the panel is too narrow the date column and then the author column are hidden, so the
+        summary keeps a readable width without a horizontal scroll bar; the hover card still shows
+        both values.
+        """
+        if self.columnCount() < HISTORY_COLUMN_COUNT:
+            return
+        header = self.header()
+        optional = (HISTORY_COL_DATE, HISTORY_COL_AUTHOR)
+        for column in optional:
+            self.setColumnHidden(column, False)
+        for column in (HISTORY_COL_HASH, HISTORY_COL_AUTHOR, HISTORY_COL_DATE):
+            self.resizeColumnToContents(column)
+        author = min(header.sectionSize(HISTORY_COL_AUTHOR), self.MAX_AUTHOR_WIDTH)
+        header.resizeSection(HISTORY_COL_AUTHOR, author)
+
+        available = self.viewport().width()
+        visible = [HISTORY_COL_HASH, HISTORY_COL_AUTHOR, HISTORY_COL_DATE]
+        for column in optional:
+            fixed = sum(header.sectionSize(index) for index in visible)
+            if available - fixed >= self.MIN_SUMMARY_WIDTH:
+                break
+            self.setColumnHidden(column, True)
+            visible.remove(column)
+        fixed = sum(header.sectionSize(index) for index in visible)
+        header.resizeSection(HISTORY_COL_SUMMARY, max(self.MIN_SUMMARY_WIDTH, available - fixed))
+
+
+class GitCommitHistory(QWidget):
+    """History table of the Source Control panel: one row per commit with hash, summary, author and
+    date, loaded page by page while scrolling.
+
+    Attributes:
+        tree: The commit table.
+        popup_controller: Hover card controller shared with the history graph design.
     """
 
-    _PAGE_SIZE = 25
+    _PAGE_SIZE = 50
     _MAX_COMMITS = 500
-    _ITEM_HEIGHT = 28
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        """Build the table and its hover card.
+
+        Args:
+            parent: Owning widget.
+        """
         super().__init__(parent)
         self._repo = None
-        self._branch = "main"
+        self._branch = ""
         self._head_sha = None
-        self._all_commits = []
-        self._display_start = 0
+        self._all_commits: list = []
         self._display_end = 0
-        self._loading = False
 
-        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setObjectName("GitHistoryFrame")
         self._main_layout = QVBoxLayout(self)
         self._main_layout.setContentsMargins(0, 0, 0, 0)
 
-        self.tree = QTreeWidget()
-        self.tree.setHeaderHidden(True)
-        self.tree.setColumnCount(2)
-        self.tree.setIndentation(4)
+        self.tree = _HistoryTable(self)
+        self.tree.setObjectName("GitHistoryTable")
+        self.tree.setColumnCount(HISTORY_COLUMN_COUNT)
+        self.tree.setHeaderLabels(["Hash", "Message", "Author", "Date"])
+        self.tree.setIndentation(0)
         self.tree.setRootIsDecorated(False)
-        self.tree.setAnimated(True)
-        self.tree.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.tree.setUniformRowHeights(True)
+        self.tree.setAllColumnsShowFocus(True)
+        self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.tree.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tree.setItemDelegateForColumn(HISTORY_COL_SUMMARY, _RefBadgeDelegate(self.tree))
 
-        hdr = self.tree.header()
-        hdr.setStretchLastSection(False)
-        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        hdr.resizeSection(1, 100)
+        header = self.tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionsMovable(False)
+        header.setMinimumSectionSize(40)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        for column in range(HISTORY_COLUMN_COUNT):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
 
         self._main_layout.addWidget(self.tree)
         self.tree.verticalScrollBar().valueChanged.connect(self._on_scroll)
+        self.popup_controller = CommitPopupController(self.tree, self._info_for_index)
 
-    def set_repo(self, repo):
+    def _info_for_index(self, index: QModelIndex) -> Optional[dict]:
+        item = self.tree.topLevelItem(index.row()) if index.isValid() else None
+        info = item.data(HISTORY_COL_HASH, HISTORY_INFO_ROLE) if item is not None else None
+        return info if isinstance(info, dict) else None
+
+    def set_repo(self, repo) -> None:
+        """Load the history of *repo* synchronously.
+
+        Args:
+            repo: GitPython repository, or ``None`` to clear the table.
+        """
         self._repo = repo
         self.refresh()
 
-    def _load_history(self):
-        self.tree.clear()
-        self._all_commits = []
-        self._display_start = 0
-        self._display_end = 0
-
+    def refresh(self) -> None:
+        """Reload the history of the current repository."""
         if self._repo is None:
+            self.set_history({"commits": []}, None)
             return
-
         try:
             data = git_control.get_commit_history(self._repo, self._MAX_COMMITS)
         except Exception:
-            item = QTreeWidgetItem(self.tree)
-            item.setText(0, "Failed to load history")
-            return
+            data = {"commits": [], "error": "Failed to load history"}
+        self.set_history(data, self._repo)
 
-        commits = data.get("commits", [])
+    def set_history(self, data: dict, repo=None) -> None:
+        """Show the commits of an already loaded history mapping.
+
+        Args:
+            data: Mapping produced by :func:`git_control.get_commit_history`.
+            repo: Repository the history belongs to.
+        """
+        self._repo = repo
+        self.popup_controller.hide_popup()
+        self.popup_controller.set_repo_root(getattr(repo, "working_dir", "") or "")
+        self.tree.clear()
+        self._all_commits = list(data.get("commits") or [])[: self._MAX_COMMITS]
         self._head_sha = data.get("head_sha")
-        self._branch = data.get("branch", "main")
+        self._branch = data.get("branch") or ""
+        self._display_end = 0
 
-        if not commits:
+        if not self._all_commits:
+            message = "Failed to load history" if data.get("error") else "No commits found"
             item = QTreeWidgetItem(self.tree)
-            item.setText(0, "No commits found")
+            item.setText(HISTORY_COL_SUMMARY, message)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            self.tree.fit_columns()
             return
 
-        self._all_commits = commits[: self._MAX_COMMITS]
-        self._display_start = 0
-        self._display_end = min(self._PAGE_SIZE, len(self._all_commits))
+        self._append_page()
 
-        for i in range(self._display_start, self._display_end):
-            c = self._all_commits[i]
-            item = self._create_item(c, i)
-            self.tree.addTopLevelItem(item)
+    def _append_page(self) -> None:
+        end = min(self._display_end + self._PAGE_SIZE, len(self._all_commits))
+        items = [self._create_item(commit) for commit in self._all_commits[self._display_end : end]]
+        self.tree.addTopLevelItems(items)
+        self._display_end = end
+        self.tree.fit_columns()
 
-    def _create_item(self, c: object, idx: int) -> QTreeWidgetItem:
+    def _create_item(self, commit) -> QTreeWidgetItem:
+        info = build_commit_info(commit)
         item = QTreeWidgetItem()
-        short_hash = c.hexsha[:7]
-        msg = c.message.split("\n")[0] if c.message else "(no message)"
-        is_head = c.hexsha == self._head_sha
-
-        marker = "◉" if is_head else "○"
-        display = f"{marker}  {short_hash}  {msg}"
-        item.setText(0, display)
-        item.setData(0, Qt.ItemDataRole.UserRole, c.hexsha)
-        item.setToolTip(0, self._build_rich_tooltip(c))
-
-        if is_head:
-            item.setText(1, f"({self._branch})")
-            item.setTextAlignment(
-                1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-            )
-
+        item.setText(HISTORY_COL_HASH, info["short"])
+        item.setText(HISTORY_COL_SUMMARY, info["summary"] or "(no message)")
+        item.setText(HISTORY_COL_AUTHOR, info["author"])
+        if info["timestamp"]:
+            date = QDateTime.fromSecsSinceEpoch(info["timestamp"]).toString("yyyy-MM-dd")
+            item.setText(HISTORY_COL_DATE, date)
+        item.setData(HISTORY_COL_HASH, Qt.ItemDataRole.UserRole, info["sha"])
+        item.setData(HISTORY_COL_HASH, HISTORY_INFO_ROLE, info)
+        item.setFont(HISTORY_COL_HASH, QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        if info["sha"] == self._head_sha:
+            item.setData(HISTORY_COL_SUMMARY, HISTORY_REF_ROLE, self._branch or "HEAD")
+            font = item.font(HISTORY_COL_HASH)
+            font.setBold(True)
+            item.setFont(HISTORY_COL_HASH, font)
         return item
 
-    def _build_rich_tooltip(self, commit) -> str:
-        author = commit.author.name if commit.author else "unknown"
-        email = commit.author.email if commit.author else ""
-        auth_date = QDateTime.fromSecsSinceEpoch(commit.authored_date).toString(
-            "yyyy-MM-dd hh:mm:ss"
-        )
-        msg = commit.message.strip() if commit.message else "(no message)"
-        sha = commit.hexsha
-
-        if commit.parents:
-            parents_str = ", ".join(p.hexsha[:7] for p in commit.parents)
-        else:
-            parents_str = "(none)"
-
-        return (
-            f"Commit: {sha}\n"
-            f"Author: {author} <{email}>\n"
-            f"Date: {auth_date}\n"
-            f"Parents: {parents_str}\n\n"
-            f"{msg}"
-        )
-
-    def _on_scroll(self, value):
-        if self._loading:
-            return
-        self._loading = True
-
-        sb = self.tree.verticalScrollBar()
-        near_bottom = sb.maximum() - value < 40
-        near_top = value - sb.minimum() < 40
-
-        if near_bottom and self._display_end < len(self._all_commits):
-            self._load_next_batch(sb)
-        elif near_top and self._display_start > 0:
-            self._load_prev_batch(sb)
-
-        self._loading = False
-
-    def _load_next_batch(self, sb):
-        count = min(self._PAGE_SIZE, len(self._all_commits) - self._display_end)
-        for i in range(self._display_end, self._display_end + count):
-            self.tree.addTopLevelItem(self._create_item(self._all_commits[i], i))
-        self._display_end += count
-
-    def _load_prev_batch(self, sb):
-        count = min(self._PAGE_SIZE, self._display_start)
-        for i in range(self._display_start - 1, self._display_start - count - 1, -1):
-            self.tree.insertTopLevelItem(0, self._create_item(self._all_commits[i], i))
-        self._display_start -= count
-
-        sb.blockSignals(True)
-        new_val = max(sb.minimum(), sb.value() - count * self._ITEM_HEIGHT)
-        sb.setValue(new_val)
-        sb.blockSignals(False)
-
-    def refresh(self):
-        self._loading = True
-        self._load_history()
-        self._loading = False
+    def _on_scroll(self, value: int) -> None:
+        scroll_bar = self.tree.verticalScrollBar()
+        if scroll_bar.maximum() - value < 40 and self._display_end < len(self._all_commits):
+            self._append_page()
 
 
 class GitVersionControl(PanelShell):
@@ -285,9 +435,7 @@ class GitVersionControl(PanelShell):
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         title = QLabel("No Repository Detected")
-        desc = QLabel(
-            "Track and monitor workspace history by initializing a Git repository."
-        )
+        desc = QLabel("Track and monitor workspace history by initializing a Git repository.")
         desc.setWordWrap(True)
 
         init_btn = QPushButton("Initialize Repository")
@@ -319,47 +467,12 @@ class GitVersionControl(PanelShell):
         tab_nav_layout.addStretch()
         layout.addLayout(tab_nav_layout)
 
-        splitter = QSplitter(Qt.Orientation.Vertical)
-
         self.workspace_stack = QStackedWidget(self)
-        splitter.addWidget(self.workspace_stack)
-
-        commit_side_panel = QWidget()
-        commit_side_layout = QVBoxLayout(commit_side_panel)
-        commit_side_layout.setContentsMargins(0, 4, 0, 0)
-        commit_side_layout.setSpacing(6)
-
-        self.commit_input = ExpandingTextEdit()
-        self.commit_btn = QPushButton("Commit Changes")
-        self.commit_btn.clicked.connect(self._do_commit)
-
-        self.commit_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #0078d4;
-                color: white;
-                border: none;
-                padding: 7px 14px;
-                border-radius: 4px;}
-            QPushButton:hover {background-color: #106ebe;}
-            QPushButton:pressed {background-color: #005a9e;}
-        """)
-
-        commit_side_layout.addWidget(self.commit_input, 1)
-        commit_side_layout.addWidget(self.commit_btn, 0)
-        commit_side_panel.setMinimumWidth(200)
-
-        splitter.addWidget(commit_side_panel)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 1)
-        layout.addWidget(splitter, 1)
+        layout.addWidget(self.workspace_stack, 1)
 
         self.btn_status.clicked.connect(lambda: self.workspace_stack.setCurrentIndex(0))
-        self.btn_history.clicked.connect(
-            lambda: self.workspace_stack.setCurrentIndex(1)
-        )
-        self.btn_branches.clicked.connect(
-            lambda: self.workspace_stack.setCurrentIndex(2)
-        )
+        self.btn_history.clicked.connect(lambda: self.workspace_stack.setCurrentIndex(1))
+        self.btn_branches.clicked.connect(lambda: self.workspace_stack.setCurrentIndex(2))
 
         self._build_status_tab()
         self._build_history_tab()
@@ -402,14 +515,58 @@ class GitVersionControl(PanelShell):
         toolbar_layout.addStretch()
         layout.addLayout(toolbar_layout)
 
-        self.tree = QTreeWidget()
+        self.tree = GitChangesTree()
+        self.tree.setObjectName("GitChangesTree")
         self.tree.setHeaderHidden(True)
         self.tree.setAnimated(True)
         self.tree.setIndentation(20)
-        layout.addWidget(self.tree, 1)
+        self.tree.setIconSize(QSize(16, 16))
+        self._icon_provider = DreamStudioIconProvider()
         self.tree.itemDoubleClicked.connect(self._show_diff_editor)
 
+        splitter = QSplitter(Qt.Orientation.Vertical, page)
+        splitter.setObjectName("GitStatusSplitter")
+        splitter.setChildrenCollapsible(False)
+        splitter.addWidget(self.tree)
+        splitter.addWidget(self._build_commit_box())
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 1)
+        layout.addWidget(splitter, 1)
+
         self.workspace_stack.addWidget(page)
+
+    def _build_commit_box(self) -> QFrame:
+        """Build the commit message box and Commit button that belong to the Status tab.
+
+        Returns:
+            The frame holding the message input above the commit button.
+        """
+        commit_box = QFrame()
+        commit_box.setObjectName("GitCommitBox")
+        commit_layout = QVBoxLayout(commit_box)
+        commit_layout.setContentsMargins(0, 4, 0, 0)
+        commit_layout.setSpacing(6)
+
+        self.commit_input = ExpandingTextEdit()
+        self.commit_btn = QPushButton("Commit Changes")
+        self.commit_btn.clicked.connect(self._do_commit)
+        self.commit_btn.setStyleSheet(
+            """
+            QPushButton {
+                background-color: #0078d4;
+                color: white;
+                border: none;
+                padding: 7px 14px;
+                border-radius: 4px;}
+            QPushButton:hover {background-color: #106ebe;}
+            QPushButton:pressed {background-color: #005a9e;}
+        """
+        )
+
+        commit_layout.addWidget(self.commit_input, 1)
+        commit_layout.addWidget(self.commit_btn, 0)
+        commit_box.setMinimumWidth(200)
+        return commit_box
 
     def _build_history_tab(self) -> None:
         page = QWidget()
@@ -418,7 +575,9 @@ class GitVersionControl(PanelShell):
         layout.setSpacing(6)
 
         header_layout = QHBoxLayout()
+        header_layout.setContentsMargins(8, 0, 2, 0)
         history_title = QLabel("Commit History Logs")
+        history_title.setObjectName("GitHistoryTitle")
         self.menu_btn = QPushButton("...")
         self.menu_btn.setFixedWidth(30)
         self.menu_btn.clicked.connect(self._show_history_options_menu)
@@ -573,9 +732,7 @@ class GitVersionControl(PanelShell):
                 branch = payload.get("branch") or ""
                 if branch:
                     self._status_label.setText(f"Branch: {branch}")
-                self._render_changed_files(
-                    payload.get("files") or [], payload.get("error") or ""
-                )
+                self._render_changed_files(payload.get("files") or [], payload.get("error") or "")
         except RuntimeError:
             return
         except Exception as exc:
@@ -597,17 +754,17 @@ class GitVersionControl(PanelShell):
             self._repo = repo_result
             self.view_stack.setCurrentIndex(1)
             self._load_changed_files()
-            self.commit_history.set_repo(self._repo)
 
             try:
-                history_data = git_control.get_commit_history(self._repo)
-                commits = history_data.get("commits", [])
-                processed_commits = compute_commit_graph(commits)
-                self.graph_view.set_commits(processed_commits)
-
-                self._status_label.setText(
-                    f"Branch: {history_data.get('branch', 'main')}"
+                history_data = git_control.get_commit_history(self._repo, GitCommitHistory._MAX_COMMITS)
+                self.commit_history.set_history(history_data, self._repo)
+                branch = history_data.get("branch", "main")
+                processed_commits = compute_commit_graph(
+                    history_data.get("commits", []), history_data.get("head_sha")
                 )
+                self.graph_view.set_repo_root(self._repo.working_dir or self._root_path)
+                self.graph_view.set_commits(processed_commits, branch)
+                self._status_label.setText(f"Branch: {branch}")
             except Exception:
                 self._status_label.setText("Branch: Unknown")
 
@@ -661,9 +818,12 @@ class GitVersionControl(PanelShell):
             item.setText(0, "No changes detected")
             return
 
-        self.tree.setColumnCount(2)
-        self.tree.header().setStretchLastSection(False)
-        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.tree.setColumnCount(3)
+        header = self.tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(CHANGES_COL_NAME, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(CHANGES_COL_ADDED, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(CHANGES_COL_REMOVED, QHeaderView.ResizeMode.ResizeToContents)
 
         modified = [f for f in files if f["status"] in ("M", "S", "R")]
         deleted = [f for f in files if f["status"] == "D"]
@@ -692,9 +852,7 @@ class GitVersionControl(PanelShell):
                     states[path] = child.checkState(0)
         return states
 
-    def _create_parent_category(
-        self, title: str, files: list, states: dict | None = None
-    ):
+    def _create_parent_category(self, title: str, files: list, states: dict | None = None):
         parent = QTreeWidgetItem(self.tree)
         parent.setText(0, f"{title} ({len(files)})")
         parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
@@ -702,9 +860,7 @@ class GitVersionControl(PanelShell):
         for f in files:
             self._add_file_child(parent, f, states or {})
 
-    def _add_file_child(
-        self, parent: QTreeWidgetItem, file_info: dict, states: dict | None = None
-    ):
+    def _add_file_child(self, parent: QTreeWidgetItem, file_info: dict, states: dict | None = None):
         item = QTreeWidgetItem(parent)
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
 
@@ -722,25 +878,37 @@ class GitVersionControl(PanelShell):
         else:
             display_text = name
 
-        item.setText(0, display_text)
+        item.setText(CHANGES_COL_NAME, display_text)
+        item.setIcon(CHANGES_COL_NAME, self._file_icon(path))
 
-        changes_text = ""
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         if additions > 0:
-            changes_text += f"+{additions}"
+            item.setText(CHANGES_COL_ADDED, f"+{additions}")
+            item.setTextAlignment(CHANGES_COL_ADDED, right)
         if deletions > 0:
-            if changes_text:
-                changes_text += f" -{deletions}"
-            else:
-                changes_text += f"-{deletions}"
-
-        if changes_text:
-            item.setText(1, changes_text)
-            item.setTextAlignment(
-                1,
-                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            )
+            item.setText(CHANGES_COL_REMOVED, f"-{deletions}")
+            item.setTextAlignment(CHANGES_COL_REMOVED, right)
+        self.tree.color_item(item)
 
         item.setData(0, Qt.ItemDataRole.UserRole, path)
+
+    def _file_icon(self, path: str) -> QIcon:
+        """Return the explorer file-type icon for the repository-relative *path*.
+
+        Args:
+            path: Repository-relative file path; the file may no longer exist.
+
+        Returns:
+            The icon resolved by :class:`DreamStudioIconProvider`.
+        """
+        base = ""
+        if self._repo is not None:
+            base = getattr(self._repo, "working_dir", "") or ""
+        full_path = os.path.join(base or self._root_path or ".", path)
+        try:
+            return self._icon_provider.icon(QFileInfo(full_path))
+        except Exception:
+            return QIcon()
 
     def _expand_all(self):
         self.tree.expandAll()

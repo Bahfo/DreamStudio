@@ -1238,3 +1238,99 @@
 - **Console**: `tests/reports/runs/20261204T132932Z-822ea3c-dirty/console.log`
 - **Summary**: `tests/reports/runs/20261204T132932Z-822ea3c-dirty/summary.json`
 
+## 20261204T132936Z-822ea3c-dirty
+
+- **Timestamp**: 2026-12-04T13:29:36Z
+- **Suites**: gui_qa
+- **Git**: 312bf92 (dirty)
+- **Duration**: 529s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 389 | **Failed**: 7 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T132936Z-822ea3c-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T132936Z-822ea3c-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T132936Z-822ea3c-dirty/summary.json`
+
+## 20261204T134636Z-312bf92-dirty
+
+- **Timestamp**: 2026-12-04T13:46:36Z
+- **Suites**: bootstrap
+- **Git**: 312bf92 (dirty)
+- **Duration**: 3s
+- **Verdict**: PASSED
+- **Passed**: 52 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T134636Z-312bf92-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T134636Z-312bf92-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T134636Z-312bf92-dirty/summary.json`
+
+## 20261204T134640Z-312bf92-dirty
+
+- **Timestamp**: 2026-12-04T13:46:40Z
+- **Suites**: editor
+- **Git**: 312bf92 (dirty)
+- **Duration**: 35s
+- **Verdict**: FAILED
+- **Passed**: 130 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T134640Z-312bf92-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T134640Z-312bf92-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T134640Z-312bf92-dirty/summary.json`
+
+## 20261204T134715Z-312bf92-dirty
+
+- **Timestamp**: 2026-12-04T13:47:15Z
+- **Suites**: shortcuts
+- **Git**: 312bf92 (dirty)
+- **Duration**: 6s
+- **Verdict**: PASSED
+- **Passed**: 48 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T134715Z-312bf92-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T134715Z-312bf92-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T134715Z-312bf92-dirty/summary.json`
+
+## 20261204T134723Z-312bf92-dirty
+
+- **Timestamp**: 2026-12-04T13:47:23Z
+- **Suites**: gui_qa
+- **Git**: 312bf92 (dirty)
+- **Duration**: 790s
+- **Verdict**: INTERRUPTED
+- **Passed**: 0 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T134723Z-312bf92-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T134723Z-312bf92-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T134723Z-312bf92-dirty/summary.json`
+
+## 20261204T140037Z-312bf92-dirty
+
+- **Timestamp**: 2026-12-04T14:00:37Z
+- **Suites**: editor
+- **Git**: 312bf92 (dirty)
+- **Duration**: 35s
+- **Verdict**: FAILED
+- **Passed**: 130 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T140037Z-312bf92-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T140037Z-312bf92-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T140037Z-312bf92-dirty/summary.json`
+
+## 20261204T140112Z-312bf92-dirty
+
+- **Timestamp**: 2026-12-04T14:01:12Z
+- **Suites**: gui_qa
+- **Git**: 312bf92 (dirty)
+- **Duration**: 416s
+- **Verdict**: INTERRUPTED
+- **Passed**: 0 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T140112Z-312bf92-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T140112Z-312bf92-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T140112Z-312bf92-dirty/summary.json`
+
+## 20261204T144754Z-312bf92-dirty
+
+- **Timestamp**: 2026-12-04T14:47:54Z
+- **Suites**: editor
+- **Git**: 312bf92 (dirty)
+- **Duration**: 50s
+- **Verdict**: FAILED
+- **Passed**: 130 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T144754Z-312bf92-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T144754Z-312bf92-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T144754Z-312bf92-dirty/summary.json`
+

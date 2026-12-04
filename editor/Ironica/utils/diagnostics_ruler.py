@@ -37,6 +37,7 @@ class DiagnosticsRuler(QWidget):
     RIGHT_PADDING = 2
     TOP_PADDING = 2
     BOTTOM_PADDING = 2
+    HOVER_SNAP = 4
 
     line_hovered = pyqtSignal(int)
 
@@ -50,13 +51,13 @@ class DiagnosticsRuler(QWidget):
         self.setObjectName("DiagnosticRuler")
         self.setFixedWidth(int(width or self.LANE_WIDTH))
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setCursor(Qt.CursorShape.ArrowCursor)
         self.setMouseTracking(True)
         self.setToolTip("")
         self.hide()
 
     def set_ticks(self, ticks) -> None:
-        """Replace the lane contents with *ticks*."""
+        """Replace the lane contents with *ticks* (a stale hover is dropped)."""
         payload = []
         for item in ticks or ():
             try:
@@ -71,6 +72,7 @@ class DiagnosticsRuler(QWidget):
         if payload == self._ticks:
             return
         self._ticks = payload
+        self.clear_hover()
         self.setVisible(bool(payload))
         self.update()
 
@@ -140,6 +142,60 @@ class DiagnosticsRuler(QWidget):
         if line is None or line < 0 or total <= 0:
             return -1
         return max(0, min(int(line), total - 1))
+
+    def tick_rows(self) -> dict:
+        """Return the painted tick rows as ``{y: [(line, color, severity), ...]}``."""
+        rows: dict = {}
+        for line, color, severity in self._ticks:
+            rows.setdefault(self.y_for_line(line), []).append((line, color, severity))
+        return rows
+
+    def tick_at(self, y: int) -> Optional[tuple[int, list]]:
+        """Return the tick row under lane coordinate *y*.
+
+        A row is hit when *y* falls on its painted tick or within :attr:`HOVER_SNAP` pixels of
+        it; the closest row wins. Nothing is hit while the lane shows the density summary.
+
+        Args:
+            y: Lane Y coordinate.
+
+        Returns:
+            ``(row y, ticks on that row)`` or ``None``.
+        """
+        if not self._ticks or len(self._ticks) > self.MAX_TRICKS:
+            return None
+        best = None
+        for row_y, entries in self.tick_rows().items():
+            centre = row_y + self.TICK_HEIGHT / 2.0
+            distance = abs(y - centre)
+            if distance <= self.TICK_HEIGHT / 2.0 + self.HOVER_SNAP and (
+                best is None or distance < best[0]
+            ):
+                best = (distance, row_y, entries)
+        return None if best is None else (best[1], best[2])
+
+    @staticmethod
+    def describe(entries: list) -> str:
+        """Return the tooltip text for the ticks of one row.
+
+        Args:
+            entries: ``(line, color, severity)`` ticks sharing a row.
+
+        Returns:
+            Text such as ``Error · line 42`` or ``3 problems · lines 40–44``.
+        """
+        lines = sorted({line for line, _color, _severity in entries})
+        loudest = min(entries, key=lambda entry: _rank(entry[2]))[2]
+        name = getattr(loudest, "name", None) or str(loudest or "Problem")
+        name = name.replace("_", " ").title()
+        if len(entries) == 1:
+            return f"{name} · line {lines[0] + 1}"
+        where = (
+            f"line {lines[0] + 1}"
+            if len(lines) == 1
+            else f"lines {lines[0] + 1}–{lines[-1] + 1}"
+        )
+        return f"{len(entries)} problems · {where}"
 
     def _hover_color(self) -> QColor:
         """
@@ -229,12 +285,14 @@ class DiagnosticsRuler(QWidget):
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """
-        Jump the source editor to the clicked line.
+        Jump the source editor to the clicked tick, or to the proportional line elsewhere.
         """
         if event.button() != Qt.MouseButton.LeftButton:
             super().mousePressEvent(event)
             return
-        line = self.line_for_y(int(event.position().y()))
+        y = int(event.position().y())
+        hit = self.tick_at(y)
+        line = min(e[0] for e in hit[1]) if hit is not None else self.line_for_y(y)
         if line >= 0:
             try:
                 self._source.setCursorPosition(line, 0)
@@ -246,17 +304,24 @@ class DiagnosticsRuler(QWidget):
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         """
-        Highlight the tick nearest the pointer and report its line.
+        Highlight the tick under the pointer and report its line; empty lane space reports none.
         """
-        line = self.line_for_y(int(event.position().y()))
-        if line < 0 or not self._ticks:
+        hit = self.tick_at(int(event.position().y()))
+        if hit is None:
             self.clear_hover()
             super().mouseMoveEvent(event)
             return
-        self._hover_line = line
-        self._hover_y = self.y_for_line(line)
-        self.update()
-        self.line_hovered.emit(line)
+        row_y, entries = hit
+        line = min(entry[0] for entry in entries)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        QToolTip.showText(
+            event.globalPosition().toPoint(), self.describe(entries), self
+        )
+        if line != self._hover_line or row_y != self._hover_y:
+            self._hover_line = line
+            self._hover_y = row_y
+            self.update()
+            self.line_hovered.emit(line)
         event.accept()
 
     def leaveEvent(self, event: QEvent) -> None:
@@ -270,8 +335,10 @@ class DiagnosticsRuler(QWidget):
         """
         Clear the hover highlight and report that nothing is hovered.
         """
+        self.setCursor(Qt.CursorShape.ArrowCursor)
         if self._hover_y < 0 and self._hover_line < 0:
             return
+        QToolTip.hideText()
         self._hover_y = -1
         self._hover_line = -1
         self.update()

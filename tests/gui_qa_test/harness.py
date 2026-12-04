@@ -1098,22 +1098,16 @@ def modal_guard(
         unittest.mock.patch.object(
             QMessageBox, "question", side_effect=message_box_result
         ),
-        unittest.mock.patch.object(
-            QMessageBox, "exec", autospec=True, side_effect=message_box_exec
-        ),
+        unittest.mock.patch.object(QMessageBox, "exec", new=message_box_exec),
         unittest.mock.patch.object(
             RenameDialog, "get_name", autospec=True, side_effect=rename_result
         ),
-        unittest.mock.patch.object(
-            ConfirmDialog, "exec", autospec=True, side_effect=confirm_result
-        ),
-        unittest.mock.patch.object(
-            UnsavedChangesDialog, "exec", autospec=True, side_effect=unsaved_result
-        ),
-        unittest.mock.patch.object(
-            ErrorDialog, "exec", autospec=True, side_effect=error_result
-        ),
+        unittest.mock.patch.object(ConfirmDialog, "exec", new=confirm_result),
+        unittest.mock.patch.object(UnsavedChangesDialog, "exec", new=unsaved_result),
+        unittest.mock.patch.object(ErrorDialog, "exec", new=error_result),
     ]
+    # NOTE: ``exec`` is a sip built-in on QDialog/QMessageBox; ``autospec`` does not bind the
+    # instance for it, so the stubs are installed as plain functions that bind as methods.
     with contextlib.ExitStack() as stack:
         for patch in patches:
             stack.enter_context(patch)

@@ -65,7 +65,7 @@
         "icon_path":"assets/menus/gem.png",
         "tooltip":"Code Quality Insights",
         "label":"Quality",
-        "classic_hidden": true,
+        "classic_stripe": "bottom",
         "size":[30, 30],
         "icon_size":[26, 26],
         "callback": false
@@ -75,7 +75,7 @@
         "icon_path":"assets/menus/package.png",
         "tooltip":"CodePush",
         "label":"CodePush",
-        "classic_hidden": true,
+        "classic_stripe": "bottom",
         "size":[30, 30],
         "icon_size":[26, 26],
         "callback": false
@@ -85,7 +85,7 @@
         "icon_path":"assets/menus/terminal.png",
         "tooltip":"Toggle Terminal",
         "label":"Terminal",
-        "classic_hidden": true,
+        "classic_stripe": "bottom",
         "size":[30, 30],
         "icon_size":[26, 26],
         "callback": "_toggle_terminal"
@@ -95,7 +95,7 @@
         "icon_path":"assets/menus/py_shell.png",
         "tooltip":"Python Interpreter Shell",
         "label":"Python Console",
-        "classic_hidden": true,
+        "classic_stripe": "bottom",
         "size":[30, 30],
         "icon_size":[23, 23],
         "callback":"_toggle_python_console"
@@ -105,7 +105,7 @@
         "icon_path":"assets/menus/settings.png",
         "tooltip":"Settings",
         "label":"Settings",
-        "classic_hidden": true,
+        "classic_stripe": "bottom",
         "size":[30, 30],
         "icon_size":[23, 23],
         "callback": "_toggle_settings_window"

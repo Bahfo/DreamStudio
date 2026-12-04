@@ -352,18 +352,6 @@ class TestSidebarToggles:
 class TestStatusBarToggles:
     """Status-bar buttons must flip their panels via real clicks."""
 
-    def test_notification_button_toggles_panel(self, qapp, qa_window):
-        """The notification button flips the notifications panel."""
-        window = qa_window
-        api = window.hero_window._vertical_menus_api
-        button = window.status_bar.notificationBtn
-        toggle_contract(
-            qapp,
-            lambda: click(qapp, button),
-            lambda: api.is_visible("notifications"),
-            2,
-        )
-
     def test_errors_button_toggles_problems(self, qapp, qa_window):
         """The errors button flips the lower Problems dock."""
         window = qa_window

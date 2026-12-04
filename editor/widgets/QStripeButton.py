@@ -2,7 +2,7 @@
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
 Tool-window stripe button. Renders as a plain icon button in the
-modern chrome and as a classic IntelliJ-style stripe button (icon
+modern chrome and as a classic stripe button (icon
 plus rotated or horizontal caption) in the classic chrome.
 """
 
@@ -28,7 +28,8 @@ class StripeButton(ToolbarButton):
 
     Attributes:
         label: Caption painted in the stripe modes.
-        classic_hidden: ``True`` when the button is hidden in the classic chrome.
+        classic_stripe: Stripe that adopts the button in the classic chrome (``"bottom"``), or
+            ``""`` when it stays on its own sidebar.
         stripe_mode: Current presentation, one of ``STRIPE_MODES``.
     """
 
@@ -45,7 +46,7 @@ class StripeButton(ToolbarButton):
         fixed_size: Optional[tuple[int, int]] = None,
         icon_size: tuple[int, int] = (16, 16),
         callback=None,
-        classic_hidden: bool = False,
+        classic_stripe: str = "",
     ) -> None:
         super().__init__(
             icon_path=icon_path,
@@ -55,7 +56,7 @@ class StripeButton(ToolbarButton):
             callback=callback,
         )
         self.label = label or tooltip
-        self.classic_hidden = classic_hidden
+        self.classic_stripe = classic_stripe
         self.stripe_mode = STRIPE_ICON
         self._icon_fixed_size = QSize(self.minimumSize())
         self._icon_icon_size = QSize(*icon_size)

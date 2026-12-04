@@ -231,7 +231,6 @@ class EditorAPI:
                 hanging_widget=self.title_bar._ide_search,
                 current_directory=self.title_bar.directory,
             )
-            widget.setStyleSheet(self.styleSheet())
             self._find_replace_window = widget
         else:
             widget.current_directory = self.title_bar.directory

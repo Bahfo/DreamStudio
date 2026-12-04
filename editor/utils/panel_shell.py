@@ -200,7 +200,7 @@ class PanelShell(QWidget):
     def set_chrome_style(self, style: str) -> None:
         """Lay the panel out for the modern or the classic chrome.
 
-        The classic chrome turns the header into a compact IntelliJ-style tool-window title strip,
+        The classic chrome turns the header into a compact tool-window title strip,
         lets trees and tables run flush to the panel edges and replaces the close glyph with
         "hide". The modern layout each panel was built with is captured on the first switch and
         restored verbatim, so subclasses with their own margins keep them.

@@ -143,7 +143,7 @@ class TestSidebarButtons:
 class TestStatusBarButtons:
     """The status-bar diagnostic buttons must exist and be clickable."""
 
-    _BUTTON_NAMES = ("notificationBtn", "errorsBtn", "warningBtn", "checksBtn")
+    _BUTTON_NAMES = ("errorsBtn", "warningBtn", "checksBtn")
 
     def test_status_bar_buttons_exist(self, qapp, qa_window):
         """All four status-bar buttons exist with positive size."""

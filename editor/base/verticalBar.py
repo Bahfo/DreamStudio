@@ -13,7 +13,7 @@ class VerticalSidebar(QFrame):
     """A vertical sidebar that houses multiple buttons configured to a certain task.
 
     In the modern chrome the sidebar is a narrow column of icon buttons; in the classic chrome it
-    becomes an IntelliJ-style tool-window stripe whose buttons carry rotated captions.
+    becomes a tool-window stripe whose buttons carry rotated captions.
 
     Attributes:
         side: ``"left"`` or ``"right"``; decides the caption rotation in the classic chrome.
@@ -44,6 +44,8 @@ class VerticalSidebar(QFrame):
         self.chrome_style = CHROME_MODERN
         self.stripe_buttons: list[StripeButton] = []
         self._tracked_panels: dict[StripeButton, str] = {}
+        self._home_index: dict[StripeButton, int] = {}
+        self._lent: set[StripeButton] = set()
         self._menus_api: Optional[QObject] = None
 
         self.setObjectName("VerticalSidebar")
@@ -124,7 +126,7 @@ class VerticalSidebar(QFrame):
                     fixed_size=size,
                     icon_size=icon_size,
                     callback=callback_func,
-                    classic_hidden=bool(item.get("classic_hidden", False)),
+                    classic_stripe=str(item.get("classic_stripe", "")),
                 )
                 if callback_func:
                     btn.setCheckable(True)
@@ -133,6 +135,7 @@ class VerticalSidebar(QFrame):
                 if callback_func and tracks.startswith(self.TRACK_PANEL_PREFIX):
                     self._tracked_panels[btn] = tracks[len(self.TRACK_PANEL_PREFIX) :]
                 self.stripe_buttons.append(btn)
+                self._home_index[btn] = self.sidebar_layout.count()
                 self.sidebar_layout.addWidget(btn)
 
             elif widget_id == "stretch":
@@ -161,6 +164,44 @@ class VerticalSidebar(QFrame):
             except RuntimeError:
                 continue
 
+    def lend_buttons(self, stripe: str) -> list[StripeButton]:
+        """Hand the buttons declaring ``"classic_stripe": stripe`` over to another stripe.
+
+        The caller re-parents the returned buttons; :meth:`return_buttons` puts them back.
+
+        Args:
+            stripe: Stripe name the buttons are declared for (``"bottom"``).
+
+        Returns:
+            The lent buttons in declaration order.
+        """
+        lent = [
+            btn
+            for btn in self.stripe_buttons
+            if btn.classic_stripe == stripe and btn not in self._lent
+        ]
+        for btn in lent:
+            self.sidebar_layout.removeWidget(btn)
+            self._lent.add(btn)
+        return lent
+
+    def return_buttons(self, buttons: list[StripeButton]) -> None:
+        """Re-insert lent buttons at the exact positions they were declared in.
+
+        Args:
+            buttons: Buttons previously returned by :meth:`lend_buttons`.
+        """
+        mode = STRIPE_ICON
+        if self.chrome_style == CHROME_CLASSIC:
+            mode = STRIPE_LEFT if self.side == "left" else STRIPE_RIGHT
+        for btn in sorted(buttons, key=lambda b: self._home_index.get(b, 0)):
+            if btn not in self._lent:
+                continue
+            self._lent.discard(btn)
+            self.sidebar_layout.insertWidget(self._home_index.get(btn, 0), btn)
+            btn.set_stripe_mode(mode)
+            btn.show()
+
     def set_chrome_style(self, style: str) -> None:
         """Switch between the modern icon column and the classic captioned stripe.
 
@@ -174,8 +215,9 @@ class VerticalSidebar(QFrame):
             stripe_mode = STRIPE_LEFT if self.side == "left" else STRIPE_RIGHT
 
         for btn in self.stripe_buttons:
+            if btn in self._lent:
+                continue
             btn.set_stripe_mode(stripe_mode)
-            btn.setVisible(not (classic and btn.classic_hidden))
 
         if classic:
             self.setFixedWidth(self.CLASSIC_WIDTH)
