@@ -45,16 +45,6 @@ class TODOSearch(PanelShell):
         self._build_header_row()
         self._build_body()
 
-    def _header_right_widgets(self) -> list[QWidget]:
-        return [
-            ToolbarButton(
-                resource_path("editor/utils/explorer/assets/icons/dropdown.png"),
-                "View more widget options",
-                (20, 20),
-                (15, 15),
-            ),
-        ]
-
     def _build_body(self) -> None:
         top_layout = QHBoxLayout()
         top_layout.setSpacing(6)

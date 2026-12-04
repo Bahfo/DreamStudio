@@ -3,16 +3,16 @@
         "id":"btn",
         "icon_path":"assets/menus/new.png",
         "tooltip":"Create a new file",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_new_file"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/open.png",
         "tooltip":"Open an existing file",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_open_file"
     },
     {
@@ -20,26 +20,18 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/menus/newsol.png",
+        "icon_path":"assets/menus/newDir.png",
         "tooltip":"New Solution",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": false
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/opensol.png",
         "tooltip":"Open an existing solution",
-        "size":[30, 30],
-        "icon_size":[22, 22],
-        "callback": false
-    },
-    {
-        "id":"btn",
-        "icon_path":"assets/menus/newDir.png",
-        "tooltip":"Open a template",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": false
     },
     {
@@ -49,41 +41,49 @@
         "id":"btn",
         "icon_path":"assets/menus/cut.png",
         "tooltip":"Cut selected text",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_cut_text"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/copy.png",
         "tooltip":"Copy selected text",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_copy_text"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/paste.png",
         "tooltip":"Paste text",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_paste_text"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/undo.png",
         "tooltip":"Undo action",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_undo_action"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/redo.png",
         "tooltip":"Redo action",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_redo_action"
+    },
+    {
+        "id":"btn",
+        "icon_path":"assets/menus/lock.png",
+        "tooltip":"Make File Read-Only",
+        "size":[20, 20],
+        "icon_size":[18, 18],
+        "callback": "_make_file_readonly"
     },
     {
         "id":"sep"
@@ -92,28 +92,29 @@
         "id":"btn",
         "icon_path":"assets/menus/save.png",
         "tooltip":"Save current file",
-        "size":[30, 30],
-        "icon_size":[23, 23],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_save_file"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/saveall.png",
         "tooltip":"Save all files",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_save_all_files"
     },
     {
-        "id":"sep"
+        "id":"stretch",
+        "int": 1
     },
     {
         "id": "menu",
         "text": "Run",
-        "icon_path": "assets/menus/run.png",
+        "icon_path": "assets/menus/run_colored.png",
         "tooltip": "Configure Run Options",
-        "size": [80, 30],
-        "icon_size": [16, 16],
+        "size": [80, 20],
+        "icon_size": [17, 17],
         "options": [
             {
                 "text": "Run Current File",
@@ -135,147 +136,45 @@
     },
     {
         "id":"btn",
-        "icon_path":"assets/menus/bug.png",
+        "icon_path":"assets/menus/debug_colored.png",
         "tooltip":"Debug Current File",
-        "size":[160, 30],
-        "text":"  Debug Current File",
-        "icon_size":[19, 19],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_debug_current_file"
     },
     {
-        "id": "menu",
-        "text": "Select Running Architecture",
-        "icon_path": "assets/menus/edit_menu.png",
-        "tooltip": "Select OS architecture to run on",
-        "size": [180, 30],
-        "icon_size": [16, 16],
-        "options": [
-            {
-                "text": "Android x86 Architecture",
-                "icon_path": "assets/menus/android.png",
-                "callback": false
-            },
-            {
-                "text": "GreenLeaf x86 Architecture",
-                "icon_path": "assets/menus/greenleaf.png",
-                "callback": false
-            },
-            {
-                "text": "Local Operating System",
-                "icon_path": "assets/menus/local.png",
-                "callback": false
-            }
-        ]
+        "id":"btn",
+        "icon_path":"assets/menus/profile.png",
+        "tooltip":"Open Profiling",
+        "size":[20, 20],
+        "icon_size":[17, 17],
+        "callback": false
     },
     {
-        "id": "sep"
+        "id":"btn",
+        "icon_path":"assets/menus/hot_run_colored.png",
+        "tooltip":"Apply Hot Running",
+        "size":[20, 20],
+        "icon_size":[18, 18],
+        "callback": false
     },
     {
-        "id": "menu",
-        "text": "Change Theme",
-        "icon_path": "assets/menus/theme.png",
-        "tooltip": "Select a theme",
-        "size": [180, 30],
-        "icon_size": [22, 22],
-        "options": [
-            {
-                "text": "Dark",
-                "callback": "_set_theme_dark"
-            },
-            {
-                "text": "Light",
-                "callback": "_set_theme_light"
-            },
-            {
-                "text": "Moses",
-                "callback": "_set_theme_moses"
-            },
-            {
-                "text": "Davy",
-                "callback": "_set_theme_davy"
-            },
-            {
-                "text": "Tokyo Night",
-                "callback": "_set_theme_tokyonight"
-            },
-            {
-                "text": "Solarized Dark",
-                "callback": "_set_theme_solarized_dark"
-            },
-            {
-                "text": "Solarized Light",
-                "callback": "_set_theme_solarized_light"
-            },
-            {
-                "text": "Monokai",
-                "callback": "_set_theme_monokai"
-            },
-            {
-                "text": "Dark High Contrast",
-                "callback": "_set_theme_dark_hc"
-            },
-            {
-                "text": "Light High Contrast",
-                "callback": "_set_theme_light_hc"
-            },
-            {
-                "text": "Coffee Dark",
-                "callback": "_set_theme_coffee_dark"
-            },
-            {
-                "text": "Coffee Light",
-                "callback": "_set_theme_coffee_light"
-            },
-            {
-                "text": "Material Dark",
-                "callback": "_set_theme_material_dark"
-            },
-            {
-                "text": "Material Light",
-                "callback": "_set_theme_material_light"
-            },
-            {
-                "text": "Acrylic Material",
-                "callback": "_set_theme_acrylic"
-            },
-            {
-                "type": "separator"
-            },
-            {
-                "text": "Custom Gradient...",
-                "icon_path": "assets/menus/theme.png",
-                "callback": "_set_titlebar_gradient"
-            }
-        ]
+        "id":"btn",
+        "icon_path":"assets/menus/run_coverage.png",
+        "tooltip":"Run Application with Coverage",
+        "size":[20, 20],
+        "icon_size":[16, 16],
+        "callback": false
     },
     {
-        "id":"stretch"
-    },
-    {
-        "id":"frame"
+        "id":"sep"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/ai_chat.png",
         "tooltip":"Ether AI",
-        "size":[30, 30],
-        "icon_size":[22, 22],
+        "size":[20, 20],
+        "icon_size":[18, 18],
         "callback": "_toggle_ether_ai"
-    }, 
-    {
-        "id":"btn",
-        "icon_path":"assets/menus/lock.png",
-        "tooltip":"Make File Read-Only",
-        "size":[30, 30],
-        "icon_size":[22, 22],
-        "callback": "_make_file_readonly"
-    }, 
-    {
-        "id":"btn",
-        "icon_path":"assets/menus/find.png",
-        "tooltip":"Find in File",
-        "size":[30, 30],
-        "icon_size":[22, 22],
-        "callback": "_toggle_search_widget"
     }
 ]

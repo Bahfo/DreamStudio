@@ -229,11 +229,6 @@
           "action": "_set_theme_davy"
         },
         {
-          "text": "Tokyo Night",
-          "icon": null,
-          "action": "_set_theme_tokyonight"
-        },
-        {
           "text": "Solarized Dark",
           "icon": null,
           "action": "_set_theme_solarized_dark"
@@ -257,16 +252,6 @@
           "text": "Light High Contrast",
           "icon": null,
           "action": "_set_theme_light_hc"
-        },
-        {
-          "text": "Coffee Dark",
-          "icon": null,
-          "action": "_set_theme_coffee_dark"
-        },
-        {
-          "text": "Coffee Light",
-          "icon": null,
-          "action": "_set_theme_coffee_light"
         },
         {
           "text": "Material Dark",

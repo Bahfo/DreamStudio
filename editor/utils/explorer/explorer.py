@@ -38,7 +38,6 @@ MENU_JSON = Path(resource_path("editor/utils/explorer/menu.json"))
 TOOLBAR_BUTTONS: dict[str, tuple[str, str]] = {
     "New File": ("_toolbar_new_file", resource_path("assets/menus/add.png")),
     "New Folder": ("_toolbar_new_folder", resource_path("assets/menus/folder.png")),
-    "Delete Item": ("_toolbar_delete_item", resource_path("assets/menus/trash.png")),
     "Refresh": ("_toolbar_refresh", resource_path("assets/menus/restart.png")),
     "Collapse All": (
         "_toolbar_collapse_all",
@@ -160,6 +159,7 @@ class SolutionExplorer(PanelShell):
         self._toolbar_row.addStretch(1)
 
         self._explr_toolbox = ExplorerToolbar()
+        self._explr_toolbox.setSpacing(1)
         self.populate_toolbar(TOOLBAR_BUTTONS)
         self._toolbar_row.addLayout(self._explr_toolbox)
         layout.addLayout(self._toolbar_row)
@@ -202,17 +202,6 @@ class SolutionExplorer(PanelShell):
         layout.addWidget(self.tree_view)
 
         self.view_stack.addWidget(page)
-
-    def _header_right_widgets(self) -> list[QWidget]:
-        """Provides optional system panel context items for the structural view parent frame."""
-        return [
-            ToolbarButton(
-                resource_path("editor/utils/explorer/assets/icons/dropdown.png"),
-                "View more widget options",
-                (20, 20),
-                (15, 15),
-            ),
-        ]
 
     def _setup_models(self) -> None:
         """Configures core file system models, mapping sorting filters and tree configurations."""
@@ -460,7 +449,6 @@ class SolutionExplorer(PanelShell):
         self._root_path = resolved
         self.proxy_model.set_root_path(self._root_path)
         if same_root:
-            # NOTE: QFileSystemModel.setRootPath() with an unchanged path is
             try:
                 self.base_model.setRootPath("")
             except Exception:
@@ -509,7 +497,7 @@ class SolutionExplorer(PanelShell):
         """
         Synchronizes label views with current project location details.
         """
-        self._dir_label.setText(f"Workspace: {self._workspace_name()}")
+        self._dir_label.setText(f"{self._workspace_name()}")
 
     def _selected_selection(self) -> Optional[ExplorerSelection]:
         """Resolves active index references into complete path metrics data snapshots."""
@@ -803,7 +791,7 @@ class SolutionExplorer(PanelShell):
                 icon_path=icon_path,
                 tooltip=tooltip,
                 callback=callback,
-                icon_size=(17, 17),
+                icon_size=(16, 16),
             )
 
     def workspace_root(self) -> str:

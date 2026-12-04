@@ -223,9 +223,9 @@ Every key binding lives in one catalogue, loaded and validated by `editor/utils/
 | **Shell QSS** | `editor/qss/<theme>.qss` | The IDE chrome: window, bars, panels, menus, status bar. |
 | **Editor palette JSON** | `editor/Ironica/themes/<theme>.json` | Scintilla syntax colors for the code editor. |
 
-Both layers must exist for a theme to work. The 15 shipped themes are:
+Both layers must exist for a theme to work. The 12 shipped themes are:
 
-`acrylic`, `coffee_dark`, `coffee_light`, `dark`, `dark_hc`, `davy`, `light`, `light_hc`, `material_dark`, `material_light`, `monokai`, `moses`, `solarized_dark`, `solarized_light`, `tokyonight`
+`acrylic`, `dark`, `dark_hc`, `davy`, `light`, `light_hc`, `material_dark`, `material_light`, `monokai`, `moses`, `solarized_dark`, `solarized_light`
 
 Plus shell-only stylesheets: `startup_dark.qss`, `startup_light.qss`, `create_dialog.qss`.
 
@@ -242,6 +242,33 @@ EditorAPI._set_theme_by_name(name)
          ├─ _apply_custom_theme() → hero.set_theme(bg, fg, sel) + terminal.set_theme(...)
          └─ _retheme_editors() → RethemeEngine.apply_current(window)
 ```
+
+### 5.2a Chrome styles (`editor/base/chrome_style.py`)
+
+A theme may declare a **chrome style** in a QSS comment. `_apply_theme_content` reads it with
+`extract_chrome_style(qss)` and calls `apply_chrome_style(window, style)`, which forwards the style to
+every widget exposing `set_chrome_style(style)` (`title_bar`, `left_sidebar`, `right_sidebar`,
+`bottom_stripe`, `hero_window` → side stacks, every registered panel, every `DreamStudioIDETabBar`).
+A theme without the marker is `modern`; switching themes always re-applies, so every classic change
+is undone by a modern theme.
+
+| Style | Declared by | Layout |
+|---|---|---|
+| `modern` (default) | no marker | Icon sidebars, panel tab rows under each side stack, panel headers with 10 px margins, gradient title bar. |
+| `classic` | `/* @chrome-style: classic */` (every shipped theme) | 2020-era IntelliJ / Android Studio: captioned side stripes (`StripeButton`, left captions read bottom-to-top, right top-to-bottom), a bottom tool-window stripe (`ToolWindowStripe`, `editor/base/json/bottombar.json`) above the status bar, side-stack tab rows hidden, compact 26 px tool-window headers (`QWidget#PanelHeader`) with a "Hide" button, flush panel bodies, a flat title bar and a 3 px editor-tab underline. |
+
+Bar JSON keys used by the classic chrome:
+
+| Key | Meaning |
+|---|---|
+| `label` | Stripe caption (falls back to `tooltip`). |
+| `classic_hidden` | Hide the button in the classic chrome. Every left-stripe entry below the stretch (Quality, CodePush, Terminal, Python Console, Settings) moves to the bottom stripe, which reads: Terminal, Problems, Python Console, Quality, CodePush … Settings, Event Log. |
+| `tracks` | `"panel:<id>"` keeps the button checked while that side panel is visible; `"dock:<attr>"` (bottom stripe only) while that `UtilsContainer` page is shown. |
+
+> `PanelShell.set_chrome_style` captures each panel's own modern margins on the first switch and
+> restores them verbatim — subclasses that build their own frame (`SolutionExplorer`,
+> `GitVersionControl`, `PropertiesExplorer`, `TODOSearch`) keep their spacing. Panels added to a side
+> stack later inherit the stack's active style in `UtilityTabManager.add_panel`.
 
 ### 5.3 Theme token extraction
 
@@ -339,10 +366,16 @@ All 23 keys are required — a missing key means the token falls back to a hard-
 
 ### 6.5 A new theme
 
-1. `editor/qss/<name>.qss` — copy an existing theme and adjust the colors. **Keep the `QMainWindow, QWidget` and `UtilityTabBar::tab:selected` selectors.**
-2. `editor/Ironica/themes/<name>.json` — copy an existing palette.
+1. `editor/qss/<name>.qss` — copy `dark.qss` (the Darcula reference) and change only colour values, so the
+   theme keeps the `@chrome-style: classic` marker and every classic selector (`StripeButton`,
+   `ToolWindowStripe`, `QWidget#PanelHeader`, `QFrame#VerticalSidebar[side=…]`). **Keep the
+   `QMainWindow, QWidget` and `UtilityTabBar::tab:selected` selectors.** All shipped themes share
+   `dark.qss`'s structure exactly; only colours differ.
+2. `editor/Ironica/themes/<name>.json` — copy an existing palette. Every token category must differ from the
+   editor text colour and from the other categories (`tests/gui_qa_test/test_chrome_classic_style.py`).
 3. Add `_set_theme_<name>()` to `EditorAPI`.
-4. Add a `Change Theme` entry in `editor/base/json/optionbar.json`.
+4. Add the theme to the View › Themes submenu in `editor/base/json/menus.json` and to `THEMES` in
+   `editor/utils/tools/settings_dialog.py`.
 
 ---
 

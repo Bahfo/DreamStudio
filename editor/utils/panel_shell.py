@@ -6,6 +6,8 @@ Generic shell for sidebar-style panels with float/dock capability.
 
 from editor import *
 
+from editor.base.chrome_style import CHROME_CLASSIC, CHROME_MODERN
+
 
 class PanelShell(QWidget):
     """Generic shell for sidebar-style panels with float/dock capability.
@@ -35,10 +37,18 @@ class PanelShell(QWidget):
     CONTENT_MARGINS: tuple[int, int, int, int] = (10, 10, 10, 10)
     CONTENT_SPACING: int = 8
 
-    FLOAT_ICON = "🗖"
+    FLOAT_ICON = "▢"
     DOCK_ICON = "🗗"
     FLOAT_TOOLTIP = "Float Tool Window"
     DOCK_TOOLTIP = "Dock Tool Window"
+    CLOSE_ICON = "✕"
+
+    CLASSIC_CONTENT_MARGINS: tuple[int, int, int, int] = (0, 0, 0, 0)
+    CLASSIC_CONTENT_SPACING: int = 2
+    CLASSIC_HEADER_MARGINS: tuple[int, int, int, int] = (8, 0, 4, 0)
+    CLASSIC_ROW_INSET: int = 6
+    CLASSIC_HEADER_HEIGHT: int = 26
+    CLASSIC_HIDE_ICON = "—"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -57,6 +67,8 @@ class PanelShell(QWidget):
         self._float_window: Optional[QWidget] = None
         self._float_size: Optional[tuple[int, int]] = None
         self._dock_index: int = -1
+        self._chrome_style: str = CHROME_MODERN
+        self._modern_layout: Optional[tuple] = None
 
         self._build_shell()
 
@@ -144,9 +156,12 @@ class PanelShell(QWidget):
         return []
 
     def _build_header_row(self) -> None:
-        row = QHBoxLayout()
+        self._header = QWidget(self._frame)
+        self._header.setObjectName("PanelHeader")
+        row = QHBoxLayout(self._header)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
+        self._header_row = row
 
         self.title = QLabel(self.TITLE_TEXT)
         self.title.setObjectName(self.TITLE_OBJECT_NAME)
@@ -164,14 +179,90 @@ class PanelShell(QWidget):
         self.close_btn = QToolButton(self)
         self.close_btn.setObjectName("PanelCloseButton")
         self.close_btn.setToolTip("Close Panel")
-        self.close_btn.setText("✕")
+        self.close_btn.setText(self.CLOSE_ICON)
         self.close_btn.clicked.connect(self._on_close_clicked)
         row.addWidget(self.close_btn)
 
         for widget in self._header_right_widgets():
             row.addWidget(widget)
 
-        self._frame_layout.addLayout(row)
+        self._frame_layout.addWidget(self._header)
+
+    # ------------------------------------------------------------------
+    # Chrome style
+    # ------------------------------------------------------------------
+
+    @property
+    def chrome_style(self) -> str:
+        """Return the chrome style the panel is currently laid out for."""
+        return self._chrome_style
+
+    def set_chrome_style(self, style: str) -> None:
+        """Lay the panel out for the modern or the classic chrome.
+
+        The classic chrome turns the header into a compact IntelliJ-style tool-window title strip,
+        lets trees and tables run flush to the panel edges and replaces the close glyph with
+        "hide". The modern layout each panel was built with is captured on the first switch and
+        restored verbatim, so subclasses with their own margins keep them.
+
+        Args:
+            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+        """
+        classic = style == CHROME_CLASSIC
+        self._capture_modern_layout()
+        self._chrome_style = CHROME_CLASSIC if classic else CHROME_MODERN
+        frame_margins, frame_spacing, row_margins = self._modern_layout
+
+        if classic:
+            self._frame_layout.setContentsMargins(*self.CLASSIC_CONTENT_MARGINS)
+            self._frame_layout.setSpacing(self.CLASSIC_CONTENT_SPACING)
+            for row, margins in row_margins:
+                inset = self.CLASSIC_ROW_INSET
+                row.setContentsMargins(inset, margins[1], inset, margins[3])
+            self._header_row.setContentsMargins(*self.CLASSIC_HEADER_MARGINS)
+            self._header_row.setSpacing(2)
+            self._header.setFixedHeight(self.CLASSIC_HEADER_HEIGHT)
+            self.close_btn.setText(self.CLASSIC_HIDE_ICON)
+            self.close_btn.setToolTip("Hide")
+        else:
+            self._frame_layout.setContentsMargins(*frame_margins)
+            self._frame_layout.setSpacing(frame_spacing)
+            for row, margins in row_margins:
+                row.setContentsMargins(*margins)
+            self._header_row.setContentsMargins(0, 0, 0, 0)
+            self._header_row.setSpacing(6)
+            self._header.setMinimumHeight(0)
+            self._header.setMaximumHeight(QWIDGETSIZE_MAX)
+            self.close_btn.setText(self.CLOSE_ICON)
+            self.close_btn.setToolTip("Close Panel")
+
+        self._header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, classic)
+        for widget in (self, self._frame, self._header):
+            widget.setProperty("chrome", self._chrome_style)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+
+    def _capture_modern_layout(self) -> None:
+        """Remember the frame margins, spacing and sub-row margins the panel was built with."""
+        if self._modern_layout is not None:
+            return
+        margins = self._frame_layout.contentsMargins()
+        frame_margins = (
+            margins.left(),
+            margins.top(),
+            margins.right(),
+            margins.bottom(),
+        )
+        row_margins: list[tuple[QLayout, tuple[int, int, int, int]]] = []
+        for index in range(self._frame_layout.count()):
+            row = self._frame_layout.itemAt(index).layout()
+            if row is None:
+                continue
+            row_m = row.contentsMargins()
+            row_margins.append(
+                (row, (row_m.left(), row_m.top(), row_m.right(), row_m.bottom()))
+            )
+        self._modern_layout = (frame_margins, self._frame_layout.spacing(), row_margins)
 
     # ------------------------------------------------------------------
     # Float / dock
@@ -288,7 +379,9 @@ class PanelShell(QWidget):
             if sizes[self._splitter_index] < target:
                 center = splitter.widget(1)
                 center_min = center.minimumWidth() if center is not None else 0
-                delta = max(0, min(target - sizes[self._splitter_index], sizes[1] - center_min))
+                delta = max(
+                    0, min(target - sizes[self._splitter_index], sizes[1] - center_min)
+                )
                 if delta > 0:
                     sizes[1] -= delta
                     sizes[self._splitter_index] += delta
@@ -349,7 +442,9 @@ class PanelShell(QWidget):
     def _update_float_button(self, floating: bool) -> None:
         """Refresh the float button icon and tooltip for the current state."""
         self.undock_btn.setText(self.DOCK_ICON if floating else self.FLOAT_ICON)
-        self.undock_btn.setToolTip(self.DOCK_TOOLTIP if floating else self.FLOAT_TOOLTIP)
+        self.undock_btn.setToolTip(
+            self.DOCK_TOOLTIP if floating else self.FLOAT_TOOLTIP
+        )
 
     def _on_close_clicked(self) -> None:
         """Handle the header close button.
@@ -374,7 +469,11 @@ class PanelShell(QWidget):
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         """Catch close requests on the floating window and dock the panel."""
-        if obj is self._float_window and event.type() == QEvent.Type.Close and self._is_floating:
+        if (
+            obj is self._float_window
+            and event.type() == QEvent.Type.Close
+            and self._is_floating
+        ):
             self._dock_panel()
             return True
         return super().eventFilter(obj, event)

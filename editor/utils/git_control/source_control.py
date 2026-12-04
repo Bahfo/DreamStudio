@@ -279,16 +279,6 @@ class GitVersionControl(PanelShell):
         self._build_workspace_page()
         self._frame_layout.addWidget(self.view_stack)
 
-    def _header_right_widgets(self) -> list[QWidget]:
-        return [
-            ToolbarButton(
-                resource_path("editor/utils/explorer/assets/icons/dropdown.png"),
-                "Options",
-                (20, 20),
-                (15, 15),
-            ),
-        ]
-
     def _build_init_page(self) -> None:
         init_page = QWidget()
         layout = QVBoxLayout(init_page)
@@ -343,8 +333,7 @@ class GitVersionControl(PanelShell):
         self.commit_btn = QPushButton("Commit Changes")
         self.commit_btn.clicked.connect(self._do_commit)
 
-        self.commit_btn.setStyleSheet(
-            """
+        self.commit_btn.setStyleSheet("""
             QPushButton {
                 background-color: #0078d4;
                 color: white;
@@ -353,8 +342,7 @@ class GitVersionControl(PanelShell):
                 border-radius: 4px;}
             QPushButton:hover {background-color: #106ebe;}
             QPushButton:pressed {background-color: #005a9e;}
-        """
-        )
+        """)
 
         commit_side_layout.addWidget(self.commit_input, 1)
         commit_side_layout.addWidget(self.commit_btn, 0)

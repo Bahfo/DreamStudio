@@ -39,9 +39,22 @@ class TestResourceManager:
         manager = ResourceManager(base_dir=str(project_root))
         themes = manager.available_themes()
 
-        assert "dark" in themes
-        assert "light" in themes
-        assert "tokyonight" in themes
+        shipped = {
+            "acrylic",
+            "dark",
+            "dark_hc",
+            "davy",
+            "light",
+            "light_hc",
+            "material_dark",
+            "material_light",
+            "monokai",
+            "moses",
+            "solarized_dark",
+            "solarized_light",
+        }
+        assert shipped <= set(themes)
+        assert not {"coffee_dark", "coffee_light", "tokyonight"} & set(themes)
         assert len(themes) >= 14
 
     def test_get_icon_path_resolves_system_icon(self, project_root):

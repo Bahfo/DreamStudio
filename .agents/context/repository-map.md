@@ -156,7 +156,7 @@ Ordered phase pipeline defined in `bootstrap/manager.py:49-60`, implemented in `
 | `utils/` | `completion.py`, `minimap.py`, `folding.py`, `diagnostics_ruler.py`, `documentation_flayout.py`, `highlighting_api.py`, `hover_controller.py`, `debug_frame.py` | — |
 | `keywords/` | `bash.json`, `cmd.json`, `css.json`, `html.json`, `python.json`, `sql.json` | — |
 | `snippets/` | `html.json`, `python.json` | — |
-| `themes/` | 16 palette JSON files (`dark.json`, `light.json`, `tokyonight.json`, …) | — |
+| `themes/` | 13 palette JSON files (`dark.json`, `light.json`, `monokai.json`, …) | — |
 | `plugins/` | Language plugin framework — see §5.5 | — |
 
 ### 5.5 `editor/Ironica/plugins/` — Language Plugin Framework

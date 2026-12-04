@@ -1178,3 +1178,63 @@
 - **Console**: `tests/reports/runs/20261203T174604Z-ce19c0f-dirty/console.log`
 - **Summary**: `tests/reports/runs/20261203T174604Z-ce19c0f-dirty/summary.json`
 
+## 20261204T132229Z-822ea3c-dirty
+
+- **Timestamp**: 2026-12-04T13:22:29Z
+- **Suites**: bootstrap
+- **Git**: 822ea3c (dirty)
+- **Duration**: 3s
+- **Verdict**: PASSED
+- **Passed**: 52 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T132229Z-822ea3c-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T132229Z-822ea3c-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T132229Z-822ea3c-dirty/summary.json`
+
+## 20261204T132232Z-822ea3c-dirty
+
+- **Timestamp**: 2026-12-04T13:22:32Z
+- **Suites**: editor
+- **Git**: 822ea3c (dirty)
+- **Duration**: 32s
+- **Verdict**: FAILED
+- **Passed**: 130 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T132232Z-822ea3c-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T132232Z-822ea3c-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T132232Z-822ea3c-dirty/summary.json`
+
+## 20261204T132305Z-822ea3c-dirty
+
+- **Timestamp**: 2026-12-04T13:23:05Z
+- **Suites**: shortcuts
+- **Git**: 822ea3c (dirty)
+- **Duration**: 6s
+- **Verdict**: PASSED
+- **Passed**: 48 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T132305Z-822ea3c-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T132305Z-822ea3c-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T132305Z-822ea3c-dirty/summary.json`
+
+## 20261204T132311Z-822ea3c-dirty
+
+- **Timestamp**: 2026-12-04T13:23:11Z
+- **Suites**: gui_qa
+- **Git**: 822ea3c (dirty)
+- **Duration**: 303s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 160 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T132311Z-822ea3c-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T132311Z-822ea3c-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T132311Z-822ea3c-dirty/summary.json`
+
+## 20261204T132932Z-822ea3c-dirty
+
+- **Timestamp**: 2026-12-04T13:29:32Z
+- **Suites**: bootstrap
+- **Git**: 822ea3c (dirty)
+- **Duration**: 2s
+- **Verdict**: PASSED
+- **Passed**: 52 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T132932Z-822ea3c-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T132932Z-822ea3c-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T132932Z-822ea3c-dirty/summary.json`
+

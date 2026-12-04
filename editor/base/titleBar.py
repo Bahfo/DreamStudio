@@ -1,5 +1,6 @@
 from editor import *
 from editor.utils.resource_path import resource_path
+from editor.base.chrome_style import CHROME_CLASSIC
 
 from editor.utils.tools.commands_window import CommandWindow
 from editor.utils.shortcuts.manager import apply_action_shortcut
@@ -133,7 +134,8 @@ class DreamStudioTitleBar(QWidget):
         super().__init__(parent)
         self._title_parent = parent
         self.setObjectName("DreamStudioTitleBar")
-        self.setFixedHeight(40)
+        self._flat_fill = False
+        self.setFixedHeight(34)
         self.offset = None
         self.directory = directory
         self._menu_actions: dict[str, QAction] = {}
@@ -155,22 +157,20 @@ class DreamStudioTitleBar(QWidget):
         except Exception:
             pass
 
-        self.icon_btn = QPushButton("    DreamStudio")
+        self.icon_btn = QPushButton(" DreamStudio")
         self.icon_btn.setObjectName("iconButton")
         self.icon_btn.setIcon(QIcon(resource_path("assets/dreamStudio_icon.png")))
-        self.icon_btn.setIconSize(QSize(26, 26))
-        self.icon_btn.setFixedSize(120, 30)
+        self.icon_btn.setIconSize(QSize(24, 24))
+        self.icon_btn.setFixedSize(130, 24)
         self.icon_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         layout.addWidget(self.icon_btn)
 
         self.menubar = QMenuBar(self)
-        # NOTE: Preferred (not Minimum) lets narrow screens shrink the bar; QMenuBar then moves the
-        # menus that do not fit into its built-in extension button instead of widening the window.
         self.menubar.setSizePolicy(
             QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred
         )
         layout.addWidget(self.menubar)
-        layout.addSpacing(30)
+        layout.addSpacing(20)
 
         self._ide_search = QLineEdit()
         self._ide_search.setObjectName("DreamStudioTitleBarSearch")
@@ -196,7 +196,7 @@ class DreamStudioTitleBar(QWidget):
             color: #C9C9C9;
         }
         """)
-        self.free_trial_btn.setFixedSize(115, 25)
+        self.free_trial_btn.setFixedSize(115, 23)
         layout.addWidget(self.free_trial_btn)
         self.free_trial_btn.clicked.connect(self._title_parent._on_free_trial_click)
 
@@ -220,7 +220,7 @@ class DreamStudioTitleBar(QWidget):
             pass
 
     _TEXT_BUTTON_MIN_SIZES: dict[str, tuple[int, int]] = {
-        "icon_btn": (120, 30),
+        "icon_btn": (120, 25),
         "free_trial_btn": (115, 25),
     }
 
@@ -280,6 +280,12 @@ class DreamStudioTitleBar(QWidget):
             menu = self.menubar.addMenu(menu_name)
             menu.setObjectName("TitleBarMenu")
             self._build_menu_items(menu, items)
+
+            menu.setStyleSheet("""
+              QMenu { font-size: 13px; padding: 4px; border-radius: 0px;}
+              QMenu::item { padding: 6px 4px; min-height: 0px; }
+              QMenu::separator { height: 1px; margin: 2px 6px; }
+            """)
 
         for menu in self.menubar.findChildren(QMenu):
             try:
@@ -672,10 +678,19 @@ class DreamStudioTitleBar(QWidget):
                 self.sync_titlebar_state()
         return super().eventFilter(obj, event)
 
+    def set_chrome_style(self, style: str) -> None:
+        """Paint the title bar flat in the classic chrome and with the gradient in the modern one.
+
+        Args:
+            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+        """
+        self._flat_fill = style == CHROME_CLASSIC
+        self.update()
+
     def paintEvent(self, event):
         """Draw the title bar with a horizontal gradient derived from the stylesheet."""
         base = self._title_bar_base_color()
-        end = self._title_bar_gradient_end(base)
+        end = base if self._flat_fill else self._title_bar_gradient_end(base)
 
         painter = QPainter(self)
         gradient = QLinearGradient(0, 0, self.width(), 0)

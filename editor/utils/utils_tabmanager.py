@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from editor import *
 
+from editor.base.chrome_style import CHROME_CLASSIC
 from editor.widgets.QDreamTabEditor import DreamStudioIDETabBar
 
 
@@ -69,6 +70,7 @@ class UtilityTabManager(QWidget):
         super().__init__(parent)
         self.setObjectName("UtilityTabManager")
         self._panel_ids: list[str] = []
+        self._chrome_style: str = ""
 
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
@@ -90,12 +92,30 @@ class UtilityTabManager(QWidget):
             if widget is not None and hasattr(widget, "set_theme"):
                 widget.set_theme(bg, fg, sel)
 
+    def set_chrome_style(self, style: str) -> None:
+        """Lay the side stack out for the modern or the classic chrome.
+
+        The classic chrome switches tool windows from the sidebar stripes and names the active one
+        in its own header, so the bottom tab row is hidden; the tabs keep driving the stack.
+
+        Args:
+            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+        """
+        self._chrome_style = style
+        self._tab_bar.setVisible(style != CHROME_CLASSIC)
+        for i in range(self._stack.count()):
+            widget = self._stack.widget(i)
+            if widget is not None and hasattr(widget, "set_chrome_style"):
+                widget.set_chrome_style(style)
+
     def add_panel(self, panel_id: str, title: str, widget: QWidget) -> None:
         if panel_id in self._panel_ids:
             return
         self._panel_ids.append(panel_id)
         idx = self._tab_bar.addTab(title)
         self._stack.addWidget(widget)
+        if self._chrome_style and hasattr(widget, "set_chrome_style"):
+            widget.set_chrome_style(self._chrome_style)
 
         if hasattr(widget, "close_requested"):
             widget.close_requested.connect(

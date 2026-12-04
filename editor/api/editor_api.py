@@ -1,6 +1,7 @@
 from editor import *
 from editor.utils.resource_path import resource_path
 from editor.utils.theme import extract_qss_color as _shared_qss_color
+from editor.base.chrome_style import apply_chrome_style, extract_chrome_style
 
 from editor.utils.find_replace.find_replace import FindReplace
 from editor.terminal.PythonConsole.console import PythonShell
@@ -349,6 +350,8 @@ class EditorAPI:
         self.current_theme = (
             "dark" if QColor(self._qss_bg).lightness() < 128 else "light"
         )
+        self.chrome_style = extract_chrome_style(content)
+        apply_chrome_style(self, self.chrome_style)
         self._apply_custom_theme()
         self._retheme_editors()
 
@@ -380,9 +383,6 @@ class EditorAPI:
     def _set_theme_davy(self) -> None:
         self._set_theme_by_name("davy")
 
-    def _set_theme_tokyonight(self) -> None:
-        self._set_theme_by_name("tokyonight")
-
     def _set_theme_solarized_dark(self) -> None:
         self._set_theme_by_name("solarized_dark")
 
@@ -397,12 +397,6 @@ class EditorAPI:
 
     def _set_theme_light_hc(self) -> None:
         self._set_theme_by_name("light_hc")
-
-    def _set_theme_coffee_dark(self) -> None:
-        self._set_theme_by_name("coffee_dark")
-
-    def _set_theme_coffee_light(self) -> None:
-        self._set_theme_by_name("coffee_light")
 
     def _set_theme_material_dark(self) -> None:
         self._set_theme_by_name("material_dark")

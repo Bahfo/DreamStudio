@@ -40,8 +40,6 @@ SCREENSHOT_ROOT = PROJECT_ROOT / "docs" / "ui" / "screenshots"
 
 ALL_THEMES = (
     "acrylic",
-    "coffee_dark",
-    "coffee_light",
     "dark",
     "dark_hc",
     "davy",
@@ -53,7 +51,6 @@ ALL_THEMES = (
     "moses",
     "solarized_dark",
     "solarized_light",
-    "tokyonight",
 )
 
 ALL_SIZES = ((1366, 768), (1920, 1080))

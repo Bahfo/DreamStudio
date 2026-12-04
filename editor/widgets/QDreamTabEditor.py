@@ -9,6 +9,8 @@ from editor import *
 
 import math
 
+from editor.base.chrome_style import CHROME_CLASSIC
+
 logger = logging.getLogger(__name__)
 
 _FILE_ICON_CACHE: dict[str, QIcon] = {}
@@ -61,6 +63,7 @@ class DreamStudioIDETabBar(QTabBar):
     RIGHT_PADDING = 4
     DOT_RADIUS = 3
     TAB_HEIGHT = 32
+    CLASSIC_UNDERLINE_WIDTH = 3
 
     def __init__(self, _parent=None):
         super().__init__(_parent)
@@ -93,6 +96,7 @@ class DreamStudioIDETabBar(QTabBar):
         self._git_modified_color = QColor("#E58E3A")
         self._git_added_color = QColor("#73C991")
         self._vcs_index: dict = {}
+        self._underline_width = 0
 
         self.currentChanged.connect(self._on_current_changed)
         self._connect_git_status()
@@ -267,6 +271,19 @@ class DreamStudioIDETabBar(QTabBar):
 
     border_bottom = pyqtProperty(QColor, get_border_bottom, set_border_bottom)
 
+    def set_chrome_style(self, style: str) -> None:
+        """Switch the selected-tab marker between the modern line and the classic underline.
+
+        The classic chrome paints the thick, full-width underline of 2020-era IntelliJ editor tabs.
+
+        Args:
+            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+        """
+        self._underline_width = (
+            self.CLASSIC_UNDERLINE_WIDTH if style == CHROME_CLASSIC else 0
+        )
+        self.update()
+
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
         index = self.tabAt(event.position().toPoint())
@@ -399,7 +416,12 @@ class DreamStudioIDETabBar(QTabBar):
         pen.setWidth(2)
         painter.setPen(pen)
 
-        if selected:
+        if selected and self._underline_width > 0:
+            width = self._underline_width
+            painter.fillRect(
+                rect.left(), rect.bottom() - width + 1, rect.width(), width, border_color
+            )
+        elif selected:
             painter.drawLine(rect.left(), rect.bottom(), rect.right(), rect.bottom())
         else:
             painter.setPen(QPen(self.inactive_bg.lighter(110)))

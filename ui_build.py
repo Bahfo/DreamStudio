@@ -15,6 +15,7 @@ _GC_FREEZE_DELAY_MS = 2000
 from editor.base.statusBar import StatusBar
 from editor.base.optionsBar import OptionsMenu
 from editor.base.verticalBar import VerticalSidebar
+from editor.base.bottomStripe import ToolWindowStripe
 from editor.base.titleBar import DreamStudioTitleBar
 from editor.base.window_frame import (
     FramelessWindowController,
@@ -127,7 +128,7 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
         )
         self.hero_window = WorkspaceContainer(self)
         self.right_sidebar = VerticalSidebar(
-            self, resource_path("editor/base/json/rightbar.json")
+            self, resource_path("editor/base/json/rightbar.json"), side="right"
         )
 
         self.tab_editors = self.hero_window._text_editor_center.tabs
@@ -151,6 +152,8 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
     def _wire_sidebar_toggles(self) -> None:
         api = self.hero_window._vertical_menus_api
         api.panel_visibility_changed.connect(self._on_panel_visibility_changed)
+        self.left_sidebar.bind(api)
+        self.right_sidebar.bind(api)
 
     def _set_initial_workspace(self) -> None:
         root = self.currentDirectory
@@ -337,6 +340,13 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
         self.status_bar.checksBtn.clicked.connect(self._show_problem_checks)
         self.status_bar.terminalWindow.clicked.connect(self._open_native_terminal)
         self._bind_problem_counts()
+        self.bottom_stripe = ToolWindowStripe(
+            self, resource_path("editor/base/json/bottombar.json")
+        )
+        self.bottom_stripe.bind(
+            self.hero_window._lower_widget, self.hero_window._vertical_menus_api
+        )
+        main_layout.addWidget(self.bottom_stripe)
         main_layout.addWidget(self.status_bar)
 
     def _bind_problem_counts(self) -> None:
@@ -431,3 +441,10 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
 
         for notification in pending:
             self.toast_manager.show_notification(notification)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = DreamStudio()
+    window.show()
+    sys.exit(app.exec())

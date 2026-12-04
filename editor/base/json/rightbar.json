@@ -3,48 +3,57 @@
         "id":"btn",
         "icon_path":"assets/menus/info.png",
         "tooltip":"Toggle Properties",
-        "size":[40, 40],
-        "icon_size":[29, 29],
+        "tracks":"panel:properties",
+        "label":"Properties",
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": "_toggle_properties"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/docs.png",
         "tooltip":"TODOs Search",
-        "size":[40, 40],
-        "icon_size":[27, 27],
+        "tracks":"panel:todo_search",
+        "label":"TODO",
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": "_toggle_todo_search"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/browser.png",
         "tooltip":"Server Explorer",
-        "size":[40, 40],
-        "icon_size":[27, 27],
+        "tracks":"panel:server_explorer",
+        "label":"Servers",
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": "_toggle_server_explorer"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/database.png",
         "tooltip":"Databases",
-        "size":[40, 40],
-        "icon_size":[27, 27],
+        "label":"Database",
+        "size":[30, 30],
+        "icon_size":[26, 26],
         "callback": false
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/mobile.png",
         "tooltip":"Devices and Virtual Machines",
-        "size":[40, 40],
-        "icon_size":[28, 28],
+        "label":"Devices",
+        "size":[30, 30],
+        "icon_size":[25, 25],
         "callback": false
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/testing.png",
         "tooltip":"Unit Testing",
-        "size":[40, 40],
-        "icon_size":[26, 26],
+        "label":"Tests",
+        "size":[30, 30],
+        "icon_size":[24, 24],
         "callback": false
     }
 ]
