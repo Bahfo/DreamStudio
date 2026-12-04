@@ -73,7 +73,11 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
         """
         screen = self.screen() or QGuiApplication.primaryScreen()
         hero = getattr(self, "hero_window", None)
-        if screen is not None and hero is not None and hasattr(hero, "apply_screen_metrics"):
+        if (
+            screen is not None
+            and hero is not None
+            and hasattr(hero, "apply_screen_metrics")
+        ):
             try:
                 hero.apply_screen_metrics(screen.availableGeometry())
             except Exception as exc:
@@ -390,9 +394,6 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
 
     def _on_free_trial_click(self) -> None:
         self.hero_window._text_editor_center.tabs.open_free_trial_tab()
-
-    def _on_welcome_btn_click(self) -> None:
-        self.hero_window._text_editor_center.tabs.open_welcome_window()
 
     @pyqtSlot(object)
     def _on_notification_added(self, notification) -> None:

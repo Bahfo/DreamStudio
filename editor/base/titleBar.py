@@ -729,15 +729,3 @@ class DreamStudioTitleBar(QWidget):
         green = base.green() + int((255 - base.green()) * amount)
         blue = base.blue() + int((255 - base.blue()) * amount)
         return QColor(red, green, blue)
-
-    def show_welcome(self) -> None:
-        """Open the IDE welcome / start page tab."""
-        handler = getattr(self._title_parent, "show_welcome", None)
-        if callable(handler):
-            handler()
-            return
-
-        center = getattr(self._title_parent, "_text_editor_center", None)
-        tabs = getattr(center, "tabs", None)
-        if tabs is not None:
-            tabs.open_welcome_window()
