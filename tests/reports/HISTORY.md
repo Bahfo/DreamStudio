@@ -1334,3 +1334,51 @@
 - **Console**: `tests/reports/runs/20261204T144754Z-312bf92-dirty/console.log`
 - **Summary**: `tests/reports/runs/20261204T144754Z-312bf92-dirty/summary.json`
 
+## 20261204T214002Z-312bf92-dirty
+
+- **Timestamp**: 2026-12-04T21:40:02Z
+- **Suites**: gui_qa
+- **Git**: 30aa4d2 (dirty)
+- **Duration**: 768s
+- **Verdict**: FAILED
+- **Passed**: 600 | **Failed**: 11 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T214002Z-312bf92-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T214002Z-312bf92-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T214002Z-312bf92-dirty/summary.json`
+
+## 20261204T230237Z-30aa4d2-dirty
+
+- **Timestamp**: 2026-12-04T23:02:37Z
+- **Suites**: bootstrap, composer, cpp, editor, gui_qa, navigation, platform, python, shortcuts, terminal
+- **Git**: 30aa4d2 (dirty)
+- **Duration**: 203s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 724 | **Failed**: 5 | **Errors**: 8 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T230237Z-30aa4d2-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T230237Z-30aa4d2-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T230237Z-30aa4d2-dirty/summary.json`
+
+## 20261204T230733Z-30aa4d2-dirty
+
+- **Timestamp**: 2026-12-04T23:07:33Z
+- **Suites**: bootstrap, composer, cpp, editor, gui_qa, navigation, platform, python, shortcuts, terminal
+- **Git**: 30aa4d2 (dirty)
+- **Duration**: 853s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 1215 | **Failed**: 17 | **Errors**: 8 | **Skipped**: 2 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T230733Z-30aa4d2-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T230733Z-30aa4d2-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T230733Z-30aa4d2-dirty/summary.json`
+
+## 20261204T232454Z-30aa4d2-dirty
+
+- **Timestamp**: 2026-12-04T23:24:54Z
+- **Suites**: bootstrap, composer, cpp, editor, gui_qa, navigation, platform, python, shortcuts, terminal
+- **Git**: 30aa4d2 (dirty)
+- **Duration**: 853s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 1217 | **Failed**: 16 | **Errors**: 8 | **Skipped**: 2 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261204T232454Z-30aa4d2-dirty/report.md`
+- **Console**: `tests/reports/runs/20261204T232454Z-30aa4d2-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261204T232454Z-30aa4d2-dirty/summary.json`
+

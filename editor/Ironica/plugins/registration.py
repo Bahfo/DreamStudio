@@ -358,13 +358,25 @@ def _auto_discover() -> dict[str, Any]:
     return {"version": _PLUGINS_JSON_VERSION, "plugins": plugins}
 
 
+def _write_plugins_json(config: dict[str, Any]) -> None:
+    """Replace ``plugins.json`` atomically, so a crash mid-write never leaves a truncated file.
+
+    Args:
+        config: Plugins configuration to store.
+
+    Raises:
+        OSError: When the file cannot be written.
+    """
+    from editor.utils.io import save_json
+
+    save_json(str(_PLUGINS_JSON_PATH), config, indent=4)
+
+
 def _ensure_plugins_json() -> dict[str, Any]:
     """Auto-discover plugins and write ``plugins.json``."""
     config = _auto_discover()
     try:
-        _PLUGINS_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with open(_PLUGINS_JSON_PATH, "w", encoding="utf-8") as fh:
-            json.dump(config, fh, indent=4)
+        _write_plugins_json(config)
         logger.info(
             "Auto-generated plugins.json with %d languages",
             len(config.get("plugins", {})),
@@ -377,9 +389,7 @@ def _ensure_plugins_json() -> dict[str, Any]:
 def _persist_plugins_config(config: dict[str, Any]) -> None:
     """Write *config* to ``plugins.json`` on disk."""
     try:
-        _PLUGINS_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with open(_PLUGINS_JSON_PATH, "w", encoding="utf-8") as fh:
-            json.dump(config, fh, indent=4)
+        _write_plugins_json(config)
     except OSError as exc:
         logger.error("Failed to persist plugins.json: %s", exc)
 

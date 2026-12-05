@@ -403,6 +403,9 @@ class RunMenuController:
 
         try:
             started = workspace.open_command_session(argv, cwd=work_dir, name=name)
+        except ValueError as exc:
+            self._notify_error("Run", f"Cannot run this command in the terminal: {exc}")
+            return
         except (RuntimeError, OSError) as exc:
             self._notify_error("Run", f"Failed to start terminal session: {exc}")
             return

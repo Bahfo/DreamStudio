@@ -2468,9 +2468,29 @@ class CodeEditor(QsciScintilla):
             # Notify provider of successful save (for incremental indexing)
             self._notify_provider_file_saved(file_path)
             return True
-        except OSError as exc:
+        except (OSError, UnicodeError, ValueError) as exc:
             logger.error("Save failed for %s: %s", file_path, exc)
+            self._report_save_failure(file_path, exc)
             return False
+
+    @staticmethod
+    def _report_save_failure(file_path: str, exc: BaseException) -> None:
+        """Tell the user a save failed; the buffer stays modified so nothing is lost silently.
+
+        Args:
+            file_path: File that could not be written.
+            exc: The error raised while writing.
+        """
+        try:
+            from editor.utils.notifications.notification_manager import get_notification_manager
+
+            get_notification_manager().add_error(
+                "Save Failed",
+                f"Could not save {file_path}: {exc}. Your changes are still in the editor.",
+                "Editor",
+            )
+        except Exception as notify_exc:
+            logger.debug("Save-failure notification failed: %s", notify_exc)
 
     @property
     def document_format(self) -> DocumentFormat:

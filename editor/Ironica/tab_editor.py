@@ -87,7 +87,8 @@ class DreamTabbedEditor(QDreamTabEditor):
         self._corner_layout.setContentsMargins(0, 0, 0, 0)
         self._corner_layout.setSpacing(4)
 
-        self._preview_tabs: dict[str, int] = {}
+        # NOTE: previews are tracked by widget, not by tab index: indexes shift as other tabs close.
+        self._preview_tabs: dict[str, QWidget] = {}
         self._preview_button = QPushButton()
         self._preview_button.setIcon(QIcon(resource_path("assets/menus/browser.png")))
         self._preview_button.setIconSize(QSize(20, 20))
@@ -238,10 +239,6 @@ class DreamTabbedEditor(QDreamTabEditor):
                     if fp:
                         new_map[os.path.normpath(fp)] = i
             self.opened_files = new_map
-            for k in list(self._preview_tabs.keys()):
-                fp = k
-                if fp in self.opened_files:
-                    pass
         except Exception:
             pass
 
@@ -294,12 +291,14 @@ class DreamTabbedEditor(QDreamTabEditor):
             return
 
         norm_path = os.path.normcase(os.path.normpath(file_path))
-        if norm_path in self._preview_tabs:
-            existing = self._preview_tabs[norm_path]
-            if existing < self.count() and isinstance(
-                self.widget(existing), _webviewer_cls()
-            ):
-                self.setCurrentIndex(existing)
+        existing = self._preview_tabs.get(norm_path)
+        if existing is not None:
+            try:
+                existing_index = self.indexOf(existing)
+            except RuntimeError:
+                existing_index = -1
+            if existing_index >= 0:
+                self.setCurrentIndex(existing_index)
                 return
             del self._preview_tabs[norm_path]
 
@@ -309,14 +308,14 @@ class DreamTabbedEditor(QDreamTabEditor):
 
         index = self.addTab(preview, f"Preview: {file_name}")
         self.setCurrentIndex(index)
-        self._preview_tabs[norm_path] = index
+        self._preview_tabs[norm_path] = preview
         self._update_preview_button_visibility()
 
     def _on_preview_close_interceptor(self, index: int, editor) -> bool | None:
         """Clean up preview tracking when a preview tab is closed."""
         if isinstance(editor, _webviewer_cls()):
-            for path, preview_idx in list(self._preview_tabs.items()):
-                if preview_idx == index:
+            for path, preview in list(self._preview_tabs.items()):
+                if preview is editor:
                     del self._preview_tabs[path]
                     break
             self._update_preview_button_visibility()
@@ -1004,6 +1003,7 @@ class DreamTabbedEditor(QDreamTabEditor):
         try:
             saved = code_editor.save()
         except Exception:
+            logger.exception("Save failed for the active tab")
             saved = False
         if not saved:
             self.tabBar().rebuild_dirty_indices()
@@ -1025,6 +1025,7 @@ class DreamTabbedEditor(QDreamTabEditor):
         try:
             saved = code_editor.save_as()
         except Exception:
+            logger.exception("Save As failed for the active tab")
             saved = False
         if not saved:
             self.tabBar().rebuild_dirty_indices()
@@ -1065,7 +1066,7 @@ class DreamTabbedEditor(QDreamTabEditor):
                 try:
                     code_editor.save()
                 except Exception:
-                    logger.warning("Save-all failed for tab %d", i)
+                    logger.exception("Save-all failed for tab %d", i)
         self.tabBar().rebuild_dirty_indices()
 
     def return_file_info(self) -> None:

@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import itertools
 import select
-import tempfile
 import time
 
 from editor import *
 from editor.utils.platform_support import hidden_console_kwargs
 
 from editor.analysis.wire import (
-    SPILL_DIR_NAME as _SPILL_DIR_NAME,
     discard_spills as _wire_discard,
     resolve_spills as _wire_resolve,
+    spill_dir as _wire_spill_dir,
     spill_large_strings as _wire_spill,
 )
 
@@ -93,13 +92,8 @@ def write_frame(stream, payload) -> None:
 
 
 def _spill_dir() -> str:
-    """Return the temp directory for spilled sources, creating it."""
-    path = os.path.join(tempfile.gettempdir(), _SPILL_DIR_NAME)
-    try:
-        os.makedirs(path, exist_ok=True)
-    except OSError:
-        pass
-    return path
+    """Return this user's private folder for spilled sources (see ``wire.spill_dir``)."""
+    return _wire_spill_dir()
 
 
 def _cleanup_stale_spills(max_age_s: float = 3600.0) -> None:
@@ -115,6 +109,26 @@ def _cleanup_stale_spills(max_age_s: float = 3600.0) -> None:
                 pass
     except OSError:
         pass
+
+
+def _check_reply_matches(payload, response) -> None:
+    """Raise ``AnalysisProcessError`` unless *response* answers *payload*.
+
+    Every request is ``(kind, request_id, ...)`` and the server echoes ``request_id`` at index 1 of
+    its reply (also for errors), so a reply carrying another id is a stale answer to an earlier request.
+
+    Args:
+        payload: The request that was sent.
+        response: The reply that was read.
+    """
+    if not isinstance(payload, tuple) or len(payload) < 2 or payload[1] is None:
+        return
+    if not isinstance(response, (tuple, list)) or len(response) < 2:
+        raise AnalysisProcessError(f"malformed analysis reply: {response!r}")
+    if response[1] != payload[1]:
+        raise AnalysisProcessError(
+            f"analysis reply for request {response[1]!r} received for request {payload[1]!r}"
+        )
 
 
 def spill_large_strings(payload):
@@ -289,19 +303,16 @@ class AnalysisProcess:
                     packed, spilled = spill_large_strings(payload)
                 write_frame(proc.stdin, packed)
                 # NOTE: the lock is already held, so the read must be
-                return read_frame(proc.stdout, time.monotonic() + timeout)
+                response = read_frame(proc.stdout, time.monotonic() + timeout)
+                _check_reply_matches(payload, response)
+                return response
             except (BrokenPipeError, OSError, pickle.PickleError) as exc:
-                logger.warning(
-                    "Analysis subprocess IPC failed, resetting handle: %s", exc
-                )
-                if self._proc is not None:
-                    try:
-                        self._proc.kill()
-                    except Exception:
-                        pass
-                    self._proc = None
-                raise AnalysisProcessError(f"IPC communication failure: {exc}")
-            except AnalysisProcessError:
+                self._reset_process(f"IPC failed: {exc}")
+                raise AnalysisProcessError(f"IPC communication failure: {exc}") from exc
+            except AnalysisProcessError as exc:
+                # NOTE: after a timeout or a malformed frame the pipe may still hold (part of) a late
+                # reply; reusing it would hand that reply to the next request, so restart the child.
+                self._reset_process(str(exc))
                 raise
             finally:
                 if spilled:
@@ -309,6 +320,32 @@ class AnalysisProcess:
         finally:
             try:
                 self._pipe_lock.release()
+            except Exception:
+                pass
+
+    def _reset_process(self, reason: str) -> None:
+        """Kill the current child so the next request starts a fresh one with an empty pipe.
+
+        Args:
+            reason: Why the child is being replaced (logged).
+        """
+        proc = self._proc
+        self._proc = None
+        if proc is None:
+            return
+        logger.warning("Analysis subprocess reset (%s)", reason)
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=2)
+        except Exception:
+            pass
+        for pipe in (proc.stdin, proc.stdout):
+            try:
+                if pipe is not None:
+                    pipe.close()
             except Exception:
                 pass
 

@@ -10,7 +10,6 @@ from editor.terminal.Emulator.emulator import ShellEmulator, shell_name
 from editor.terminal.Emulator.terminal_display import TerminalDisplay
 
 import shlex
-import subprocess
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +17,47 @@ _RUN_COMMAND_DELAY_MS = 250
 
 
 _POWERSHELL_NAMES = frozenset({"powershell", "powershell.exe", "pwsh", "pwsh.exe"})
+
+
+#: Characters ``cmd.exe`` treats as operators unless they are inside double quotes.
+_CMD_QUOTE_TRIGGERS = frozenset(" \t&|<>()^,;=")
+
+#: Characters ``cmd.exe`` interprets even inside double quotes; such arguments cannot be passed safely.
+_CMD_FORBIDDEN = frozenset('%!"\r\n')
+
+
+def _cmd_argument(arg: str) -> str:
+    """Quote *arg* for an interactive ``cmd.exe`` line (MSVC ``CommandLineToArgvW`` rules).
+
+    Args:
+        arg: One program argument.
+
+    Returns:
+        *arg* unchanged when it holds no special characters, otherwise wrapped in double quotes.
+
+    Raises:
+        ValueError: When *arg* contains a character ``cmd.exe`` expands even inside quotes.
+    """
+    bad = sorted(_CMD_FORBIDDEN.intersection(arg))
+    if bad:
+        raise ValueError(f"cannot pass {arg!r} to cmd.exe safely (contains {''.join(bad)!r})")
+    if arg and not _CMD_QUOTE_TRIGGERS.intersection(arg):
+        return arg
+    trailing = len(arg) - len(arg.rstrip("\\"))
+    # NOTE: backslashes right before the closing quote must be doubled or they escape the quote.
+    return '"' + arg + "\\" * trailing + '"'
+
+
+def _powershell_argument(arg: str) -> str:
+    """Quote *arg* as a PowerShell single-quoted string, where ``$``, backticks and ``;`` are literal.
+
+    Args:
+        arg: One program argument.
+
+    Returns:
+        The argument in single quotes, with embedded single quotes doubled.
+    """
+    return "'" + arg.replace("'", "''") + "'"
 
 
 def format_command_line(
@@ -32,16 +72,18 @@ def format_command_line(
 
     Returns:
         A command line using POSIX quoting on Linux/macOS, ``cmd.exe`` quoting on Windows, and
-        PowerShell's call operator when the shell is PowerShell (a quoted program path is
-        otherwise parsed as a plain string there and not executed).
+        PowerShell single-quoted strings behind the call operator when the shell is PowerShell (a
+        quoted program path is otherwise parsed as a plain string there and not executed).
+
+    Raises:
+        ValueError: When an argument cannot be represented safely for ``cmd.exe``.
     """
     resolved = sys.platform if platform is None else platform
     if resolved != "win32":
         return shlex.join(argv)
-    line = subprocess.list2cmdline(argv)
     if shell_name(shell or "") in _POWERSHELL_NAMES:
-        return f"& {line}"
-    return line
+        return "& " + " ".join(_powershell_argument(arg) for arg in argv)
+    return " ".join(_cmd_argument(arg) for arg in argv)
 
 
 def submit_key(platform: str | None = None) -> str:

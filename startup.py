@@ -110,6 +110,11 @@ def _register_windows_app_id() -> None:
 
 
 def main() -> None:
+    from editor.utils.crash_guard import install as install_crash_guard
+
+    # NOTE: must run before Qt starts delivering slots; without it PyQt6 aborts on any uncaught error.
+    install_crash_guard()
+
     from PyQt6.QtCore import Qt
     from PyQt6.QtWidgets import QApplication
 
