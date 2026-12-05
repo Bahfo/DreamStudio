@@ -1,16 +1,16 @@
 {
-  "run_id": "20261203T120518Z-21590bf-dirty",
-  "timestamp": "2026-12-03T12:05:18Z",
+  "run_id": "20261205T090700Z-eb0925f-dirty",
+  "timestamp": "2026-12-05T09:07:00Z",
   "suites": [
     "editor"
   ],
-  "git_revision": "21590bf",
+  "git_revision": "eb0925f",
   "dirty": true,
-  "duration_seconds": 9,
+  "duration_seconds": 48,
   "exit_code": 1,
   "verdict": "FAILED",
   "counts": {
-    "passed": 98,
+    "passed": 183,
     "failed": 1,
     "skipped": 1,
     "blocked": 0,

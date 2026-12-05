@@ -149,8 +149,14 @@ class EditorAPI:
             SystemMonitor, "System Monitor"
         )
 
-    def _toggle_welcome_screen(self):
-        self.hero_window._text_editor_center._tabs.add_new_tab(IDEStartPage, "Welcome")
+    def _toggle_welcome_screen(self) -> None:
+        """Show the Welcome tab, focusing the existing one instead of opening a duplicate."""
+        tabs = self.hero_window._text_editor_center._tabs
+        for index in range(tabs.count()):
+            if isinstance(tabs.widget(index), IDEStartPage):
+                tabs.setCurrentIndex(index)
+                return
+        tabs.add_new_tab(IDEStartPage, "Welcome")
 
     def _toggle_python_console(self):
         self.hero_window._text_editor_center._tabs.add_new_tab(

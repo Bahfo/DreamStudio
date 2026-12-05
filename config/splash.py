@@ -1,17 +1,25 @@
-"""SplashController:"""
+"""
+(C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
+
+SplashController: the branded startup splash with a fade-in, a progress bar and a minimum visible
+duration, pinned to the centre of the screen it opens on.
+"""
 
 import logging
 import time
 import os
 
-from PyQt6.QtCore import Qt, QRectF
+from PyQt6.QtCore import QPoint, QRectF, Qt
 from PyQt6.QtGui import (
-    QFont,
     QColor,
+    QCursor,
+    QFont,
+    QGuiApplication,
     QImage,
     QPainter,
-    QPixmap,
     QPainterPath,
+    QPixmap,
+    QScreen,
 )
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QSplashScreen, QApplication
@@ -64,13 +72,59 @@ def _get_sans_font(
     return font
 
 
-def _render_pixmap(status_text: str, progress: float) -> QPixmap:
-    """Render the splash content onto a high-DPI-aware QPixmap."""
+def _target_screen() -> QScreen | None:
+    """Return the screen the splash belongs on.
 
-    app = QApplication.instance()
-    ratio = (
-        app.primaryScreen().devicePixelRatio() if app and app.primaryScreen() else 1.0
+    The screen under the mouse cursor is used (Qt's own splash convention, so the splash opens
+    where the user is looking), falling back to the primary screen.
+
+    Returns:
+        The target screen, or ``None`` when no screen is available.
+    """
+    try:
+        screen = QGuiApplication.screenAt(QCursor.pos())
+    except Exception:
+        screen = None
+    return screen or QGuiApplication.primaryScreen()
+
+
+def _centered_origin(screen: QScreen, width: int, height: int) -> QPoint:
+    """Return the top-left point that centres a *width* x *height* window on *screen*.
+
+    The usable area (``availableGeometry``) is used, so panels and taskbars do not push the
+    splash off centre.
+
+    Args:
+        screen: Screen to centre on.
+        width: Window width in logical pixels.
+        height: Window height in logical pixels.
+
+    Returns:
+        The window origin in global logical coordinates.
+    """
+    area = screen.availableGeometry()
+    return QPoint(
+        area.x() + (area.width() - width) // 2,
+        area.y() + (area.height() - height) // 2,
     )
+
+
+def _render_pixmap(
+    status_text: str, progress: float, ratio: float | None = None
+) -> QPixmap:
+    """Render the splash content onto a high-DPI-aware QPixmap.
+
+    Args:
+        status_text: Status line drawn above the progress bar.
+        progress: Progress bar fill in ``[0, 1]``.
+        ratio: Device pixel ratio; defaults to the target screen's ratio.
+
+    Returns:
+        The rendered pixmap.
+    """
+    if ratio is None:
+        screen = _target_screen()
+        ratio = screen.devicePixelRatio() if screen is not None else 1.0
 
     pixmap = QPixmap(int(_SPLASH_WIDTH * ratio), int(_SPLASH_HEIGHT * ratio))
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -134,7 +188,55 @@ def _with_opacity(source: QPixmap, opacity: float) -> QPixmap:
 
 
 class _ClickThroughSplash(QSplashScreen):
-    """Splash screen that ignores mouse clicks."""
+    """Splash screen that ignores mouse clicks and stays pinned to the centre of its screen.
+
+    ``QSplashScreen.setPixmap`` re-centres the window on the full screen geometry, so every pixmap
+    change (fade frames, status updates) is followed by re-pinning to the usable-area centre.
+
+    Attributes:
+        _pin_screen: Screen the splash is pinned to.
+    """
+
+    def __init__(self, pixmap: QPixmap, screen: QScreen | None = None) -> None:
+        """Create the splash for *pixmap* on *screen*.
+
+        Args:
+            pixmap: Initial splash pixmap.
+            screen: Screen to pin the splash to; ``None`` uses Qt's default.
+        """
+        self._pin_screen = screen
+        if screen is not None:
+            super().__init__(screen, pixmap)
+        else:
+            super().__init__(pixmap)
+        self.pin_to_center()
+
+    def pin_to_center(self) -> None:
+        """Move the splash to the centre of its screen's usable area."""
+        screen = self._pin_screen or self.screen() or QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        target = _centered_origin(screen, _SPLASH_WIDTH, _SPLASH_HEIGHT)
+        if self.pos() != target:
+            self.move(target)
+
+    def setPixmap(self, pixmap: QPixmap) -> None:
+        """Replace the pixmap without letting Qt move the splash off centre.
+
+        Args:
+            pixmap: New splash pixmap.
+        """
+        super().setPixmap(pixmap)
+        self.pin_to_center()
+
+    def showEvent(self, event) -> None:
+        """Re-pin once the native window exists, as the WM may have placed it.
+
+        Args:
+            event: The show event.
+        """
+        super().showEvent(event)
+        self.pin_to_center()
 
     def mousePressEvent(self, event) -> None:
         """Ignore mouse presses so a click cannot dismiss the splash."""
@@ -157,6 +259,7 @@ class SplashController:
         self._status_text = "Starting..."
         self._closed = False
         self._shown_at = 0.0
+        self._ratio: float | None = None
         logger.info("SplashController created")
 
     def set_step_count(self, count: int) -> None:
@@ -165,14 +268,23 @@ class SplashController:
 
     def show(self) -> None:
         """Display the splash screen with a fade-in animation."""
-        base = _render_pixmap(self._status_text, 0.0)
+        screen = _target_screen()
+        self._ratio = screen.devicePixelRatio() if screen is not None else 1.0
+        base = _render_pixmap(self._status_text, 0.0, self._ratio)
 
-        self._splash = _ClickThroughSplash(_with_opacity(base, 0.0))
+        self._splash = _ClickThroughSplash(_with_opacity(base, 0.0), screen)
+        # NOTE: The SplashScreen window type must be kept: without it the window manager treats
+        # the splash as a normal window and applies its own placement policy (cascade, under the
+        # cursor, ...), which is what left the splash off centre on some launches.
         self._splash.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
+            Qt.WindowType.SplashScreen
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
         )
         self._splash.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self._splash.pin_to_center()
         self._splash.show()
+        self._splash.pin_to_center()
         self._start_fade_in(base)
         self._shown_at = time.monotonic()
         logger.info("Splash screen shown")
@@ -229,7 +341,7 @@ class SplashController:
             if self._step_count > 0:
                 progress = self._current_step / self._step_count
 
-            pixmap = _render_pixmap(self._status_text, progress)
+            pixmap = _render_pixmap(self._status_text, progress, self._ratio)
             self._splash.setPixmap(pixmap)
             self._splash.repaint()
 

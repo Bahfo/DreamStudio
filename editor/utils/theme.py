@@ -27,6 +27,26 @@ def extract_qss_color(content: str, name: str) -> str:
     return match.group(1) if match else ""
 
 
+def extract_rule_value(content: str, selector_re: str, property_name: str) -> str:
+    """Return *property_name* from the first QSS rule whose selector matches *selector_re*.
+
+    Args:
+        content: QSS stylesheet text.
+        selector_re: Regular expression matching the full selector right before ``{``.
+        property_name: CSS property to read (e.g. ``background-color``).
+
+    Returns:
+        The property value (e.g. ``#365880`` or ``1px solid #4C708C``), or ``""`` when absent.
+    """
+    pattern = re.compile(
+        rf"(?:^|[}}\s]){selector_re}\s*\{{[^}}]*?(?<![-\w]){re.escape(property_name)}"
+        rf"\s*:\s*([^;}}]+)",
+        re.IGNORECASE | re.DOTALL,
+    )
+    match = pattern.search(content or "")
+    return match.group(1).strip() if match else ""
+
+
 def apply_theme(window, theme_name: str, content: str | None = None) -> str:
     """Apply *theme_name* QSS to *window* and sync derived state."""
     try:
