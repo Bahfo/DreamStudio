@@ -1,52 +1,140 @@
-/* DreamStudio solution start window - light theme. */
+/* ==========================================================================
+   DreamStudio Solution Start Window - Light
 
-QMainWindow#SolutionStartWindow {
-    background: #DFDFDF;
+   Mirrors the IDE's classic light theme (editor/qss/light.qss): the same
+   canvas, flat title bar, raised dialog buttons, accent and selection
+   colours, so the start window and the IDE read as one product.
+   ========================================================================== */
+
+/* ==========================================================================
+   Global Defaults (canvas / backdrop)
+   ========================================================================== */
+
+QMainWindow#SolutionStartWindow,
+QWidget#SolutionStartCentral,
+QStackedWidget#SolutionStack {
+    background-color: #F2F2F2;
+    color: #1E1E1E;
+    font-size: 12px;
 }
 
-QWidget#SolutionStartCentral {
-    background: #DFDFDF;
+QWidget {
+    color: #1E1E1E;
+    font-size: 12px;
 }
+
+QToolTip {
+    background-color: #F7F7F7;
+    color: #1E1E1E;
+    border: 1px solid #ADADAD;
+    border-radius: 0px;
+    padding: 4px 6px;
+    font-size: 12px;
+}
+
+QFrame {
+    background-color: transparent;
+    border: none;
+}
+
+QLabel {
+    color: #1E1E1E;
+    background: transparent;
+    font-size: 12px;
+}
+
+/* ==========================================================================
+   Title Bar (flat classic chrome, same as DreamStudioTitleBar)
+   ========================================================================== */
 
 QFrame#SolutionTopBar {
-    background: #DFDFDF;
+    background-color: #F2F2F2;
     border: none;
-    border-bottom: 1px solid #bcbcbc;
+    border-bottom: 1px solid #D1D1D1;
 }
 
+QFrame#SolutionTopBar QPushButton {
+    color: #000000;
+    background-color: transparent;
+    border: none;
+    border-radius: 3px;
+    padding: 0px 8px;
+    font-size: 12px;
+}
+
+QFrame#SolutionTopBar QPushButton:hover {
+    background-color: rgba(0, 0, 0, 0.08);
+}
+
+QFrame#SolutionTopBar QPushButton:pressed {
+    background-color: rgba(0, 0, 0, 0.14);
+}
+
+QFrame#SolutionTopBar QPushButton#SolutionIconButton,
+QFrame#SolutionTopBar QPushButton#SolutionIconButton:hover,
+QFrame#SolutionTopBar QPushButton#SolutionIconButton:pressed {
+    background: transparent;
+    border: none;
+    color: #000000;
+}
+
+QFrame#SolutionTopBar QPushButton#SolutionMinBtn,
+QFrame#SolutionTopBar QPushButton#SolutionCloseBtn {
+    padding: 0px;
+    font-size: 12px;
+}
+
+QFrame#SolutionTopBar QPushButton#SolutionCloseBtn:hover {
+    background-color: #E81123;
+    color: white;
+}
+
+QFrame#SolutionTopBar QLabel#SolutionSelectionHint {
+    color: #8A8A8A;
+}
+
+/* ==========================================================================
+   Typography
+   ========================================================================== */
+
 QLabel#SolutionBrandLabel {
-    color: #1E1E1E;
-    font-size: 30px;
-    font-weight: 600;
+    color: #000000;
+    font-size: 24px;
+    font-weight: 300;
 }
 
 QLabel#SolutionTitleLabel {
-    color: #1E1E1E;
-    font-size: 34px;
+    color: #000000;
+    font-size: 20px;
     font-weight: 300;
 }
 
 QLabel#SolutionSubtitleLabel {
-    color: #444444;
-    font-size: 20px;
-    font-weight: 400;
-}
-
-QLabel#SolutionHint {
-    color: #666666;
-    font-size: 13px;
-}
-
-QLabel#SolutionSelectionHint {
-    color: #666666;
-    font-size: 12px;
+    color: #1E1E1E;
+    font-size: 14px;
 }
 
 QLabel#SolutionSectionTitle {
-    color: #1E1E1E;
-    font-size: 18px;
-    font-weight: 500;
+    color: #000000;
+    font-size: 13px;
+    font-weight: bold;
 }
+
+QLabel#SolutionHint,
+QLabel#SolutionActionDesc,
+QLabel#SolutionSelectionHint {
+    color: #8A8A8A;
+    font-size: 12px;
+}
+
+QLabel#SolutionRecentPath {
+    color: #8A8A8A;
+    font-size: 11px;
+}
+
+/* ==========================================================================
+   Panels
+   ========================================================================== */
 
 QFrame#SolutionWelcomeActions {
     background: transparent;
@@ -55,145 +143,191 @@ QFrame#SolutionWelcomeActions {
 
 QFrame#SolutionRecentPanel,
 QFrame#SolutionLeftPanel {
-    background: #DFDFDF;
+    background-color: #F2F2F2;
     border: none;
+}
+
+QFrame#SolutionRecentPanel {
+    border-left: 1px solid #D1D1D1;
+    padding-left: 16px;
+}
+
+QFrame#SolutionLeftPanel {
+    border-right: 1px solid #D1D1D1;
+}
+
+/* ==========================================================================
+   Buttons
+   ========================================================================== */
+
+QPushButton, QToolButton {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    color: #1E1E1E;
+    padding: 4px 8px;
+}
+
+QPushButton:hover, QToolButton:hover {
+    background-color: #DFDFDF;
+    color: #000000;
+}
+
+QPushButton:pressed, QToolButton:pressed {
+    background-color: #CFCFCF;
+}
+
+QPushButton:disabled, QToolButton:disabled {
+    color: #A0A0A0;
 }
 
 QPushButton#SolutionPrimaryButton {
-    background: #4F46E5;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    padding: 10px 28px;
-    font-size: 14px;
+    background-color: #2675BF;
+    color: #FFFFFF;
+    border: 1px solid #1F62A3;
+    border-radius: 3px;
+    padding: 4px 14px;
+    font-size: 12px;
 }
 
 QPushButton#SolutionPrimaryButton:hover {
-    background: #5B5BD6;
+    background-color: #1F68AE;
+}
+
+QPushButton#SolutionPrimaryButton:pressed {
+    background-color: #1A5A99;
 }
 
 QPushButton#SolutionPrimaryButton:disabled {
-    background: #CCCCCC;
-    color: #888888;
+    background-color: #DFDFDF;
+    border: 1px solid #C4C4C4;
+    color: #A0A0A0;
 }
 
 QPushButton#SolutionGhostButton {
-    background: #FFFFFF;
+    background-color: #DFDFDF;
     color: #1E1E1E;
-    border: 1px solid #CCCCCC;
-    border-radius: 4px;
-    padding: 10px 18px;
-    font-size: 13px;
+    border: 1px solid #C4C4C4;
+    border-radius: 3px;
+    padding: 3px 12px;
+    font-size: 12px;
 }
 
 QPushButton#SolutionGhostButton:hover {
-    background: #EAEAEA;
-    border-color: #999999;
+    border: 1px solid #A8A8A8;
+    color: #000000;
+}
+
+QPushButton#SolutionGhostButton:pressed {
+    background-color: #CFCFCF;
 }
 
 QPushButton#SolutionLinkButton {
     background: transparent;
     border: none;
-    color: #0B5ED7;
-    font-size: 13px;
-    text-decoration: none;
+    color: #0066B8;
+    padding: 2px 4px;
+    font-size: 12px;
 }
 
 QPushButton#SolutionLinkButton:hover {
-    color: #084298;
+    background: transparent;
+    color: #1A7FD1;
     text-decoration: underline;
 }
 
 QPushButton#SolutionActionCard {
-    background: #FFFFFF;
-    color: #1E1E1E;
+    background-color: #FFFFFF;
+    color: #000000;
     text-align: left;
-    border: 1px solid #DDDDDD;
-    border-radius: 6px;
-    padding: 16px 18px;
-    font-size: 15px;
-    font-weight: 600;
+    border: 1px solid #C4C4C4;
+    border-radius: 3px;
+    padding: 12px 14px;
+    font-size: 13px;
 }
 
 QPushButton#SolutionActionCard:hover {
-    background: #EDEDF7;
-    border-color: #4F46E5;
+    background-color: #DFDFDF;
+    border: 1px solid #0066B8;
 }
 
-QPushButton#SolutionCloseBtn {
-    background: transparent;
-    color: #1E1E1E;
-    text-align: center;
-    border: none;
-    width: 30px;
-    height: 35px;
-    font-size: 14px;
+QPushButton#SolutionActionCard:pressed {
+    background-color: #CFCFCF;
 }
 
-QPushButton#SolutionCloseBtn:hover {
-    background: #b12828;
-    color: white;
+QPushButton#SolutionActionCard:focus {
+    border: 1px solid #87AFDA;
 }
 
-QPushButton#SolutionMinBtn {
-    background: transparent;
-    color: #1E1E1E;
-    text-align: center;
-    border: none;
-    width: 30px;
-    height: 35px;
-    font-size: 14px;
-}
+/* ==========================================================================
+   Input Controls
+   ========================================================================== */
 
-QPushButton#SolutionMinBtn:hover {
-    background: #17639d;
-    color: white;
-}
-
-QLabel#SolutionActionDesc {
-    color: #666666;
-    font-size: 12px;
-}
-
+QLineEdit,
 QLineEdit#SolutionSearchBox {
-    background: #DFDFDF;
+    background-color: #FFFFFF;
     color: #1E1E1E;
-    border: 1px solid #CCCCCC;
-    border-radius: 4px;
-    padding: 8px 12px;
-    font-size: 13px;
+    border: 1px solid #C4C4C4;
+    border-radius: 2px;
+    padding: 3px 6px;
+    font-size: 12px;
+    selection-background-color: #ADD6FF;
 }
 
+QLineEdit:focus,
 QLineEdit#SolutionSearchBox:focus {
-    border: 1px solid #4F46E5;
+    border: 1px solid #87AFDA;
+}
+
+QLineEdit::placeholder {
+    color: #8A8A8A;
+    font-style: italic;
 }
 
 QComboBox {
-    background: #DFDFDF;
+    background-color: #FFFFFF;
     color: #1E1E1E;
-    border: 1px solid #CCCCCC;
-    border-radius: 4px;
-    padding: 7px 10px;
-    font-size: 13px;
+    border: 1px solid #C4C4C4;
+    border-radius: 2px;
+    padding: 3px 6px;
+    font-size: 12px;
     min-height: 20px;
 }
 
 QComboBox:hover {
-    border-color: #999999;
+    border: 1px solid #A8A8A8;
 }
 
-QComboBox QAbstractItemView {
-    background: #DFDFDF;
-    color: #1E1E1E;
-    selection-background-color: #4F46E5;
-    selection-color: white;
+QComboBox:focus {
+    border: 1px solid #87AFDA;
 }
+
+QComboBox::drop-down {
+    border: none;
+    width: 16px;
+}
+
+QComboBox QAbstractItemView,
+QAbstractItemView {
+    background-color: #F2F2F2;
+    color: #1E1E1E;
+    border: 1px solid #C4C4C4;
+    selection-background-color: #2675BF;
+    selection-color: #FFFFFF;
+    outline: none;
+    padding: 4px;
+}
+
+/* ==========================================================================
+   Lists (recent solutions, recent templates, template picker)
+   ========================================================================== */
 
 QListWidget {
     background: transparent;
-    border: none;
     color: #1E1E1E;
-    font-size: 13px;
+    border: none;
+    font-size: 12px;
+    outline: none;
 }
 
 QListWidget::item {
@@ -202,18 +336,15 @@ QListWidget::item {
 }
 
 QListWidget::item:hover {
-    background: #EAEAEA;
+    background-color: #FFFFFF;
 }
 
 QListWidget::item:selected {
-    background: #E0E0F0;
-    color: #1E1E1E;
+    background-color: #ADD6FF;
+    color: #000000;
 }
 
-QWidget#SolutionRecentTemplateRow {
-    background: transparent;
-}
-
+QWidget#SolutionRecentTemplateRow,
 QLabel#SolutionRecentTemplateIcon {
     background: transparent;
 }
@@ -221,77 +352,99 @@ QLabel#SolutionRecentTemplateIcon {
 QLabel#SolutionRecentTemplateName {
     background: transparent;
     color: #1E1E1E;
-    font-size: 13px;
+    font-size: 12px;
 }
+
+/* ==========================================================================
+   Project Template Cards
+   ========================================================================== */
 
 QFrame#SolutionProjectCard {
     background: transparent;
-    border: none;
-    border-radius: 4px;
-}
-
-QFrame#SolutionProjectCard[selected="true"] {
-    background: #E0E0F0;
-    border: none;
+    border: 1px solid transparent;
+    border-radius: 3px;
 }
 
 QFrame#SolutionProjectCard:hover {
-    background: #EAEAEA;
+    background-color: #FFFFFF;
+}
+
+QFrame#SolutionProjectCard[selected="true"] {
+    background-color: #ADD6FF;
+    border: 1px solid #0066B8;
+}
+
+QFrame#SolutionProjectIconFrame,
+QLabel#SolutionProjectIcon {
+    background: transparent;
+    border: none;
 }
 
 QLabel#SolutionProjectName {
-    color: #1E1E1E;
-    font-size: 14px;
-    font-weight: 500;
+    color: #000000;
+    font-size: 13px;
+    font-weight: bold;
 }
 
 QLabel#SolutionProjectDescription {
-    color: #444444;
+    color: #616161;
     font-size: 12px;
 }
 
 QLabel#SolutionTagPill {
     background: transparent;
-    color: #444444;
-    border: 1px solid #AAAAAA;
-    border-radius: 9px;
-    padding: 2px 10px;
+    color: #616161;
+    border: 1px solid #C4C4C4;
+    border-radius: 3px;
+    padding: 1px 6px;
     font-size: 11px;
 }
 
 QLabel#SolutionLangBadge {
-    background: #E2E2E2;
-    color: #333333;
-    border-radius: 4px;
-    padding: 2px 8px;
+    background-color: #DFDFDF;
+    color: #1E1E1E;
+    border-radius: 3px;
+    padding: 1px 6px;
     font-size: 11px;
 }
 
-QLabel#SolutionRecentPath {
-    color: #666666;
-    font-size: 11px;
-}
-
-QFrame#SolutionProjectIconFrame {
-    background: transparent;
-    border: none;
-}
+/* ==========================================================================
+   Menus
+   ========================================================================== */
 
 QMenu {
-    background: #DFDFDF;
+    background-color: #F2F2F2;
     color: #1E1E1E;
-    border: 1px solid #CCCCCC;
+    border: 1px solid #C4C4C4;
+    border-radius: 0px;
+    padding: 2px 0px;
+    font-size: 12px;
 }
 
 QMenu::item {
     background: transparent;
-    padding: 6px 22px;
+    border: none;
+    padding: 4px 24px;
 }
 
 QMenu::item:selected {
-    background: #4F46E5;
-    color: white;
+    background: #2675BF;
+    color: #FFFFFF;
 }
+
+QMenu::item:disabled {
+    color: #8A8A8A;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: #C4C4C4;
+    margin: 3px 0px;
+}
+
+/* ==========================================================================
+   Scrollbars
+   ========================================================================== */
 
 QScrollBar:vertical,
 QScrollBar:horizontal {
@@ -301,17 +454,17 @@ QScrollBar:horizontal {
 }
 
 QScrollBar:vertical {
-    width: 10px;
+    width: 8px;
 }
 
 QScrollBar:horizontal {
-    height: 10px;
+    height: 8px;
 }
 
 QScrollBar::handle:vertical,
 QScrollBar::handle:horizontal {
-    background-color: rgba(160, 160, 160, 0.50);
-    border-radius: 5px;
+    background-color: rgba(0, 0, 0, 0.22);
+    border-radius: 0px;
 }
 
 QScrollBar::handle:vertical {
@@ -324,7 +477,7 @@ QScrollBar::handle:horizontal {
 
 QScrollBar::handle:vertical:hover,
 QScrollBar::handle:horizontal:hover {
-    background-color: #A0A0A0;
+    background-color: #B0B0B0;
 }
 
 QScrollBar::add-line:vertical,
@@ -345,10 +498,14 @@ QScrollBar::sub-page:horizontal {
     border: none;
 }
 
-QDialog {
-    background: #DFDFDF;
+/* ==========================================================================
+   Dialogs (create-solution, scaffold progress, message boxes)
+   ========================================================================== */
+
+QDialog,
+QMessageBox {
+    background-color: #F2F2F2;
     color: #1E1E1E;
-    border: 1px solid #CCCCCC;
 }
 
 QMessageBox QLabel {
@@ -356,70 +513,71 @@ QMessageBox QLabel {
     background: transparent;
 }
 
-QLabel#HeadingLabel {
-    color: #1E1E1E;
-    font-size: 18px;
-    font-weight: bold;
-    background: transparent;
-}
-
-QLabel#FieldLabel {
-    color: #444444;
-    font-size: 12px;
-    background: transparent;
-}
-
-QLabel#ProjectTypeLabel {
-    color: #1E1E1E;
+QLabel#HeadingLabel,
+QLabel#ScaffoldHeading {
+    color: #000000;
     font-size: 14px;
     font-weight: bold;
     background: transparent;
 }
 
-QLabel#DescriptionLabel {
-    color: #666666;
+QLabel#ProjectTypeLabel {
+    color: #000000;
+    font-size: 13px;
+    font-weight: bold;
+    background: transparent;
+}
+
+QLabel#FieldLabel,
+QLabel#DescriptionLabel,
+QLabel#ScaffoldStep {
+    color: #616161;
     font-size: 12px;
     background: transparent;
 }
 
-QDialog QLineEdit {
-    background: #DFDFDF;
-    color: #1E1E1E;
-    border: 1px solid #CCCCCC;
-    border-radius: 6px;
-    padding: 6px 8px;
-    font-size: 13px;
-}
-
-QDialog QLineEdit:focus {
-    border: 1px solid #4F46E5;
-}
-
-QDialog QLineEdit::placeholder {
-    color: #8A8A8A;
-}
-
 QDialog QPushButton {
-    background: #FFFFFF;
+    background-color: #DFDFDF;
     color: #1E1E1E;
-    border: 1px solid #CCCCCC;
-    border-radius: 6px;
-    padding: 7px 14px;
-    font-size: 13px;
+    border: 1px solid #C4C4C4;
+    border-radius: 3px;
+    padding: 4px 14px;
+    min-width: 64px;
 }
 
 QDialog QPushButton:hover {
-    background: #EAEAEA;
-    border-color: #999999;
+    border: 1px solid #A8A8A8;
 }
 
+QDialog QPushButton:pressed {
+    background-color: #CFCFCF;
+}
+
+QDialog QPushButton:focus {
+    border: 1px solid #87AFDA;
+}
+
+QDialog QPushButton:default,
 QDialog QPushButton#PrimaryButton {
-    background: #4F46E5;
-    color: white;
-    border: none;
-    font-weight: bold;
+    background-color: #2675BF;
+    color: #FFFFFF;
+    border: 1px solid #1F62A3;
 }
 
 QDialog QPushButton#PrimaryButton:hover {
-    background: #5B5BD6;
+    background-color: #1F68AE;
+}
+
+QProgressBar,
+QProgressBar#ScaffoldProgress {
+    background-color: #D6D6D6;
+    border: none;
+    border-radius: 3px;
+    color: #1E1E1E;
+    text-align: center;
+}
+
+QProgressBar::chunk {
+    background-color: #0066B8;
+    border-radius: 3px;
 }

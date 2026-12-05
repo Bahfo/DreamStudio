@@ -5,16 +5,17 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 
 ## Latest Run
 
-- **Run ID**: 20261204T232454Z-30aa4d2-dirty
-- **Timestamp**: 2026-12-04T23:24:54Z
+- **Run ID**: 20261205T090700Z-eb0925f-dirty
+- **Timestamp**: 2026-12-05T09:07:00Z
 - **Verdict**: FAILED
-- **Passed**: 166 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md)
+- **Passed**: 183 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261205T090700Z-eb0925f-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261205T090700Z-eb0925f-dirty | 2026-12-05T09:07:00Z | FAILED | 183 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261205T090700Z-eb0925f-dirty/report.md) |
 | 20261204T232454Z-30aa4d2-dirty | 2026-12-04T23:24:54Z | FAILED | 166 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md) |
 | 20261204T230733Z-30aa4d2-dirty | 2026-12-04T23:07:33Z | FAILED | 165 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T230733Z-30aa4d2-dirty/report.md) |
 | 20261204T230237Z-30aa4d2-dirty | 2026-12-04T23:02:37Z | FAILED | 163 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T230237Z-30aa4d2-dirty/report.md) |
@@ -65,6 +66,9 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 - **In scope**: `editor/Ironica/tab_editor.py` — tab lifecycle, dedup, close interceptors, fallback/binary editors
 - **In scope**: `editor/Ironica/api.py` — EditorAPI facade: clipboard, history, structure, existing navigation methods, folding, file ops
 - **In scope**: `editor/widgets/QDreamTabEditor.py` — dirty/read-only tab indicators
+- **In scope**: `editor/base/user/whats_new.py` — Welcome tab (`test_welcome_page_theme.py`): colours
+  taken from the active IDE theme, `apply_theme` re-theming, quick actions, release-notes loading,
+  single Welcome tab from the menu; `editor/utils/theme.py` `extract_rule_value`
 - **In scope**: `editor/analysis/diagnostic_store.py` — dirty/clean merge policy, live revision ordering
 - **In scope**: `editor/utils/git_control/status_service.py` — dirty-state scan requests (mocked boundary)
 - **Out of scope**: Visual syntax highlighting, minimap rendering, ghost-text folding, language providers

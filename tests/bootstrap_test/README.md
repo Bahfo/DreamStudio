@@ -5,16 +5,18 @@ Tests for the DreamStudio IDE startup kernel: phase pipeline, service registry, 
 
 ## Latest Run
 
-- **Run ID**: 20261204T232454Z-30aa4d2-dirty
-- **Timestamp**: 2026-12-04T23:24:54Z
+- **Run ID**: 20261205T090647Z-eb0925f-dirty
+- **Timestamp**: 2026-12-05T09:06:47Z
 - **Verdict**: PASSED
-- **Passed**: 60 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md)
+- **Passed**: 94 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- [Report](../reports/runs/20261205T090647Z-eb0925f-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261205T090647Z-eb0925f-dirty | 2026-12-05T09:06:47Z | PASSED | 94 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261205T090647Z-eb0925f-dirty/report.md) |
+| 20261205T090143Z-eb0925f-dirty | 2026-12-05T09:01:43Z | PASSED | 89 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261205T090143Z-eb0925f-dirty/report.md) |
 | 20261204T232454Z-30aa4d2-dirty | 2026-12-04T23:24:54Z | PASSED | 60 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md) |
 | 20261204T230733Z-30aa4d2-dirty | 2026-12-04T23:07:33Z | PASSED | 60 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T230733Z-30aa4d2-dirty/report.md) |
 | 20261204T230237Z-30aa4d2-dirty | 2026-12-04T23:02:37Z | PASSED | 60 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T230237Z-30aa4d2-dirty/report.md) |
@@ -48,6 +50,9 @@ Tests for the DreamStudio IDE startup kernel: phase pipeline, service registry, 
 - **In scope**: `config/` package (manager, phases, registry, config, resources, splash, recovery) — older docs call this the bootstrap package
 - **In scope**: `startup.py` entry point and `_reveal_result` logic
 - **In scope**: Service registry contract keys and phase context mutation
+- **In scope**: Solution start window theming (`test_start_window_theme.py`) — follows the IDE
+  dark/light boot theme, QSS parity with the IDE palette, toggle carried over to the IDE config,
+  IDE-style title bar geometry and drag
 - **Out of scope**: UI rendering, editor initialization, plugin loading (separate suites)
 - **Known limitations**: Full startup requires a Qt event loop; orchestration and phase contracts are tested in isolation
 - **Manual verification needed**: Splash screen visual, recovery window rendering

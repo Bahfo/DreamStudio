@@ -21,7 +21,15 @@ from editor.utils.solution.solution_marker import (
     is_solution_dir,
     read_solution,
 )
-from editor.utils.solution.theme import center_on_screen, load_startup_qss
+from editor.base.window_frame import prefers_system_move, start_system_move
+from editor.utils.resource_path import resource_path
+from editor.utils.solution.theme import (
+    center_on_screen,
+    configured_font_family,
+    load_startup_qss,
+    persist_ide_theme_mode,
+    resolve_ide_theme_mode,
+)
 
 _START_WINDOW_TITLE = "Welcome to DreamStudio"
 
@@ -34,6 +42,78 @@ _ALL_TYPES = "All project types"
 
 _FADE_OUT_MS = 150
 _FADE_IN_MS = 150
+
+_TITLE_BAR_HEIGHT = 34
+_CONTROL_BUTTON_SIZE = (40, 30)
+_APP_ICON = "assets/dreamStudio_icon.png"
+
+_THEME_TOGGLE_TEXT = {
+    "dark": "Light Theme",
+    "light": "Dark Theme",
+}
+
+
+class _StartTitleBar(QFrame):
+    """Flat title bar of the start window, built like the IDE's ``DreamStudioTitleBar``.
+
+    Dragging it moves the frameless start window; on Wayland and Windows the move is handed to the
+    window manager, exactly as the main window's title bar does.
+
+    Attributes:
+        _drag_offset: Cursor offset from the window origin while a manual drag is active.
+    """
+
+    def __init__(self, parent: QWidget) -> None:
+        """Create the bar.
+
+        Args:
+            parent: The start window that owns the bar.
+        """
+        super().__init__(parent)
+        self._drag_offset: QPoint | None = None
+        self.setObjectName("SolutionTopBar")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setFixedHeight(_TITLE_BAR_HEIGHT)
+
+    def mousePressEvent(self, event) -> None:
+        """Start a window drag on a left click.
+
+        Args:
+            event: The mouse press event.
+        """
+        if event.button() == Qt.MouseButton.LeftButton:
+            win = self.window()
+            if prefers_system_move() and start_system_move(win):
+                self._drag_offset = None
+            else:
+                self._drag_offset = event.globalPosition().toPoint() - win.pos()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        """Move the window while a manual drag is active.
+
+        Args:
+            event: The mouse move event.
+        """
+        if (
+            self._drag_offset is not None
+            and event.buttons() & Qt.MouseButton.LeftButton
+        ):
+            self.window().move(event.globalPosition().toPoint() - self._drag_offset)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        """End any manual drag.
+
+        Args:
+            event: The mouse release event.
+        """
+        self._drag_offset = None
+        super().mouseReleaseEvent(event)
 
 
 class SolutionStartWindow(QMainWindow):
@@ -53,7 +133,7 @@ class SolutionStartWindow(QMainWindow):
         self._project_cards: list[ProjectCard] = []
         self._project_items: list[QListWidgetItem] = []
         self._selected_project_entry: dict = {}
-        self._theme_mode = "dark"
+        self._theme_mode = resolve_ide_theme_mode(registry)
         self._page_anim: QPropertyAnimation | None = None
         self._pending_page: int = -1
 
@@ -98,15 +178,25 @@ class SolutionStartWindow(QMainWindow):
         root.addWidget(self._stack, 1)
 
     def _build_topbar(self) -> QWidget:
-        """Build the slim bar with back navigation and theme toggle."""
-        bar = QFrame(self)
-        bar.setObjectName("SolutionTopBar")
-        bar.setFrameShape(QFrame.Shape.NoFrame)
-        bar.setFixedHeight(46)
+        """Build the title bar: app icon, back navigation, theme toggle and window controls.
+
+        Returns:
+            The title bar widget.
+        """
+        bar = _StartTitleBar(self)
 
         layout = QHBoxLayout(bar)
-        layout.setContentsMargins(16, 6, 16, 6)
-        layout.setSpacing(8)
+        layout.setContentsMargins(10, 0, 10, 0)
+        layout.setSpacing(10)
+        layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+
+        self._icon_btn = QPushButton(" DreamStudio", bar)
+        self._icon_btn.setObjectName("SolutionIconButton")
+        self._icon_btn.setIcon(QIcon(resource_path(_APP_ICON)))
+        self._icon_btn.setIconSize(QSize(20, 20))
+        self._icon_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._icon_btn.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        layout.addWidget(self._icon_btn)
 
         self._back_btn = QPushButton("← Back", bar)
         self._back_btn.setObjectName("SolutionLinkButton")
@@ -121,25 +211,52 @@ class SolutionStartWindow(QMainWindow):
         hint.setObjectName("SolutionSelectionHint")
         layout.addWidget(hint)
 
-        self._theme_toggle = QPushButton("◐ Light theme", bar)
+        self._theme_toggle = QPushButton(_THEME_TOGGLE_TEXT["dark"], bar)
         self._theme_toggle.setObjectName("SolutionGhostButton")
         self._theme_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._theme_toggle.setToolTip("Switch the DreamStudio theme")
         self._theme_toggle.clicked.connect(self.toggle_theme)
         layout.addWidget(self._theme_toggle)
 
-        layout.addSpacing(50)
+        layout.addSpacing(12)
 
-        self._minimize_btn = QPushButton("—")
-        self._minimize_btn.setObjectName("SolutionMinBtn")
-        self._minimize_btn.clicked.connect(self.showMinimized)
-        layout.addWidget(self._minimize_btn)
-
-        self._close_btn = QPushButton("✕")
-        self._close_btn.setObjectName("SolutionCloseBtn")
-        self._close_btn.clicked.connect(self.close)
-        layout.addWidget(self._close_btn)
+        self._minimize_btn = self._build_control_button(
+            "—", "SolutionMinBtn", self.showMinimized, bar, layout
+        )
+        self._close_btn = self._build_control_button(
+            "✕", "SolutionCloseBtn", self.close, bar, layout
+        )
 
         return bar
+
+    @staticmethod
+    def _build_control_button(
+        text: str,
+        name: str,
+        callback,
+        parent: QWidget,
+        layout: QHBoxLayout,
+    ) -> QPushButton:
+        """Create a window-control button sized like the IDE title bar's controls.
+
+        Args:
+            text: Glyph shown on the button.
+            name: Object name used by the stylesheet.
+            callback: Slot called when the button is clicked.
+            parent: Parent widget.
+            layout: Layout the button is appended to.
+
+        Returns:
+            The created button.
+        """
+        button = QPushButton(text, parent)
+        button.setObjectName(name)
+        button.setFixedSize(*_CONTROL_BUTTON_SIZE)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.clicked.connect(callback)
+        layout.addWidget(button)
+        return button
 
     def _build_welcome_page(self) -> QWidget:
         """Build the Visual-Studio-like first screen."""
@@ -385,12 +502,11 @@ class SolutionStartWindow(QMainWindow):
         return page
 
     def _apply_local_theme(self) -> None:
-        """Apply the active standalone QSS file and refresh card highlights."""
-        self.setStyleSheet(load_startup_qss(self._theme_mode))
-        if self._theme_mode == "light":
-            self._theme_toggle.setText("◑ Dark theme")
-        else:
-            self._theme_toggle.setText("◐ Light theme")
+        """Apply the start-window QSS matching the IDE theme and refresh card highlights."""
+        self.setStyleSheet(
+            load_startup_qss(self._theme_mode, configured_font_family(self._registry))
+        )
+        self._theme_toggle.setText(_THEME_TOGGLE_TEXT[self._theme_mode])
 
         for card in self._project_cards:
             card.refresh_text(
@@ -398,8 +514,13 @@ class SolutionStartWindow(QMainWindow):
             )
 
     def toggle_theme(self) -> None:
-        """Toggle between the dark and light start-window themes."""
+        """Switch between the dark and light themes for the start window and the IDE.
+
+        The choice is written to the IDE configuration so the main window opens with the same
+        theme the start window shows.
+        """
         self._theme_mode = "light" if self._theme_mode == "dark" else "dark"
+        persist_ide_theme_mode(self._registry, self._theme_mode)
         self._apply_local_theme()
 
     def show_welcome(self, _checked: bool = False, animated: bool = True) -> None:
