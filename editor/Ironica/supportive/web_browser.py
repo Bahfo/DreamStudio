@@ -5,6 +5,7 @@ Embedded browser widget for rendering HTML file previews inside DreamStudio tabs
 
 from editor import *
 from editor.utils.resource_path import resource_path
+from PyQt6.QtWebEngineCore import QWebEngineSettings
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 _BTN_STYLE = (
@@ -12,6 +13,29 @@ _BTN_STYLE = (
     "border: none; border-radius: 4px; }"
     "QPushButton:hover { background: rgba(128,128,128,90); }"
 )
+
+
+def harden_preview_settings(settings: QWebEngineSettings) -> None:
+    """Restrict what previewed HTML may do; workspace HTML is untrusted content.
+
+    A ``file://`` page may still load its own relative images, styles and scripts, but it can no longer
+    read other local files through ``fetch``/``XMLHttpRequest`` or open windows, use plugins or touch
+    the clipboard.
+
+    Args:
+        settings: Settings of the preview page.
+    """
+    attribute = QWebEngineSettings.WebAttribute
+    for name, enabled in (
+        (attribute.LocalContentCanAccessFileUrls, False),
+        (attribute.LocalContentCanAccessRemoteUrls, False),
+        (attribute.AllowRunningInsecureContent, False),
+        (attribute.PluginsEnabled, False),
+        (attribute.JavascriptCanOpenWindows, False),
+        (attribute.JavascriptCanAccessClipboard, False),
+        (attribute.JavascriptCanPaste, False),
+    ):
+        settings.setAttribute(name, enabled)
 
 
 class WebViewer(QWidget):
@@ -66,6 +90,8 @@ class WebViewer(QWidget):
         root.addLayout(top_bar)
 
         self.browser = QWebEngineView(self)
+        # NOTE: Qt 6's default profile is off-the-record, so previews leave no cookies or cache behind.
+        harden_preview_settings(self.browser.page().settings())
         root.addWidget(self.browser)
 
         self.browser.loadFinished.connect(self._update_nav_buttons)
@@ -98,8 +124,12 @@ class WebViewer(QWidget):
         else:
             self.browser.setUrl(QUrl(file_path))
 
-    def load_html_code(
-        self, html_content: str, base_url: str = "http://localhost/"
-    ) -> None:
-        """Render a raw HTML string inside the browser widget."""
-        self.browser.setHtml(html_content, QUrl(base_url))
+    def load_html_code(self, html_content: str, base_url: str = "") -> None:
+        """Render a raw HTML string inside the browser widget.
+
+        Args:
+            html_content: Markup to render.
+            base_url: Base for relative links; empty (no origin) by default so the markup is never
+                treated as same-origin with a local web service.
+        """
+        self.browser.setHtml(html_content, QUrl(base_url) if base_url else QUrl())

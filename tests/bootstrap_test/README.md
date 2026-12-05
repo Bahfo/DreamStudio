@@ -5,16 +5,19 @@ Tests for the DreamStudio IDE startup kernel: phase pipeline, service registry, 
 
 ## Latest Run
 
-- **Run ID**: 20261204T134636Z-312bf92-dirty
-- **Timestamp**: 2026-12-04T13:46:36Z
+- **Run ID**: 20261204T232454Z-30aa4d2-dirty
+- **Timestamp**: 2026-12-04T23:24:54Z
 - **Verdict**: PASSED
-- **Passed**: 52 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261204T134636Z-312bf92-dirty/report.md)
+- **Passed**: 60 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261204T232454Z-30aa4d2-dirty | 2026-12-04T23:24:54Z | PASSED | 60 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md) |
+| 20261204T230733Z-30aa4d2-dirty | 2026-12-04T23:07:33Z | PASSED | 60 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T230733Z-30aa4d2-dirty/report.md) |
+| 20261204T230237Z-30aa4d2-dirty | 2026-12-04T23:02:37Z | PASSED | 60 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T230237Z-30aa4d2-dirty/report.md) |
 | 20261204T134636Z-312bf92-dirty | 2026-12-04T13:46:36Z | PASSED | 52 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T134636Z-312bf92-dirty/report.md) |
 | 20261204T132932Z-822ea3c-dirty | 2026-12-04T13:29:32Z | PASSED | 52 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T132932Z-822ea3c-dirty/report.md) |
 | 20261204T132229Z-822ea3c-dirty | 2026-12-04T13:22:29Z | PASSED | 52 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T132229Z-822ea3c-dirty/report.md) |

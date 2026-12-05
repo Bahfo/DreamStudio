@@ -428,6 +428,11 @@
       "action": "set_format_code"
     },
     {
+      "text": "Reconfigure CMake Project",
+      "icon": null,
+      "action": "set_reconfigure_cmake"
+    },
+    {
       "text": "Minify Code in Current File",
       "icon": null,
       "action": "generic_callback"

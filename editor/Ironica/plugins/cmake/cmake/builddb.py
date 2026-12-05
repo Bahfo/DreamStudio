@@ -11,7 +11,10 @@ import os
 import shlex
 import shutil
 import subprocess
+import threading
 import time
+from pathlib import Path
+
 from editor.utils.platform_support import hidden_console_kwargs
 
 logger = logging.getLogger("DreamStudio.CMake.BuildDB")
@@ -44,6 +47,87 @@ _CACHE_SECONDS = 5.0
 _build_cache: dict = {}
 _entries_cache: dict = {}
 _reconfigure_state: dict = {}
+
+#: File name of the per-user list of CMake projects the user allowed to be reconfigured automatically.
+_TRUST_FILE_NAME = "cmake_trusted_roots.json"
+
+_trust_lock = threading.Lock()
+_untrusted_notified: set = set()
+
+
+def _trust_file() -> Path:
+    """Return the per-user trust list (``$DREAMSTUDIO_HOME`` or ``~/.dreamstudio``, ``settings/``)."""
+    home = os.environ.get("DREAMSTUDIO_HOME")
+    base = Path(home).expanduser() if home else Path.home() / ".dreamstudio"
+    return base / "settings" / _TRUST_FILE_NAME
+
+
+def _root_key(cmake_root: str) -> str:
+    """Return the normalised key a CMake project directory is trusted under."""
+    return os.path.normcase(os.path.realpath(cmake_root))
+
+
+def _load_trusted_roots() -> set:
+    """Return the set of trusted CMake project directories (empty when none or unreadable)."""
+    try:
+        with open(_trust_file(), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return set()
+    roots = data.get("roots") if isinstance(data, dict) else None
+    return {str(item) for item in roots} if isinstance(roots, list) else set()
+
+
+def is_reconfigure_trusted(cmake_root: str) -> bool:
+    """Return ``True`` when the user allowed *cmake_root* to be reconfigured automatically.
+
+    Configuring a CMake project runs its scripts (``execute_process`` and friends), so the background
+    indexer only does it for projects the user approved.
+
+    Args:
+        cmake_root: Directory containing the top-level ``CMakeLists.txt``.
+
+    Returns:
+        Whether automatic reconfiguration is allowed.
+    """
+    with _trust_lock:
+        return _root_key(cmake_root) in _load_trusted_roots()
+
+
+def trust_reconfigure(cmake_root: str) -> None:
+    """Allow automatic reconfiguration of *cmake_root* from now on (persisted per user).
+
+    Args:
+        cmake_root: Directory containing the top-level ``CMakeLists.txt``.
+    """
+    from editor.utils.io import save_json
+
+    with _trust_lock:
+        roots = _load_trusted_roots()
+        roots.add(_root_key(cmake_root))
+        save_json(str(_trust_file()), {"roots": sorted(roots)}, indent=2)
+        _untrusted_notified.discard(_root_key(cmake_root))
+
+
+def _notify_untrusted(cmake_root: str) -> None:
+    """Tell the user once per session that *cmake_root* needs an explicit reconfigure."""
+    key = _root_key(cmake_root)
+    with _trust_lock:
+        if key in _untrusted_notified:
+            return
+        _untrusted_notified.add(key)
+    logger.info("CMake reconfigure of %s skipped: project not trusted", cmake_root)
+    try:
+        from editor.utils.notifications.notification_manager import get_notification_manager
+
+        get_notification_manager().add_info(
+            "CMake Configuration Out of Date",
+            f"IntelliSense data for {cmake_root} is older than its CMake files. Use "
+            "Code > Reconfigure CMake Project to refresh it; this runs the project's CMake scripts.",
+            "C++",
+        )
+    except Exception as exc:
+        logger.debug("CMake trust notification failed: %s", exc)
 
 
 def _skip_directory(name: str) -> bool:
@@ -138,15 +222,23 @@ def _newest_cmake_mtime(cmake_root: str) -> float:
     return newest
 
 
-def ensure_compile_commands(cmake_root: str, build_dir: str) -> str | None:
+def ensure_compile_commands(
+    cmake_root: str, build_dir: str, allow_reconfigure: bool | None = None
+) -> str | None:
     """Ensure ``build_dir`` has a fresh ``compile_commands.json``.
 
     Reconfigures the existing build tree with ``CMAKE_EXPORT_COMPILE_COMMANDS``
     when the database is missing or older than the project's CMake scripts.
+    Reconfiguring runs the project's CMake code, so it only happens when the
+    caller allows it explicitly or the user trusted the project; otherwise the
+    user is told once and the existing database (if any) is used.
 
     Args:
         cmake_root: Directory containing the top-level ``CMakeLists.txt``.
         build_dir: Configured CMake build directory.
+        allow_reconfigure: ``True`` for an explicit user request (also skips the
+            retry cool-down), ``False`` to never reconfigure, ``None`` to follow
+            the user's trust list.
 
     Returns:
         Path to ``compile_commands.json``, or ``None`` when unavailable.
@@ -158,12 +250,20 @@ def ensure_compile_commands(cmake_root: str, build_dir: str) -> str | None:
             fresh = os.path.getmtime(database) >= _newest_cmake_mtime(cmake_root)
         except OSError:
             fresh = False
-    if fresh:
+    explicit = allow_reconfigure is True
+    if fresh and not explicit:
         return database
+
+    if allow_reconfigure is None:
+        if not is_reconfigure_trusted(cmake_root):
+            _notify_untrusted(cmake_root)
+            return database if os.path.isfile(database) else None
+    elif not allow_reconfigure:
+        return database if os.path.isfile(database) else None
 
     now = time.monotonic()
     last_attempt = _reconfigure_state.get(build_dir, 0.0)
-    if now - last_attempt < _RECONFIGURE_COOLDOWN:
+    if not explicit and now - last_attempt < _RECONFIGURE_COOLDOWN:
         return database if os.path.isfile(database) else None
     _reconfigure_state[build_dir] = now
 
@@ -261,3 +361,40 @@ __all__ = [
     "ensure_compile_commands",
     "find_build_directory",
 ]
+
+
+def reconfigure_workspace_projects(workspace: str) -> tuple[list[str], list[str]]:
+    """Trust and reconfigure every configured CMake project below *workspace* (explicit user request).
+
+    Args:
+        workspace: Workspace root to search for CMake projects.
+
+    Returns:
+        ``(refreshed, skipped)``: compile databases that were regenerated, and project folders that
+        have no configured build directory (or whose configure step failed).
+    """
+    from editor.Ironica.plugins.cpp.intellisense.index import CppIndexer
+
+    refreshed: list[str] = []
+    skipped: list[str] = []
+    for cmake_root in CppIndexer._cmake_project_roots(workspace):
+        build_dir = find_build_directory(cmake_root)
+        if not build_dir:
+            skipped.append(cmake_root)
+            continue
+        trust_reconfigure(cmake_root)
+        before = _database_mtime(build_dir)
+        database = ensure_compile_commands(cmake_root, build_dir, allow_reconfigure=True)
+        if database and _database_mtime(build_dir) != before:
+            refreshed.append(database)
+        else:
+            skipped.append(cmake_root)
+    return refreshed, skipped
+
+
+def _database_mtime(build_dir: str) -> int:
+    """Return the ``compile_commands.json`` modification time in *build_dir* (0 when missing)."""
+    try:
+        return os.stat(os.path.join(build_dir, "compile_commands.json")).st_mtime_ns
+    except OSError:
+        return 0

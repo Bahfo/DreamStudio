@@ -7,11 +7,50 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
+
+#include <limits>
+
+
+// NOTE: every offset and size below is read from the inspected file, which is untrusted input.
+static const uint64_t INSPECTOR_MAX_NAME_LENGTH = 4096;
 
 
 struct BinaryFile {
     FILE *handle;
+    uint64_t size;
 };
+
+
+static int seek_to(FILE *handle, uint64_t offset) {
+#if defined(_WIN32)
+    if (offset > (uint64_t)INT64_MAX) return 0;
+    return _fseeki64(handle, (__int64)offset, SEEK_SET) == 0;
+#else
+    if (offset > (uint64_t)std::numeric_limits<off_t>::max()) return 0;
+    return fseeko(handle, (off_t)offset, SEEK_SET) == 0;
+#endif
+}
+
+
+static int measure_file(FILE *handle, uint64_t *size) {
+#if defined(_WIN32)
+    if (_fseeki64(handle, 0, SEEK_END) != 0) return 0;
+    __int64 end = _ftelli64(handle);
+#else
+    if (fseeko(handle, 0, SEEK_END) != 0) return 0;
+    off_t end = ftello(handle);
+#endif
+    if (end < 0) return 0;
+    *size = (uint64_t)end;
+    return seek_to(handle, 0);
+}
+
+
+static int range_in_file(const BinaryFile *file, uint64_t offset, uint64_t length) {
+    if (offset > file->size) return 0;
+    return length <= file->size - offset;
+}
 
 
 static uint16_t read_u16(
@@ -95,6 +134,12 @@ BinaryFile *binary_file_open(const char *path) {
     }
 
     file->handle = handle;
+    file->size = 0;
+    if (!measure_file(handle, &file->size)) {
+        fclose(handle);
+        free(file);
+        return NULL;
+    }
     return file;
 }
 
@@ -236,18 +281,15 @@ int binary_file_read_section(
 
     size_t section_header_size = elf_section_header_size(header->elf_class);
 
-    uint64_t section_offset =
-        header->section_header_offset +
-        ((uint64_t)index * section_header_size);
+    uint64_t table_span = (uint64_t)index * section_header_size;
+    if (header->section_header_offset > UINT64_MAX - table_span) return 0;
+    uint64_t section_offset = header->section_header_offset + table_span;
+    if (!range_in_file(file, section_offset, section_header_size)) return 0;
 
     unsigned char *data = static_cast<unsigned char *>(malloc(section_header_size));
     if (data == NULL) return 0;
 
-    if (fseek(
-            file->handle,
-            (long)section_offset,
-            SEEK_SET
-        ) != 0) {
+    if (!seek_to(file->handle, section_offset)) {
         free(data);
         return 0;
     }
@@ -299,23 +341,26 @@ char *binary_file_read_section_name(
     if (section->name_offset >= string_table.size)
         return NULL;
 
+    if (string_table.offset > file->size ||
+        section->name_offset > file->size - string_table.offset)
+        return NULL;
+
     uint64_t name_offset =
         string_table.offset + section->name_offset;
 
-    if (fseek(
-            file->handle,
-            (long)name_offset,
-            SEEK_SET
-        ) != 0) return NULL;
+    uint64_t limit = string_table.size - section->name_offset;
+    if (limit > file->size - name_offset)
+        limit = file->size - name_offset;
+    if (limit > INSPECTOR_MAX_NAME_LENGTH)
+        limit = INSPECTOR_MAX_NAME_LENGTH;
 
-    size_t maximum_length =
-        (size_t)(
-            string_table.size -
-            section->name_offset
-        );
-
-    if (maximum_length == 0)
+    if (limit == 0)
         return NULL;
+
+    if (!seek_to(file->handle, name_offset))
+        return NULL;
+
+    size_t maximum_length = (size_t)limit;
 
     char *buffer = static_cast<char *>(malloc(maximum_length + 1));
     if (buffer == NULL) return NULL;

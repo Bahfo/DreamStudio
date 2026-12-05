@@ -101,8 +101,8 @@ class TerminalEdit(QPlainTextEdit):
         return bool(text) and text.isprintable()
 
     def insertFromMimeData(self, source):
-        """Ignore pastes that would land outside of the editable prompt area."""
-        if not self._in_prompt_area():
+        """Ignore pastes outside the editable prompt area or while a command runs."""
+        if self._tw.is_busy() or not self._in_prompt_area():
             return
         super().insertFromMimeData(source)
 
@@ -159,6 +159,13 @@ class TerminalEdit(QPlainTextEdit):
         cursor = self.textCursor()
         key = event.key()
         mods = event.modifiers()
+
+        if tw.is_busy() and (
+            key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Up, Qt.Key.Key_Down)
+            or self._changes_text(event)
+        ):
+            event.accept()
+            return
 
         if key == Qt.Key.Key_Return and mods == Qt.KeyboardModifier.NoModifier:
             tw._execute_current()
@@ -257,9 +264,20 @@ class TerminalEdit(QPlainTextEdit):
 
 
 class PromptXTerminalWidget(QWidget):
+    """Prompt-X console: commands run on a worker thread so slow ones never freeze the IDE.
+
+    Attributes:
+        command_finished: Emitted in the GUI thread with a command's output (``None`` for no output).
+    """
+
+    command_finished = pyqtSignal(object)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._engine = CommandLine(_inherit_workspace(self))
+        self._busy = False
+        self._worker: Optional[threading.Thread] = None
+        self.command_finished.connect(self._on_command_finished)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -339,8 +357,34 @@ class PromptXTerminalWidget(QWidget):
             self._show_prompt()
             return
 
-        result = self._engine.onecmd(cmd)
+        self._busy = True
+        self._worker = threading.Thread(
+            target=self._run_command, args=(cmd,), name="PromptX-Command", daemon=True
+        )
+        self._worker.start()
+
+    def is_busy(self) -> bool:
+        """Return ``True`` while a command is still running."""
+        return self._busy
+
+    def _run_command(self, cmd: str) -> None:
+        """Run *cmd* on the worker thread and hand its output to the GUI thread."""
+        try:
+            result = self._engine.onecmd(cmd)
+        except Exception as exc:
+            logger.exception("Prompt-X command failed: %s", cmd)
+            result = f"Error: {exc}"
+        try:
+            self.command_finished.emit(result)
+        except RuntimeError:
+            logger.debug("Prompt-X widget closed before %r finished", cmd)
+
+    def _on_command_finished(self, result) -> None:
+        """Print a finished command's output and show the next prompt."""
+        self._busy = False
+        self._worker = None
         if result is not None:
+            self._terminal.moveCursor(QTextCursor.MoveOperation.End)
             self._terminal.insertPlainText(str(result) + "\n")
         self._show_prompt()
 

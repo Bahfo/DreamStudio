@@ -48,7 +48,7 @@ tests/
 - Run tests with: `QT_QPA_PLATFORM=offscreen ./venv/bin/python -m pytest ...`
 
 ### 1.3 Test Framework
-- **pytest** is the test framework (v9.1.1, pinned in requirements.txt)
+- **pytest** is the test framework (v9.1.1, pinned in requirements-dev.txt)
 - **pytest-qt** is NOT installed — use the `qapp` fixture from `conftest.py`
 - **pytest-timeout** is NOT installed — use shell `timeout` command if needed
 - All tests run headless with `QT_QPA_PLATFORM=offscreen` (enforced by `conftest.py`)

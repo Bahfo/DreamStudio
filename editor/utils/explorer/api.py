@@ -9,6 +9,7 @@ from editor import *
 
 from editor.widgets.QExitDialog import ConfirmDialog, RenameDialog
 from editor.utils.notifications.notification_manager import get_notification_manager
+from editor.utils.platform_support import rename_no_replace
 
 
 class ExplorerAPI:
@@ -27,6 +28,43 @@ class ExplorerAPI:
         if os.path.basename(target) in ("", ".", ".."):
             return None
         return target
+
+    @staticmethod
+    def _renamed_path(path: str, new_name: str) -> str | None:
+        """Return the sibling path *path* gets when renamed to *new_name*, or ``None`` if invalid.
+
+        A rename stays in the same folder: names containing a separator, ``.`` or ``..`` are refused.
+
+        Args:
+            path: Item being renamed.
+            new_name: Name typed by the user.
+
+        Returns:
+            The new path, or ``None`` when *new_name* is not a plain name.
+        """
+        name = new_name.strip()
+        separators = {os.sep, "/"} | ({os.altsep} if os.altsep else set())
+        if not name or name in (".", "..") or any(sep in name for sep in separators):
+            return None
+        return ExplorerAPI._contained_path(ExplorerAPI.parent_dir(path), name)
+
+    @staticmethod
+    def _is_same_or_inside(path: str, folder: str) -> bool:
+        """Return ``True`` when *path* is *folder* itself or lies somewhere inside it.
+
+        Args:
+            path: Candidate path (need not exist).
+            folder: Folder to compare against.
+
+        Returns:
+            Whether *path* equals or is nested under *folder*, after resolving symlinks.
+        """
+        real_path = os.path.normcase(os.path.realpath(path))
+        real_folder = os.path.normcase(os.path.realpath(folder))
+        try:
+            return os.path.commonpath([real_path, real_folder]) == real_folder
+        except ValueError:
+            return False
 
     @staticmethod
     def _notify_vcs(reason: str = "explorer:api") -> None:
@@ -219,9 +257,20 @@ class ExplorerAPI:
         if new_name is None or new_name == current_name:
             return None
 
-        new_path = os.path.join(ExplorerAPI.parent_dir(path), new_name)
+        new_path = ExplorerAPI._renamed_path(path, new_name)
+        if new_path is None:
+            ConfirmDialog(
+                parent,
+                title="Cannot Rename",
+                message=f"'{new_name}' is not a valid name. A name cannot contain a folder separator.",
+                confirm_text="OK",
+                cancel_text="",
+            ).exec()
+            return None
 
-        if os.path.exists(new_path):
+        try:
+            rename_no_replace(path, new_path)
+        except FileExistsError:
             ConfirmDialog(
                 parent,
                 title="Cannot Rename",
@@ -230,9 +279,6 @@ class ExplorerAPI:
                 cancel_text="",
             ).exec()
             return None
-
-        try:
-            os.rename(path, new_path)
         except OSError as exc:
             print(f"[explorer] rename error: {exc}")
             get_notification_manager().add_error(
@@ -297,6 +343,14 @@ class ExplorerAPI:
         name = ExplorerAPI.item_name(src_path)
         dest_path = ExplorerAPI._contained_path(destination_dir, name)
         if dest_path is None:
+            return None
+
+        if os.path.isdir(src_path) and ExplorerAPI._is_same_or_inside(destination_dir, src_path):
+            get_notification_manager().add_error(
+                "Paste Failed",
+                f"Cannot paste folder '{name}' into itself or one of its sub-folders.",
+                "Explorer",
+            )
             return None
 
         if os.path.exists(dest_path):

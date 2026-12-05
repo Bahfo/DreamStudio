@@ -1,0 +1,10 @@
+# Test and packaging tools; the IDE itself only needs requirements.txt.
+-r requirements.txt
+altgraph==0.17.5
+iniconfig==2.3.0
+pefile==2024.8.26; sys_platform == "win32"
+pluggy==1.6.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.8
+pytest==9.1.1
+pywin32-ctypes==0.2.3; sys_platform == "win32"

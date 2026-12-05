@@ -1,12 +1,35 @@
 from editor import *
 import yaml
-from editor.utils.platform_support import background_process_kwargs
+from editor.utils.platform_support import (
+    process_group_kwargs,
+    terminate_process_tree,
+    text_output_kwargs,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class CancellationRequested(Exception):
     """Raised inside the worker when the user asks to stop scaffolding."""
+
+
+def _drain_stream(stream, chunks: list[str]) -> None:
+    """Read *stream* until it closes, appending every chunk to *chunks*.
+
+    Args:
+        stream: A text-mode pipe of a running process.
+        chunks: Receives the text read from the pipe.
+    """
+    try:
+        for chunk in iter(lambda: stream.read(8192), ""):
+            chunks.append(chunk)
+    except (OSError, ValueError):
+        pass
+    finally:
+        try:
+            stream.close()
+        except (OSError, ValueError):
+            pass
 
 
 class ProjectBootstrapWorker(QObject):
@@ -309,63 +332,71 @@ class ProjectBootstrapWorker(QObject):
             if output:
                 self._emit_event("step_progress", (output,))
 
-    def _run_cancellable(
-        self, cmd: str, cwd: str, timeout: float = 600.0
-    ) -> tuple[str, str, int]:
-        """Run shell *cmd* with cancellation and timeout support."""
+    def _run_cancellable(self, cmd: str, cwd: str, timeout: float = 600.0) -> tuple[str, str, int]:
+        """Run shell *cmd* in *cwd* with cancellation and timeout support.
+
+        Both output pipes are drained on reader threads while the command runs, so a step that prints
+        more than the operating-system pipe buffer cannot block forever. The command runs in its own
+        process group so cancellation and timeouts stop every process it started.
+
+        Args:
+            cmd: Shell command line from the project manifest.
+            cwd: Working directory of the command.
+            timeout: Seconds the command may run.
+
+        Returns:
+            The captured standard output, standard error and exit code.
+
+        Raises:
+            CancellationRequested: When the user cancels while the command runs.
+            TimeoutError: When the command runs longer than *timeout*.
+        """
         import time as _time
 
         proc = subprocess.Popen(
             cmd,
             cwd=cwd,
             shell=True,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            **background_process_kwargs(),
+            **text_output_kwargs(),
+            **process_group_kwargs(),
         )
+        stdout_chunks: list[str] = []
+        stderr_chunks: list[str] = []
+        readers = [
+            threading.Thread(
+                target=_drain_stream,
+                args=(proc.stdout, stdout_chunks),
+                name="bootstrap-stdout",
+                daemon=True,
+            ),
+            threading.Thread(
+                target=_drain_stream,
+                args=(proc.stderr, stderr_chunks),
+                name="bootstrap-stderr",
+                daemon=True,
+            ),
+        ]
+        for reader in readers:
+            reader.start()
         try:
             start = _time.monotonic()
-            while True:
+            while proc.poll() is None:
                 if self._cancellation_requested():
-                    try:
-                        proc.terminate()
-                    except Exception:
-                        pass
-                    try:
-                        proc.wait(timeout=5)
-                    except Exception:
-                        try:
-                            proc.kill()
-                        except Exception:
-                            pass
+                    terminate_process_tree(proc)
                     raise CancellationRequested()
-                ret = proc.poll()
-                if ret is not None:
-                    try:
-                        out, err = proc.communicate(timeout=5)
-                    except Exception:
-                        out, err = "", ""
-                    return out or "", err or "", ret
                 if _time.monotonic() - start > timeout:
-                    try:
-                        proc.terminate()
-                    except Exception:
-                        pass
-                    try:
-                        proc.wait(timeout=5)
-                    except Exception:
-                        try:
-                            proc.kill()
-                        except Exception:
-                            pass
+                    terminate_process_tree(proc)
                     raise TimeoutError(f"command exceeded {timeout}s: {cmd}")
                 _time.sleep(0.05)
+            for reader in readers:
+                reader.join(timeout=5)
+            return "".join(stdout_chunks), "".join(stderr_chunks), proc.returncode
         finally:
             if proc.poll() is None:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
+                terminate_process_tree(proc)
 
     def _rollback(self) -> None:
         self._emit_event("step_progress", ("Rolling back created resources...",))

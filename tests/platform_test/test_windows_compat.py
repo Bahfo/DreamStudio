@@ -67,6 +67,15 @@ class TestStartupWithoutPosixSignals:
 class TestProcessHelpers:
     """Background tools are windowless and decode UTF-8 on every platform."""
 
+    def test_process_group_kwargs_hide_the_console_on_windows(self) -> None:
+        """Process-group launches still hide the console on Windows and start a session on POSIX."""
+        from editor.utils.platform_support import process_group_kwargs
+
+        windows = process_group_kwargs("win32")
+        assert windows["creationflags"] & 0x08000000
+        assert windows["creationflags"] & 0x00000200
+        assert process_group_kwargs("linux") == {"start_new_session": True}
+
     def test_hidden_console_only_on_windows(self) -> None:
         """CREATE_NO_WINDOW is passed on Windows and nothing elsewhere."""
         from editor.utils.platform_support import hidden_console_kwargs
@@ -164,7 +173,8 @@ class TestSourceGuards:
                     if k.arg is None and isinstance(k.value, ast.Call) and isinstance(k.value.func, ast.Name)
                 ]
                 has_flags = any(k.arg == "creationflags" for k in node.keywords)
-                if has_flags or {"hidden_console_kwargs", "background_process_kwargs"} & set(spread):
+                hiding = {"hidden_console_kwargs", "background_process_kwargs", "process_group_kwargs"}
+                if has_flags or hiding & set(spread):
                     continue
                 offenders.append(f"{relative}:{node.lineno}")
         assert offenders == []
@@ -297,16 +307,49 @@ class TestTerminalOnWindows:
         ("shell", "expected"),
         [
             ("C:\\Windows\\System32\\cmd.exe", '"C:\\Program Files\\Py\\python.exe" app.py "a b"'),
-            ("powershell.exe", '& "C:\\Program Files\\Py\\python.exe" app.py "a b"'),
-            ("pwsh", '& "C:\\Program Files\\Py\\python.exe" app.py "a b"'),
+            ("powershell.exe", "& 'C:\\Program Files\\Py\\python.exe' 'app.py' 'a b'"),
+            ("pwsh", "& 'C:\\Program Files\\Py\\python.exe' 'app.py' 'a b'"),
         ],
     )
     def test_run_command_line_quoting_per_windows_shell(self, shell: str, expected: str) -> None:
-        """cmd.exe gets list2cmdline quoting; PowerShell additionally needs the call operator."""
+        """cmd.exe gets CRT quoting; PowerShell gets the call operator and literal single quotes."""
         from editor.terminal.Emulator.terminal_workspace import format_command_line
 
         argv = ["C:\\Program Files\\Py\\python.exe", "app.py", "a b"]
         assert format_command_line(argv, shell=shell, platform="win32") == expected
+
+    @pytest.mark.parametrize("name", ["x&calc.py", "a|b.py", "a>b.py", "a^b.py", "(x).py"])
+    def test_cmd_metacharacters_are_always_quoted(self, name: str) -> None:
+        """A file name with cmd.exe operators is wrapped in quotes, so the operators stay literal."""
+        from editor.terminal.Emulator.terminal_workspace import format_command_line
+
+        line = format_command_line(["py.exe", name], shell="cmd.exe", platform="win32")
+
+        assert line == f'py.exe "{name}"'
+
+    @pytest.mark.parametrize("name", ["100%PATH%.py", "a!b!.py", 'a"&calc".py', "a\nb.py"])
+    def test_cmd_refuses_arguments_it_would_expand(self, name: str) -> None:
+        """Characters cmd.exe interprets even inside quotes are refused instead of mis-quoted."""
+        from editor.terminal.Emulator.terminal_workspace import format_command_line
+
+        with pytest.raises(ValueError):
+            format_command_line(["py.exe", name.replace("\\n", "\n")], shell="cmd.exe", platform="win32")
+
+    def test_cmd_trailing_backslash_does_not_escape_the_quote(self) -> None:
+        """A quoted argument ending in a backslash doubles it so the closing quote survives."""
+        from editor.terminal.Emulator.terminal_workspace import format_command_line
+
+        line = format_command_line(["py.exe", "C:\\dir name\\"], shell="cmd.exe", platform="win32")
+
+        assert line == 'py.exe "C:\\dir name\\\\"'
+
+    def test_powershell_arguments_are_literal(self) -> None:
+        """``$()``, ``;`` and backticks are inert inside PowerShell single quotes."""
+        from editor.terminal.Emulator.terminal_workspace import format_command_line
+
+        line = format_command_line(["py.exe", "x;$(calc)`.py", "it's"], shell="pwsh", platform="win32")
+
+        assert line == "& 'py.exe' 'x;$(calc)`.py' 'it''s'"
 
     def test_run_command_line_on_linux_is_unchanged(self) -> None:
         """Linux keeps POSIX quoting."""

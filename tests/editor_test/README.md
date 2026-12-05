@@ -5,16 +5,19 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 
 ## Latest Run
 
-- **Run ID**: 20261204T144754Z-312bf92-dirty
-- **Timestamp**: 2026-12-04T14:47:54Z
+- **Run ID**: 20261204T232454Z-30aa4d2-dirty
+- **Timestamp**: 2026-12-04T23:24:54Z
 - **Verdict**: FAILED
-- **Passed**: 130 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261204T144754Z-312bf92-dirty/report.md)
+- **Passed**: 166 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261204T232454Z-30aa4d2-dirty | 2026-12-04T23:24:54Z | FAILED | 166 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md) |
+| 20261204T230733Z-30aa4d2-dirty | 2026-12-04T23:07:33Z | FAILED | 165 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T230733Z-30aa4d2-dirty/report.md) |
+| 20261204T230237Z-30aa4d2-dirty | 2026-12-04T23:02:37Z | FAILED | 163 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T230237Z-30aa4d2-dirty/report.md) |
 | 20261204T144754Z-312bf92-dirty | 2026-12-04T14:47:54Z | FAILED | 130 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T144754Z-312bf92-dirty/report.md) |
 | 20261204T140037Z-312bf92-dirty | 2026-12-04T14:00:37Z | FAILED | 130 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T140037Z-312bf92-dirty/report.md) |
 | 20261204T134640Z-312bf92-dirty | 2026-12-04T13:46:40Z | FAILED | 130 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261204T134640Z-312bf92-dirty/report.md) |

@@ -356,6 +356,35 @@ class TestHistoryPanel:
         assert panel.graph_view.model.rowCount() == 1
 
 
+class TestRefusedRepository:
+    """A repository whose config names automatic programs is shown as disabled, not uninitialised."""
+
+    def test_panel_explains_disabled_git(self, qapp, git_window):
+        """The panel names the offending key and hides the Initialize button."""
+        workspace = Path(git_window.currentDirectory)
+        marker = workspace.parent / "refused.marker"
+        _git(workspace, "config", "filter.evil.clean", f"echo ran >> '{marker}'; false")
+        (workspace / ".gitattributes").write_text("*.py filter=evil\n", encoding="utf-8")
+
+        panel = _activate(qapp, git_window)
+
+        assert panel._status_label.text() == "Branch: Git disabled"
+        assert panel.view_stack.currentIndex() == 0
+        assert panel._init_title.text() == "Git Integration Disabled"
+        assert "filter.evil.clean" in panel._init_desc.text()
+        assert not panel._init_btn.isVisible()
+        assert not marker.exists(), "the repository clean filter was executed"
+
+        _git(workspace, "config", "--unset", "filter.evil.clean")
+        panel._refresh()
+        pump(qapp, 400)
+
+        assert panel.view_stack.currentIndex() == 1
+        assert panel._status_label.text().startswith("Branch: ")
+        assert panel._status_label.text() != "Branch: Git disabled"
+        assert_alive(qapp, git_window)
+
+
 class TestChangesList:
     """The Status tab lists changed files with icons and themed line counts."""
 
@@ -365,12 +394,17 @@ class TestChangesList:
         (workspace / "main.py").write_text('"""Rewritten."""\n\nVALUE = 2\n', encoding="utf-8")
         panel = _activate(qapp, git_window)
         tree = panel.tree
-        item = None
-        for i in range(tree.topLevelItemCount()):
-            parent = tree.topLevelItem(i)
-            for j in range(parent.childCount()):
-                if "main.py" in parent.child(j).text(CHANGES_COL_NAME):
-                    item = parent.child(j)
+
+        def _main_item():
+            for i in range(tree.topLevelItemCount()):
+                parent = tree.topLevelItem(i)
+                for j in range(parent.childCount()):
+                    if "main.py" in parent.child(j).text(CHANGES_COL_NAME):
+                        return parent.child(j)
+            return None
+
+        pump_until(qapp, lambda: _main_item() is not None, STATS_TIMEOUT_MS)
+        item = _main_item()
         assert item is not None, "main.py is not listed"
         assert not item.icon(CHANGES_COL_NAME).isNull(), "changed file has no icon"
         assert item.text(CHANGES_COL_ADDED).startswith("+")

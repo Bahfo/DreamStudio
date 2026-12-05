@@ -27,7 +27,8 @@ DreamStudio/
 ├── ui_build.py             ← MAIN WINDOW (DreamStudio class)
 ├── run.sh / run.bat        ← dev launcher (creates venv, runs startup.py, purges caches)
 ├── clear_cache.sh / .bat   ← post-run __pycache__ / .pytest_cache purge
-├── requirements.txt        ← pinned Python dependencies (60 entries)
+├── requirements.txt        ← pinned runtime Python dependencies
+├── requirements-dev.txt    ← pinned test/packaging tools (includes requirements.txt)
 ├── AGENTS.md               ← root agent contract (this folder extends it)
 │
 ├── .agents/                ← AGENT DOCUMENTATION (this folder)

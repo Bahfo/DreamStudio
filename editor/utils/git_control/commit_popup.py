@@ -6,6 +6,8 @@ hash with a copy button, the author and date, the full message and the lines cha
 """
 
 from editor import *
+from editor.utils.git_control.git_control import safe_git_args
+from editor.utils.platform_support import hidden_console_kwargs
 from editor.utils.resource_path import resource_path
 
 logger = logging.getLogger(__name__)
@@ -112,10 +114,12 @@ def compute_commit_stats(repo_root: str, sha: str, parents: list[str]) -> dict:
     Returns:
         Mapping with ``files``, ``added`` and ``removed`` counts, plus ``error`` when git failed.
     """
+    # NOTE: repository-defined diff drivers and textconv filters must never run from a hover.
+    diff_flags = ["--numstat", "--no-color", "--no-ext-diff", "--no-textconv"]
     if parents:
-        args = ["git", "diff", "--numstat", "--no-color", parents[0], sha]
+        args = ["git", *safe_git_args(), "diff", *diff_flags, parents[0], sha]
     else:
-        args = ["git", "diff-tree", "--root", "--no-commit-id", "-r", "--numstat", sha]
+        args = ["git", *safe_git_args(), "diff-tree", "--root", "--no-commit-id", "-r", *diff_flags, sha]
     try:
         result = subprocess.run(
             args,
@@ -126,6 +130,7 @@ def compute_commit_stats(repo_root: str, sha: str, parents: list[str]) -> dict:
             errors="replace",
             timeout=15,
             check=False,
+            **hidden_console_kwargs(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return {"files": 0, "added": 0, "removed": 0, "error": str(exc)}
@@ -145,14 +150,57 @@ def compute_commit_stats(repo_root: str, sha: str, parents: list[str]) -> dict:
     return {"files": files, "added": added, "removed": removed}
 
 
+class _StatsQueue:
+    """Work shared by a :class:`CommitStatsLoader` and its single worker thread.
+
+    Attributes:
+        items: Pending ``(repo_root, sha, parents)`` jobs, newest first.
+        condition: Guards ``items`` and ``stopped`` and wakes the worker.
+        stopped: Set once the owning loader is gone.
+    """
+
+    def __init__(self) -> None:
+        self.items: deque = deque()
+        self.condition = threading.Condition()
+        self.stopped = False
+
+    def stop(self, *_args) -> None:
+        """Ask the worker to exit (connected to the loader's ``destroyed`` signal)."""
+        with self.condition:
+            self.stopped = True
+            self.condition.notify_all()
+
+
+def _stats_worker(queue: _StatsQueue, emit) -> None:
+    """Compute queued commit statistics one at a time, newest request first."""
+    while True:
+        with queue.condition:
+            while not queue.items and not queue.stopped:
+                queue.condition.wait()
+            if queue.stopped:
+                return
+            repo_root, sha, parents = queue.items.popleft()
+        stats = compute_commit_stats(repo_root, sha, parents)
+        try:
+            emit(sha, stats)
+        except RuntimeError:
+            logger.debug("Commit stats loader vanished before %s finished", sha[:7])
+            queue.stop()
+            return
+
+
 class CommitStatsLoader(QObject):
-    """Computes commit line statistics on worker threads and caches them by hash.
+    """Computes commit line statistics on one worker thread and caches them by hash.
+
+    Hovering across many commits queues at most :attr:`MAX_QUEUED` jobs; older ones are dropped, so the
+    number of threads and ``git`` processes stays bounded.
 
     Attributes:
         stats_ready: Emitted in the GUI thread with the commit hash and its stats mapping.
     """
 
     stats_ready = pyqtSignal(str, dict)
+    MAX_QUEUED = 4
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         """Create an empty loader.
@@ -163,7 +211,10 @@ class CommitStatsLoader(QObject):
         super().__init__(parent)
         self._cache: dict[str, dict] = {}
         self._pending: set[str] = set()
+        self._queue = _StatsQueue()
+        self._worker: Optional[threading.Thread] = None
         self.stats_ready.connect(self._store)
+        self.destroyed.connect(self._queue.stop)
 
     def cached(self, sha: str) -> Optional[dict]:
         """Return the cached stats of *sha*, or ``None`` when not loaded yet.
@@ -177,7 +228,7 @@ class CommitStatsLoader(QObject):
         return self._cache.get(sha)
 
     def request(self, repo_root: str, info: dict) -> Optional[dict]:
-        """Return cached stats for the commit or start loading them in the background.
+        """Return cached stats for the commit or queue them for the background worker.
 
         Args:
             repo_root: Working directory of the repository.
@@ -193,18 +244,22 @@ class CommitStatsLoader(QObject):
             return self._cache[sha]
         if sha in self._pending or not repo_root:
             return None
-        self._pending.add(sha)
         parents = list(info.get("parents") or [])
-        emit = self.stats_ready.emit
-
-        def work() -> None:
-            stats = compute_commit_stats(repo_root, sha, parents)
-            try:
-                emit(sha, stats)
-            except RuntimeError:
-                logger.debug("Commit stats loader vanished before %s finished", sha[:7])
-
-        threading.Thread(target=work, name="DreamStudio-CommitStats", daemon=True).start()
+        with self._queue.condition:
+            self._queue.items.appendleft((repo_root, sha, parents))
+            self._pending.add(sha)
+            while len(self._queue.items) > self.MAX_QUEUED:
+                _root, dropped, _parents = self._queue.items.pop()
+                self._pending.discard(dropped)
+            self._queue.condition.notify()
+        if self._worker is None:
+            self._worker = threading.Thread(
+                target=_stats_worker,
+                args=(self._queue, self.stats_ready.emit),
+                name="DreamStudio-CommitStats",
+                daemon=True,
+            )
+            self._worker.start()
         return None
 
     def clear(self) -> None:

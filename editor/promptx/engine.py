@@ -64,6 +64,9 @@ import psutil
 from editor.utils.platform_support import KILL_SIGNAL, background_process_kwargs
 import datetime
 
+#: Seconds a ``download`` may wait for the server between reads before it fails.
+DOWNLOAD_TIMEOUT_SECONDS = 30
+
 
 class CommandLine(cmd.Cmd):
     """Command-Line class inherited from `cmd` library."""
@@ -75,10 +78,30 @@ class CommandLine(cmd.Cmd):
         self._history = []
         self._history_index = None
 
+    def _resolve(self, value):
+        """Resolve a user-supplied path against this shell's current directory.
+
+        The shell never calls ``os.chdir``, so a relative path must be joined with ``currentDir``
+        rather than handed to the OS, which would resolve it against the IDE's own working directory.
+
+        Args:
+            value: The path argument as typed (``None``/``True``/``""`` are returned unchanged).
+
+        Returns:
+            An absolute, normalised path, or *value* when it is not a path.
+        """
+        if value is None or value is True or value == "":
+            return value
+        path = os.path.expanduser(str(value))
+        if not os.path.isabs(path):
+            base = self._workspace_default() or os.path.expanduser("~")
+            path = os.path.join(base, path)
+        return os.path.normpath(path)
+
     def set_directory(self, path):
         """Point this shell's working directory at *path* (no ``os.chdir``)."""
         try:
-            self.currentDir = os.path.abspath(path)
+            self.currentDir = self._resolve(path)
             self.prompt = f"{self.currentDir}>>> "
             return f"Changed directory to {self.currentDir}"
         except Exception as e:
@@ -198,7 +221,7 @@ class CommandLine(cmd.Cmd):
         if not path:
             return "Error 2: You must provide a path."
         try:
-            abs_path = os.path.abspath(path)
+            abs_path = self._resolve(path)
             if not os.path.isdir(abs_path):
                 return f"Error 1: Directory does not exist: {abs_path}"
             self.currentDir = abs_path
@@ -216,8 +239,8 @@ class CommandLine(cmd.Cmd):
     def do_clone(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        source = args.get("source", None)
-        destination = args.get("destination", None)
+        source = self._resolve(args.get("source", None))
+        destination = self._resolve(args.get("destination", None))
         if not source or not destination:
             return (
                 "Error 3: You must provide --source=<source_file> "
@@ -247,8 +270,8 @@ class CommandLine(cmd.Cmd):
         raw_dest = args.get("destination")
         if not raw_source or not raw_dest or raw_source is True or raw_dest is True:
             return "Error 10: You must provide --source=<dir> and --destination=<dir>."
-        source = os.path.abspath(str(raw_source))
-        destination = os.path.abspath(str(raw_dest))
+        source = self._resolve(raw_source)
+        destination = self._resolve(raw_dest)
         try:
             shutil.copytree(src=source, dst=destination)
             return (
@@ -279,12 +302,14 @@ class CommandLine(cmd.Cmd):
 
     def do_deletedir(self, arg):
         """Help:"""
-        if not arg:
+        if not arg or not arg.strip():
             return (
                 "Error 42: You must provide an explicit --path; refusing to delete cwd."
             )
-        else:
-            path = arg
+        given = self.parse_args(arg).get("path") if "--path" in arg else arg.strip()
+        if not given or given is True:
+            return "Error 42: You must provide an explicit --path; refusing to delete cwd."
+        path = self._resolve(given)
         try:
             if not os.path.isdir(path):
                 return f"Error 42: Path '{path}' is not a directory or does not exist."
@@ -297,7 +322,7 @@ class CommandLine(cmd.Cmd):
         """Help:"""
         try:
             args = self.parse_args(arg) if arg else {}
-            path = args.get("path", self.currentDir)
+            path = self._resolve(args.get("path", self.currentDir))
             if not os.path.exists(path):
                 return f"Error 43: Path does not exist: {path}"
             usage = shutil.disk_usage(path)
@@ -315,7 +340,7 @@ class CommandLine(cmd.Cmd):
     def do_erase(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        filename = args.get("file", None)
+        filename = self._resolve(args.get("file", None))
         if not filename:
             return "Error 11: You must provide --file=<filename_or_path>"
         try:
@@ -329,7 +354,7 @@ class CommandLine(cmd.Cmd):
     def do_find(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        file_path = args.get("file")
+        file_path = self._resolve(args.get("file"))
         if not file_path:
             return "Error 14: You must provide --file=<file_path>"
         if not os.path.exists(file_path):
@@ -359,7 +384,7 @@ class CommandLine(cmd.Cmd):
     def do_fileinfo(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        file_path = args.get("file", self.currentDir)
+        file_path = self._resolve(args.get("file", self.currentDir))
         if not file_path:
             return "Error: You must provide --file=<file_path>"
         if not os.path.isfile(file_path):
@@ -383,7 +408,7 @@ class CommandLine(cmd.Cmd):
     def do_head(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        file_path = args.get("file", None)
+        file_path = self._resolve(args.get("file", None))
         if not file_path:
             return "Error 17: You must provide --file=<file_path>"
         if not os.path.isfile(file_path):
@@ -406,7 +431,7 @@ class CommandLine(cmd.Cmd):
     def do_makedir(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        path = args.get("path", self.currentDir)
+        path = self._resolve(args.get("path", self.currentDir))
         name = args.get("name", "untitled")
         target = os.path.join(path, name)
         try:
@@ -446,7 +471,7 @@ class CommandLine(cmd.Cmd):
         if "name" not in args:
             return "Error 21: You must provide --name=<file_name>"
         file_name = args["name"]
-        file_path = args.get("path", self.currentDir)
+        file_path = self._resolve(args.get("path", self.currentDir))
         extension = args.get("ext", ".txt")
         content = args.get("content", "")
         try:
@@ -466,9 +491,9 @@ class CommandLine(cmd.Cmd):
         """Help:"""
         args = self.parse_args(arg)
         number = args.get("number", None)
-        custom_path = args.get("path", None)
-        if number and os.path.isdir(number):
-            custom_path = number
+        custom_path = self._resolve(args.get("path", None))
+        if number and number is not True and os.path.isdir(self._resolve(number)):
+            custom_path = self._resolve(number)
             number = None
         try:
             path_to_use = custom_path if custom_path else self.currentDir
@@ -494,7 +519,7 @@ class CommandLine(cmd.Cmd):
         args = self.parse_args(arg)
         old_string = args.get("old", None)
         new_string = args.get("new", None)
-        file_path = args.get("path", None)
+        file_path = self._resolve(args.get("path", None))
         if not old_string or not new_string or not file_path:
             return "Error 32: You must provide --old=<old_string> --new=<new_string> --path=<file_path>"
         try:
@@ -526,7 +551,7 @@ class CommandLine(cmd.Cmd):
         """Help:"""
 
         args = self.parse_args(arg)
-        file_path = args.get("file", None)
+        file_path = self._resolve(args.get("file", None))
         if not file_path:
             return "Error 36: You must provide --file=<file_path>"
         if not os.path.isfile(file_path):
@@ -545,8 +570,8 @@ class CommandLine(cmd.Cmd):
     def do_zip(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        source = args.get("source")
-        destination = args.get("destination")
+        source = self._resolve(args.get("source"))
+        destination = self._resolve(args.get("destination"))
         if not source or not destination:
             return "Error 40: You must provide --source=<file_or_dir> --destination=<zipfile>"
         if not os.path.exists(source):
@@ -579,7 +604,7 @@ class CommandLine(cmd.Cmd):
             return "Error 50: You must provide --url=<url>"
         if not url.startswith(("http://", "https://")):
             return "Error 50: Only http(s) URLs are allowed."
-        dest = args.get("path", self.currentDir)
+        dest = self._resolve(args.get("path", self.currentDir))
         try:
             if os.path.isdir(dest):
                 filename = url.split("/")[-1].split("?")[0]
@@ -589,7 +614,9 @@ class CommandLine(cmd.Cmd):
             parent = os.path.dirname(os.path.abspath(dest))
             if parent:
                 os.makedirs(parent, exist_ok=True)
-            urllib.request.urlretrieve(url, dest)
+            with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
+                with open(dest, "wb") as handle:
+                    shutil.copyfileobj(response, handle, length=1024 * 1024)
             return f"Downloaded '{url}' to '{dest}'."
         except (urllib.error.URLError, urllib.error.HTTPError, OSError) as e:
             return f"Error 51: Download failed: {e}"
@@ -696,8 +723,8 @@ class CommandLine(cmd.Cmd):
     def do_rename(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        source = args.get("source")
-        destination = args.get("destination")
+        source = self._resolve(args.get("source"))
+        destination = self._resolve(args.get("destination"))
         if not source or not destination:
             return "Error 57: You must provide --source=<current_name> --destination=<new_name>"
         try:
@@ -715,12 +742,12 @@ class CommandLine(cmd.Cmd):
     def do_unzip(self, arg):
         """Help:"""
         args = self.parse_args(arg)
-        source = args.get("source")
+        source = self._resolve(args.get("source"))
         if not source:
             return "Error 61: You must provide --source=<zipfile>"
         if not os.path.isfile(source):
             return f"Error 62: File '{source}' does not exist."
-        destination = args.get("destination", self.currentDir)
+        destination = self._resolve(args.get("destination", self.currentDir))
         try:
             if not os.path.exists(destination):
                 os.makedirs(destination, exist_ok=True)

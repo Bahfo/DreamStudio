@@ -106,6 +106,7 @@ class UnixPty(BasePty):
     def __init__(self):
         self._master_fd = -1
         self._process: subprocess.Popen | None = None
+        self._close_lock = threading.Lock()
 
     def spawn(
         self,
@@ -129,7 +130,8 @@ class UnixPty(BasePty):
                 cwd=cwd,
                 env=env,
                 close_fds=True,
-                preexec_fn=os.setsid,
+                # NOTE: unlike preexec_fn=os.setsid this is safe in a multithreaded process.
+                start_new_session=True,
             )
         except Exception:
             try:
@@ -168,12 +170,14 @@ class UnixPty(BasePty):
         fcntl.ioctl(self._master_fd, termios.TIOCSWINSZ, size)
 
     def close(self) -> None:
-        if self._master_fd >= 0:
+        """Close the master descriptor once; later calls (from any thread) do nothing."""
+        with self._close_lock:
+            fd, self._master_fd = self._master_fd, -1
+        if fd >= 0:
             try:
-                os.close(self._master_fd)
+                os.close(fd)
             except OSError:
                 pass
-            self._master_fd = -1
 
     def killpg(self, sig: int = KILL_SIGNAL) -> None:
         """Send *sig* to the child's process group."""
@@ -377,12 +381,19 @@ class PtyReader(QObject):
             self._pty.close()
 
     def stop(self) -> None:
-        """Signal the reader thread to stop and unblock any pending I/O."""
+        """Signal the reader thread to stop.
+
+        On POSIX the reader polls with a short ``select`` timeout and closes the descriptor itself when
+        it exits, so the descriptor is never closed underneath a ``select``/``read`` (where its number
+        could be reused by an unrelated file). pywinpty reads block without a timeout, so on Windows
+        closing is the only way to unblock the reader.
+        """
         self._running = False
-        try:
-            self._pty.close()
-        except Exception:
-            pass
+        if sys.platform == "win32":
+            try:
+                self._pty.close()
+            except Exception:
+                pass
 
     def wait(self, timeout: float = 1.0) -> bool:
         """Block the calling (main) thread until the reader thread exits or *timeout* seconds elapse."""

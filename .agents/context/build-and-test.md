@@ -30,10 +30,12 @@ cd /home/bahaa/Desktop/apps/EXcellent-TechStacks_Projects/Major-Software/DreamSt
 
 python3 -m venv venv
 ./venv/bin/python -m pip install --upgrade pip
-./venv/bin/python -m pip install -r requirements.txt
+./venv/bin/python -m pip install -r requirements-dev.txt   # includes requirements.txt
 ```
 
-`requirements.txt` is **fully pinned** (exact `==` versions). Do not upgrade a pin without verifying the affected subsystem; `libclang`, `PyQt6-QScintilla`, and `PyQt6` are tightly coupled to the C++ provider and the editor widget.
+`requirements.txt` holds the runtime dependencies and `requirements-dev.txt` adds the test and packaging
+tools (pytest, pyinstaller). Both are UTF-8 and **fully pinned** (exact `==` versions); Windows-only
+packages carry a `sys_platform == "win32"` marker. Do not upgrade a pin without verifying the affected subsystem; `libclang`, `PyQt6-QScintilla`, and `PyQt6` are tightly coupled to the C++ provider and the editor widget.
 
 ---
 
@@ -307,7 +309,7 @@ Also: `./clear_cache.bat` on Windows. Both are gitignored paths, so a dirty `git
 
 ```bash
 # --- setup ---
-python3 -m venv venv && ./venv/bin/python -m pip install -r requirements.txt
+python3 -m venv venv && ./venv/bin/python -m pip install -r requirements-dev.txt
 
 # --- run ---
 ./run.sh

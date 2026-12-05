@@ -1,3 +1,5 @@
+import itertools
+
 from editor import *
 from editor.utils.resource_path import resource_path
 
@@ -115,10 +117,12 @@ class _ChangedFilesWorker:
             "branch": "",
             "has_repo": False,
             "error": "",
+            "blocked": "",
         }
         repo = git_control.return_repository(self.root_path)
         if repo is None:
             payload["error"] = "No repository"
+            payload["blocked"] = git_control.blocked_reason_for_path(self.root_path) or ""
         else:
             payload["has_repo"] = True
             payload["files"] = git_control.get_changed_files(repo)
@@ -137,6 +141,36 @@ class _ChangedFilesWorker:
                 self._finish()
             except RuntimeError:
                 pass
+
+
+class _WorkerRelay(QObject):
+    """Process-wide carrier of changed-file results from worker threads to panels.
+
+    A worker must never emit a signal of the panel itself: when the panel is destroyed while the worker
+    still runs (closing a window), emitting on the dead C++ object crashes the process instead of
+    raising. This relay is created once in the GUI thread and never destroyed, so emitting on it is
+    always safe; Qt drops queued deliveries to panels that no longer exist, and each panel ignores
+    results carrying another panel's token.
+
+    Attributes:
+        payload_ready: ``(token, payload)`` from a finished scan.
+        reload_finished: ``(token)`` once a worker handed its payload over.
+    """
+
+    payload_ready = pyqtSignal(int, dict)
+    reload_finished = pyqtSignal(int)
+
+
+_worker_relay: Optional[_WorkerRelay] = None
+_relay_tokens = itertools.count(1)
+
+
+def _relay() -> _WorkerRelay:
+    """Return the shared relay, creating it on first use (always from the GUI thread)."""
+    global _worker_relay
+    if _worker_relay is None:
+        _worker_relay = _WorkerRelay()
+    return _worker_relay
 
 
 class _RefBadgeDelegate(QStyledItemDelegate):
@@ -383,15 +417,11 @@ class GitVersionControl(PanelShell):
     """
 
     TITLE_TEXT = "Source Control"
+    NO_REPOSITORY_TITLE = "No Repository Detected"
+    NO_REPOSITORY_TEXT = "Track and monitor workspace history by initializing a Git repository."
 
     #: Delay between a published status snapshot and the panel reload.
     STATUS_RELOAD_DEBOUNCE_MS = 250
-
-    #: Carries a worker payload from the worker thread into the GUI thread.
-    _status_payload_ready = pyqtSignal(dict)
-
-    #: Signals that the worker thread finished its reload.
-    _status_reload_finished = pyqtSignal()
 
     def __init__(self, parent=None):
         self._repo = None
@@ -401,6 +431,10 @@ class GitVersionControl(PanelShell):
         self._status_thread: Optional[threading.Thread] = None
         self._status_reload_running = False
         self._status_reload_pending = False
+        # NOTE: every load (synchronous or worker) takes a number; a result older than the one already
+        # shown is dropped, so a slow scan that started before a refresh cannot overwrite it.
+        self._load_counter = itertools.count(1)
+        self._shown_load = 0
         super().__init__(parent)
         self._setup_focus_tracking()
         self._setup_status_tracking()
@@ -434,18 +468,38 @@ class GitVersionControl(PanelShell):
         layout = QVBoxLayout(init_page)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        title = QLabel("No Repository Detected")
-        desc = QLabel("Track and monitor workspace history by initializing a Git repository.")
-        desc.setWordWrap(True)
+        self._init_title = QLabel(self.NO_REPOSITORY_TITLE)
+        self._init_desc = QLabel(self.NO_REPOSITORY_TEXT)
+        self._init_desc.setWordWrap(True)
 
-        init_btn = QPushButton("Initialize Repository")
-        init_btn.clicked.connect(self._action_git_init)
+        self._init_btn = QPushButton("Initialize Repository")
+        self._init_btn.clicked.connect(self._action_git_init)
 
-        layout.addWidget(title)
-        layout.addWidget(desc)
-        layout.addWidget(init_btn, 0, Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self._init_title)
+        layout.addWidget(self._init_desc)
+        layout.addWidget(self._init_btn, 0, Qt.AlignmentFlag.AlignCenter)
 
         self.view_stack.addWidget(init_page)
+
+    def _show_no_repository(self, blocked_reason: str = "") -> None:
+        """Show the no-repository page, explaining a refused repository when *blocked_reason* is set.
+
+        Args:
+            blocked_reason: Why Git integration is off for the workspace repository, or ``""`` when the
+                workspace simply has no repository.
+        """
+        self._repo = None
+        if blocked_reason:
+            self._status_label.setText("Branch: Git disabled")
+            self._init_title.setText("Git Integration Disabled")
+            self._init_desc.setText(f"Git features are off for this folder: {blocked_reason}.")
+            self._init_btn.setVisible(False)
+        else:
+            self._status_label.setText("Branch: Uninitialized")
+            self._init_title.setText(self.NO_REPOSITORY_TITLE)
+            self._init_desc.setText(self.NO_REPOSITORY_TEXT)
+            self._init_btn.setVisible(True)
+        self.view_stack.setCurrentIndex(0)
 
     def _build_workspace_page(self) -> None:
         workspace_page = QWidget()
@@ -633,8 +687,10 @@ class GitVersionControl(PanelShell):
         self._status_timer.setSingleShot(True)
         self._status_timer.setInterval(self.STATUS_RELOAD_DEBOUNCE_MS)
         self._status_timer.timeout.connect(self._reload_changed_files)
-        self._status_payload_ready.connect(self._on_changed_files_loaded)
-        self._status_reload_finished.connect(self._on_status_reload_finished)
+        self._relay_token = next(_relay_tokens)
+        relay = _relay()
+        relay.payload_ready.connect(self._on_relay_payload)
+        relay.reload_finished.connect(self._on_relay_finished)
         try:
             get_status_service().statuses_updated.connect(self._on_statuses_updated)
         except RuntimeError as exc:
@@ -685,10 +741,13 @@ class GitVersionControl(PanelShell):
             self._status_reload_pending = True
             return
 
+        relay = _relay()
+        token = self._relay_token
+        load_number = next(self._load_counter)
         worker = _ChangedFilesWorker(
             root,
-            self._status_payload_ready.emit,
-            self._status_reload_finished.emit,
+            lambda payload: relay.payload_ready.emit(token, {**payload, "load": load_number}),
+            lambda: relay.reload_finished.emit(token),
         )
         self._status_worker = worker
         self._status_reload_running = True
@@ -699,6 +758,16 @@ class GitVersionControl(PanelShell):
         )
         self._status_thread = thread
         thread.start()
+
+    def _on_relay_payload(self, token: int, payload: dict) -> None:
+        """Accept a worker payload addressed to this panel."""
+        if token == self._relay_token:
+            self._on_changed_files_loaded(payload)
+
+    def _on_relay_finished(self, token: int) -> None:
+        """Accept a worker completion addressed to this panel."""
+        if token == self._relay_token:
+            self._on_status_reload_finished()
 
     def _on_status_reload_finished(self) -> None:
         """Release the finished worker and honour a pending reload."""
@@ -719,11 +788,14 @@ class GitVersionControl(PanelShell):
             payload: Mapping with ``files``, ``branch``, ``has_repo`` and
                 ``error`` entries produced by :class:`_ChangedFilesWorker`.
         """
+        load_number = int(payload.get("load") or 0)
+        if load_number and load_number < self._shown_load:
+            logger.debug("Dropping stale changed-file scan %d (showing %d)", load_number, self._shown_load)
+            return
+        self._shown_load = max(self._shown_load, load_number)
         try:
             if not payload.get("has_repo"):
-                self._repo = None
-                self._status_label.setText("Branch: Uninitialized")
-                self.view_stack.setCurrentIndex(0)
+                self._show_no_repository(payload.get("blocked") or "")
                 self._render_changed_files([], "")
             else:
                 if self._repo is None:
@@ -747,9 +819,7 @@ class GitVersionControl(PanelShell):
 
         repo_result = git_control.return_repository(self._root_path)
         if isinstance(repo_result, Exception) or repo_result is None:
-            self._repo = None
-            self._status_label.setText("Branch: Uninitialized")
-            self.view_stack.setCurrentIndex(0)
+            self._show_no_repository(git_control.blocked_reason_for_path(self._root_path) or "")
         else:
             self._repo = repo_result
             self.view_stack.setCurrentIndex(1)
@@ -783,6 +853,7 @@ class GitVersionControl(PanelShell):
             pass
 
     def _load_changed_files(self):
+        self._shown_load = next(self._load_counter)
         if self._repo is None:
             self._render_changed_files([], "")
             return

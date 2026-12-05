@@ -1,0 +1,28 @@
+{
+  "run_id": "20261204T230733Z-30aa4d2-dirty",
+  "timestamp": "2026-12-04T23:07:33Z",
+  "suites": [
+    "bootstrap",
+    "composer",
+    "cpp",
+    "editor",
+    "gui_qa",
+    "navigation",
+    "platform",
+    "python",
+    "shortcuts",
+    "terminal"
+  ],
+  "git_revision": "30aa4d2",
+  "dirty": true,
+  "duration_seconds": 853,
+  "exit_code": 2,
+  "verdict": "INFRASTRUCTURE ERROR",
+  "counts": {
+    "passed": 1215,
+    "failed": 17,
+    "skipped": 2,
+    "blocked": 0,
+    "errors": 8
+  }
+}

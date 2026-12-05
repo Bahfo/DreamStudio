@@ -47,6 +47,12 @@ else
     echo -e "${GREEN}[SUCCESS]${NC} Virtual environment created."
 fi
 
+if ! "$PYTHON" -c "import PyQt6.QtWidgets, PyQt6.Qsci" >/dev/null 2>&1; then
+    echo -e "${YELLOW}[STATUS]${NC} Installing dependencies from requirements.txt..."
+    "$PYTHON" -m pip install -r "${ROOT_DIR}/requirements.txt"
+    echo -e "${GREEN}[SUCCESS]${NC} Dependencies installed."
+fi
+
 echo -e "${GREEN}[INFO]${NC} Launching DreamStudio..."
 "$PYTHON" "${ROOT_DIR}/startup.py"
 

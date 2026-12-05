@@ -334,6 +334,45 @@ class MenusAPI:
         """Run the active provider's formatter over the current file."""
         self._run_editor_command("Format Code", lambda api: api.format_code())
 
+    def set_reconfigure_cmake(self) -> None:
+        """Trust the workspace's CMake projects and reconfigure them on a background thread.
+
+        Configuring runs the projects' CMake scripts, which the background indexer no longer does on
+        its own for projects the user has not approved.
+        """
+        workspace = getattr(self, "currentDirectory", "") or ""
+        if not workspace or not os.path.isdir(workspace):
+            get_notification_manager().add_error(
+                "Reconfigure CMake Project", "Open a project folder first.", "C++"
+            )
+            return
+
+        def _run() -> None:
+            from editor.Ironica.plugins.cmake.cmake.builddb import reconfigure_workspace_projects
+
+            try:
+                refreshed, skipped = reconfigure_workspace_projects(workspace)
+            except Exception as exc:
+                logger.exception("CMake reconfigure failed for %s", workspace)
+                get_notification_manager().add_error("Reconfigure CMake Project", str(exc), "C++")
+                return
+            if refreshed:
+                get_notification_manager().add_success(
+                    "CMake Project Reconfigured",
+                    f"Refreshed {len(refreshed)} compile database(s); future changes reconfigure "
+                    "automatically.",
+                    "C++",
+                )
+            else:
+                get_notification_manager().add_warning(
+                    "Reconfigure CMake Project",
+                    "No configured CMake build directory was refreshed "
+                    f"({', '.join(skipped) or 'no CMake project found'}).",
+                    "C++",
+                )
+
+        threading.Thread(target=_run, name="DreamStudio-CMakeReconfigure", daemon=True).start()
+
     def set_comment_current_line(self) -> None:
         """Comment out the cursor line (or the selected lines) with the file's comment marker."""
         self._run_editor_command(

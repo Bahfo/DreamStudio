@@ -52,6 +52,9 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
+To run the test suites or build release packages, install the development tools as well with
+`pip install -r requirements-dev.txt` (it includes `requirements.txt`).
+
 DreamStudio also relies on backend services that should be available such as the D-Language Compiler. Make sure you have it downloaded. You can type the following on a terminal to check: 
 
 ```bash

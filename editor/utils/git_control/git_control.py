@@ -11,19 +11,249 @@ except Exception:
     Repo = None
 
 from editor.utils.notifications.notification_manager import get_notification_manager
+from editor.utils.platform_support import hidden_console_kwargs
 
 logger = logging.getLogger(__name__)
 
+#: Configuration forced on every Git process the IDE starts (the ``git -c`` equivalent). A repository's
+#: own ``.git/config`` must not make background status scans start a filesystem-monitor program.
+SAFE_GIT_CONFIG: tuple[tuple[str, str], ...] = (("core.fsmonitor", "false"),)
 
-def return_repository(path: str):
-    """Return git repo for *path* or None when unavailable."""
-    if Repo is None:
+#: Repository-config keys naming programs Git runs by itself during status and diff operations.
+_RISKY_CONFIG_KEYS = (
+    re.compile(r"^diff\.external$"),
+    re.compile(r"^diff\..+\.(command|textconv)$"),
+    re.compile(r"^filter\..+\.(clean|smudge|process)$"),
+)
+
+#: Filter drivers installed by Git LFS, which are trusted tooling rather than repository content.
+_TRUSTED_FILTER_PREFIXES = ("git-lfs ", "git lfs ")
+
+_CONFIG_TIMEOUT_SECONDS = 10
+
+_blocked_lock = threading.Lock()
+_blocked_cache: dict[str, tuple[tuple, list[str]]] = {}
+_blocked_notified: set[str] = set()
+
+
+def safe_git_environment(base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+    """Return environment variables that apply :data:`SAFE_GIT_CONFIG` to a Git process.
+
+    Existing ``GIT_CONFIG_COUNT`` entries in *base* are kept; the safe entries are appended after them.
+
+    Args:
+        base: Environment the Git process would otherwise inherit (defaults to ``os.environ``).
+
+    Returns:
+        The ``GIT_CONFIG_COUNT`` / ``GIT_CONFIG_KEY_n`` / ``GIT_CONFIG_VALUE_n`` variables to set.
+    """
+    source = os.environ if base is None else base
+    try:
+        start = int(source.get("GIT_CONFIG_COUNT", "0") or 0)
+    except ValueError:
+        start = 0
+    env = {"GIT_CONFIG_COUNT": str(start + len(SAFE_GIT_CONFIG))}
+    for offset, (key, value) in enumerate(SAFE_GIT_CONFIG):
+        env[f"GIT_CONFIG_KEY_{start + offset}"] = key
+        env[f"GIT_CONFIG_VALUE_{start + offset}"] = value
+    return env
+
+
+def safe_git_args() -> list[str]:
+    """Return ``-c key=value`` arguments applying :data:`SAFE_GIT_CONFIG` to a ``git`` command line.
+
+    Returns:
+        Arguments to place right after the ``git`` executable.
+    """
+    args: list[str] = []
+    for key, value in SAFE_GIT_CONFIG:
+        args += ["-c", f"{key}={value}"]
+    return args
+
+
+def _repository_config_files(git_dir: str) -> list[str]:
+    """Return the repository-local configuration files Git reads for *git_dir*."""
+    return [
+        path
+        for path in (os.path.join(git_dir, "config"), os.path.join(git_dir, "config.worktree"))
+        if os.path.isfile(path)
+    ]
+
+
+def _config_signature(files: list[str]) -> tuple:
+    """Return a cache key that changes whenever one of *files* changes."""
+    signature = []
+    for path in files:
+        try:
+            info = os.stat(path)
+            signature.append((path, info.st_mtime_ns, info.st_size))
+        except OSError:
+            signature.append((path, 0, 0))
+    return tuple(signature)
+
+
+def _read_config_entries(config_file: str) -> list[tuple[str, str]]:
+    """Return ``(key, value)`` pairs of *config_file*, following its ``include`` directives.
+
+    ``git config`` only parses configuration; it never runs the programs the entries name.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "config", "--file", config_file, "--includes", "--list", "-z"],
+            capture_output=True,
+            timeout=_CONFIG_TIMEOUT_SECONDS,
+            check=False,
+            **hidden_console_kwargs(),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise OSError(f"cannot read {config_file}: {exc}") from exc
+    if result.returncode != 0:
+        raise OSError(f"cannot parse {config_file}: {result.stderr.decode(errors='replace').strip()}")
+    entries = []
+    for record in result.stdout.decode("utf-8", errors="replace").split("\0"):
+        if not record:
+            continue
+        key, _, value = record.partition("\n")
+        entries.append((key.lower(), value))
+    return entries
+
+
+def risky_config_entries(entries: list[tuple[str, str]]) -> list[str]:
+    """Return the keys in *entries* that would make Git run a repository-defined program.
+
+    Args:
+        entries: ``(key, value)`` pairs with lower-cased keys.
+
+    Returns:
+        The offending keys, in order and without duplicates.
+    """
+    found: list[str] = []
+    for key, value in entries:
+        if not any(pattern.match(key) for pattern in _RISKY_CONFIG_KEYS):
+            continue
+        if key.startswith("filter.") and value.strip().startswith(_TRUSTED_FILTER_PREFIXES):
+            continue
+        if not value.strip():
+            continue
+        if key not in found:
+            found.append(key)
+    return found
+
+
+def repository_block_reason(git_dir: str) -> Optional[str]:
+    """Explain why Git integration is refused for the repository at *git_dir*.
+
+    Args:
+        git_dir: The repository's ``.git`` directory.
+
+    Returns:
+        A user-facing reason, or ``None`` when the repository configuration is safe to use.
+    """
+    files = _repository_config_files(git_dir)
+    signature = _config_signature(files)
+    with _blocked_lock:
+        cached = _blocked_cache.get(git_dir)
+    if cached is not None and cached[0] == signature:
+        keys = cached[1]
+    else:
+        keys = []
+        for config_file in files:
+            try:
+                entries = _read_config_entries(config_file)
+                keys += [key for key in risky_config_entries(entries) if key not in keys]
+            except OSError as exc:
+                keys.append(f"unreadable configuration ({exc})")
+        with _blocked_lock:
+            _blocked_cache[git_dir] = (signature, keys)
+    if not keys:
+        return None
+    return (
+        "the repository configuration defines commands Git would run automatically "
+        f"({', '.join(keys)})"
+    )
+
+
+def _notify_blocked(git_dir: str, reason: str) -> None:
+    """Warn the user once per session that Git integration is off for *git_dir*."""
+    with _blocked_lock:
+        if git_dir in _blocked_notified:
+            return
+        _blocked_notified.add(git_dir)
+    logger.warning("Git integration disabled for %s: %s", git_dir, reason)
+    try:
+        get_notification_manager().add_warning(
+            "Git Integration Disabled",
+            f"Git features are off for {os.path.dirname(git_dir) or git_dir}: {reason}. "
+            "Review .git/config before trusting this repository.",
+            "Git",
+        )
+    except Exception as exc:
+        logger.debug("Blocked-repository notification failed: %s", exc)
+
+
+def find_repository(path: str):
+    """Return the GitPython repository for *path* without checking its configuration.
+
+    Args:
+        path: Working-tree directory.
+
+    Returns:
+        The repository, or ``None`` when *path* is not a repository or GitPython is unavailable.
+    """
+    if Repo is None or not path:
         return None
     try:
-        repo = Repo(path)
-        return repo
+        return Repo(path)
     except Exception:
         return None
+
+
+def blocked_reason_for_path(path: str) -> Optional[str]:
+    """Return why Git integration is refused for the repository at *path*, or ``None``.
+
+    Args:
+        path: Working-tree directory.
+
+    Returns:
+        The reason from :func:`repository_block_reason`, or ``None`` when there is no repository or it
+        is safe.
+    """
+    repo = find_repository(path)
+    if repo is None:
+        return None
+    return repository_block_reason(os.path.abspath(repo.git_dir))
+
+
+def return_repository(path: str):
+    """Return the Git repository for *path*, or ``None`` when unavailable or refused.
+
+    A repository whose own configuration names programs Git would run during status or diff is
+    refused (see :func:`repository_block_reason`), and every Git process the returned repository starts
+    runs with :data:`SAFE_GIT_CONFIG`.
+
+    Args:
+        path: Working-tree directory.
+
+    Returns:
+        The GitPython repository, or ``None``.
+    """
+    repo = find_repository(path)
+    if repo is None:
+        return None
+    git_dir = os.path.abspath(repo.git_dir)
+    reason = repository_block_reason(git_dir)
+    if reason is not None:
+        _notify_blocked(git_dir, reason)
+        try:
+            repo.close()
+        except Exception:
+            pass
+        return None
+    try:
+        repo.git.update_environment(**safe_git_environment())
+    except Exception as exc:
+        logger.debug("Could not apply safe Git configuration: %s", exc)
+    return repo
 
 
 def check_last_commits(git_repo, count: int):
@@ -53,7 +283,9 @@ def get_changed_files(repo: Repo) -> list[dict]:
                 lines_added = 0
                 lines_deleted = 0
                 try:
-                    diff_detail = repo.git.diff(d.a_path, numstat=True)
+                    diff_detail = repo.git.diff(
+                        d.a_path, numstat=True, no_ext_diff=True, no_textconv=True
+                    )
                     if diff_detail:
                         parts = diff_detail.split("\t")
                         if len(parts) >= 2:
@@ -92,7 +324,9 @@ def get_changed_files(repo: Repo) -> list[dict]:
             lines_added = 0
             lines_deleted = 0
             try:
-                diff_detail = repo.git.diff("--staged", d.a_path, numstat=True)
+                diff_detail = repo.git.diff(
+                    "--staged", d.a_path, numstat=True, no_ext_diff=True, no_textconv=True
+                )
                 if diff_detail:
                     parts = diff_detail.split("\t")
                     if len(parts) >= 2:
