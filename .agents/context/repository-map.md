@@ -168,7 +168,7 @@ Three tiers: **discovery** (`registration.py`) → **runtime registry** (`langua
 |---|---|
 | `plugins/registration.py` | `register_all_languages()`, `_plugin_roots()`, `_manifest_language_spec()`, `_legacy_language_spec()`, `_scan_keywords()`, `_select_plugins()` (dependency ordering + cycle detection + version gate), `load_plugins_config()`. |
 | `plugins/python/` | Jedi-based provider: `provider.py` (`create_provider()` at 485), `jedi_adapter.py`, `jedi_worker.py`, `cache.py`, `folding.py`, `outline_parser.py`, `semantic_highlights.py`, `domain_models.py`, `interfaces.py`. **No `plugin.json` — legacy path.** |
-| `plugins/cpp/` | libclang-based provider (largest subsystem): `provider.py` (`create_provider()` at 370), `models.py`, `intellisense/` (`engine.py`, `index.py`, `pch.py`, `args.py`, `sysindex.py`, `headers.py`), `navigation/` (10 modules: `clang_support.py`, `definition.py`, `references.py`, `symbols.py`, `project.py`, `session.py`, `results.py`, `models.py`, `headers.py`, `__init__.py`), `autocompletion/` (8 modules), `highlighting/tokens.py`, `folding/regions.py`, `errors_detection/` (reserved package). |
+| `plugins/cpp/` | libclang-based provider (largest subsystem): `provider.py` (`create_provider()` at 370), `models.py`, `intellisense/` (`engine.py`, `index.py`, `pch.py`, `args.py`, `sysindex.py`, `headers.py`), `navigation/` (10 modules: `clang_support.py`, `definition.py`, `references.py`, `symbols.py`, `project.py`, `session.py`, `results.py`, `models.py`, `headers.py`, `__init__.py`), `autocompletion/` (8 modules), `highlighting/tokens.py`, `folding/regions.py`, `outline_parser.py` (`parse_cpp_outline` — lexical File Outline for C/C++, no libclang), `errors_detection/` (reserved package). |
 | `plugins/cmake/` | `cmake/scanner.py` (`scan_project`), `cmake/generator.py` (`generate`), `provider.py` (`create_provider()` at 100). |
 
 Plugin roots, in precedence order (`registration.py:41`):
@@ -194,7 +194,7 @@ Persistence: `~/.dreamstudio/plugins/plugins.json` — the saved file owns **onl
 
 | Module | Key API |
 |---|---|
-| `problems_widget.py` | `ProblemsWidget(QWidget)` — signals `problemActivated(object)`, `problemClicked(object)`, `countsChanged(int,int,int)`, `providerError(str)`, `indexing_started/progress/finished`. `run_workspace_analysis(root)` (line 784), `track_tabs(tabs)` (line 1135), `problem_counts()`, `show_group()`, `show_all_groups()`, `filter_group()`. |
+| `problems_widget.py` | `ProblemsWidget(QWidget)` — signals `problemActivated(object)`, `problemClicked(object)`, `countsChanged(int,int,int)`, `providerError(str)`, `indexing_started/progress/finished`. `run_workspace_analysis(root)` (line 784), `track_tabs(tabs)` (line 1135), `problem_counts()`, `show_group()`, `show_all_groups()`, `filter_group()`; filters: `set_language_filter()` / `available_languages()` (ids from `language_of()`, unknown files `OTHER_LANGUAGE`), `set_name_filter()` (file name, message, code), `clear_filters()`, `has_active_filters()`. |
 | `python_debug.py` | `DebugSession(QObject)` — `session_started/session_paused/session_ended/session_error`. `resolve_breakpoints()`. |
 | `std_pipe.py` | `show_error_message()`, `handle_metrics()`, `launch_monitor()`. |
 | `run/run_menu.py` | `RunMenuController` — `refresh_state()`, `run_current_file()`, `open_config_dialog()`, `run_configuration(path)`. |
@@ -230,7 +230,7 @@ Persistence: `~/.dreamstudio/plugins/plugins.json` — the saved file owns **onl
 | `properties/` | `PropertiesExplorer(PanelShell)` (`properties.py:16`), `properties_dialog.py`, `env.py`, `project_data_engine.py`. |
 | `notifications/` | `NotificationManager(QObject)` (`notification_manager.py:47`), `NotificationsPanel` (`notifications_panel.py:101`). |
 | `find_replace/` | `FindReplace(QFrame)` (`find_replace.py:13`), `SearchWorker(QThread)` (`search_engine.py:36`). |
-| `tools/` | `TODOSearch(PanelShell)`, `CommandWindow(QMenu)`, `port_info.py`, `system_monitor.py` (`SystemMonitor` — Performance + Processes & Ports tabs), `settings_dialog.py` (`SettingsPanel` editor tab). |
+| `tools/` | `TODOSearch(PanelShell)` (per-file TODO tree, background `_TodoScanThread`, name/type filters, `search_for_todos()`), `CommandWindow(QMenu)`, `port_info.py`, `system_monitor.py` (`SystemMonitor` — Performance + Processes & Ports tabs), `settings_dialog.py` (`SettingsPanel` editor tab). |
 | `server_explorer/` | `ServerExplorer`. |
 | `etherAI/` | `EtherAI`. |
 | — | `panel_shell.py` (`PanelShell` base for every side panel), `utils_tabmanager.py` (`UtilityTabManager`, `UtilityTabBar`), `theme.py`, `resource_path.py`, `icons.py`, `workspace.py`, `io.py`, `process.py`. |

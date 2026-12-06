@@ -460,7 +460,25 @@ class HoverController(QObject):
             )
             return
 
+        if self._in_comment_or_string(self._target_line, self._target_col):
+            self.cancel_pending_hover()
+            return
+
         self._request_hover(text, self._target_line, self._target_col)
+
+    def _in_comment_or_string(self, line: int, col: int) -> bool:
+        """Return ``True`` when ``line``/``col`` is inside a comment or string literal.
+
+        Documentation hover is only for code; diagnostics inside comments still show.
+        """
+        checker = getattr(self.editor, "is_comment_or_string_at", None)
+        if not callable(checker):
+            return False
+        position = self._position_from_line_col(line, col)
+        try:
+            return bool(position is not None and checker(position))
+        except Exception:
+            return False
 
     def _request_hover(self, text: str, line: int, col: int) -> None:
         """Resolve hover content on the background worker (never on the UI thread).

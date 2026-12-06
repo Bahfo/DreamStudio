@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from typing import Callable, Optional
 
 from PyQt6.Qsci import QsciScintilla
@@ -45,18 +46,27 @@ class _ResolveJob:
 class GotoLinkController(QObject):
     """Shows a navigation link on the identifier under the pointer while Ctrl is held.
 
-    Lookups run on one daemon thread, newest request first, and results are cached per token
-    until the text changes, so moving across already-resolved identifiers is instant.
+    Lookups run on one daemon thread, newest request first. Positive results are cached per
+    token until the text changes, so moving across already-resolved identifiers is instant.
+    Negative results expire after ``NEGATIVE_TTL_S`` and failed lookups (the resolver raised or
+    returned ``None``) are never cached but retried, so a transient provider failure — a busy
+    language server, a translation unit still parsing — cannot hide a link until the next edit.
+
+    A provider may expose ``is_navigable(text, line, col, file_path, project_root)``, a cheap
+    ``Optional[bool]`` check; it is preferred over a full ``get_definition_location`` lookup.
 
     Attributes:
         editor: The ``CodeEditor`` being decorated.
         link: ``(start, end)`` byte range of the shown link, or ``None``.
     """
 
-    resolved = pyqtSignal(object, bool)
+    resolved = pyqtSignal(object, object)
 
     DEBOUNCE_MS = 40
     CACHE_LIMIT = 512
+    NEGATIVE_TTL_S = 2.0
+    RETRY_MS = 250
+    MAX_RETRIES = 3
 
     def __init__(
         self, editor: QsciScintilla, resolver: Optional[Callable] = None
@@ -68,7 +78,9 @@ class GotoLinkController(QObject):
         self._revision = 0
         self._hover_token: Optional[tuple] = None
         self._ctrl_down = False
-        self._cache: dict[tuple, bool] = {}
+        self._cache: dict[tuple, tuple[bool, float]] = {}
+        self._in_flight: Optional[tuple] = None
+        self._retries = 0
         self._link_color = QColor("#4A88C7")
         self._configured = False
 
@@ -82,6 +94,11 @@ class GotoLinkController(QObject):
         self._debounce.setSingleShot(True)
         self._debounce.setInterval(self.DEBOUNCE_MS)
         self._debounce.timeout.connect(self._submit)
+
+        self._retry = QTimer(self)
+        self._retry.setSingleShot(True)
+        self._retry.setInterval(self.RETRY_MS)
+        self._retry.timeout.connect(self._retry_hovered)
 
         self.resolved.connect(self._on_resolved)
         editor.textChanged.connect(self.invalidate)
@@ -161,9 +178,14 @@ class GotoLinkController(QObject):
         if key == self._hover_token:
             if self.link is not None:
                 self._show_hand()
-            return
-        self._hover_token = key
-        cached = self._cache.get(key)
+                return
+            if self._awaiting(key) or self._cached(key) is not None:
+                return
+        else:
+            self._hover_token = key
+            self._retries = 0
+            self._retry.stop()
+        cached = self._cached(key)
         if cached is not None:
             if cached:
                 self._paint(*token)
@@ -195,7 +217,9 @@ class GotoLinkController(QObject):
         """Remove the link and forget the hovered token."""
         self._ctrl_down = False
         self._debounce.stop()
+        self._retry.stop()
         self._hover_token = None
+        self._retries = 0
         with self._lock:
             self._pending = None
         self._unpaint()
@@ -205,6 +229,41 @@ class GotoLinkController(QObject):
         self._revision += 1
         self._cache.clear()
         self.clear()
+
+    def _cached(self, key: tuple) -> Optional[bool]:
+        """Return the usable cached result for *key*.
+
+        Args:
+            key: ``(revision, start, end)`` token key.
+
+        Returns:
+            ``True`` for a cached link, ``False`` for a fresh negative result, ``None`` when
+            the token must be (re)resolved.
+        """
+        entry = self._cache.get(key)
+        if entry is None:
+            return None
+        found, stamp = entry
+        if found:
+            return True
+        if time.monotonic() - stamp < self.NEGATIVE_TTL_S:
+            return False
+        del self._cache[key]
+        return None
+
+    def _awaiting(self, key: tuple) -> bool:
+        """Return ``True`` while a lookup or retry for *key* is scheduled or running."""
+        if self._debounce.isActive() or self._retry.isActive():
+            return True
+        if self._in_flight == key:
+            return True
+        with self._lock:
+            return self._pending is not None and self._pending.token == key
+
+    def _retry_hovered(self) -> None:
+        """Resolve the hovered token again after a failed lookup."""
+        if self._ctrl_down and self._hover_token is not None:
+            self._submit()
 
     # ------------------------------------------------------------------
     # Painting
@@ -252,8 +311,23 @@ class GotoLinkController(QObject):
 
     def _default_resolver(
         self, provider, text, line, col, file_path, project_root
-    ) -> bool:
-        """Return ``True`` when *provider* finds a definition at ``line``/``col``."""
+    ) -> Optional[bool]:
+        """Return whether *provider* can navigate from ``line``/``col``.
+
+        Args:
+            provider: The editor's language provider.
+            text: Buffer text.
+            line: Zero-based line.
+            col: Zero-based column.
+            file_path: Path of the buffer, if any.
+            project_root: Workspace root, if any.
+
+        Returns:
+            ``True``/``False``, or ``None`` when the provider could not decide.
+        """
+        check = getattr(provider, "is_navigable", None)
+        if callable(check):
+            return check(text, line, col, file_path, project_root)
         try:
             targets = provider.get_definition_location(
                 text, line, col, file_path, project_root
@@ -305,11 +379,15 @@ class GotoLinkController(QObject):
                 return
             if job is None:
                 continue
+            self._in_flight = job.token
             try:
-                found = bool(self._resolver(*job.args))
+                result = self._resolver(*job.args)
+                found = None if result is None else bool(result)
             except Exception as exc:
                 logger.debug("Link lookup failed: %s", exc)
-                found = False
+                found = None
+            finally:
+                self._in_flight = None
             if self._closed:
                 return
             try:
@@ -317,13 +395,24 @@ class GotoLinkController(QObject):
             except RuntimeError:
                 return
 
-    def _on_resolved(self, token: tuple, found: bool) -> None:
-        """Cache a lookup result and show the link if the token is still hovered."""
+    def _on_resolved(self, token: tuple, found: Optional[bool]) -> None:
+        """Cache a lookup result and show the link if the token is still hovered.
+
+        Args:
+            token: The resolved ``(revision, start, end)`` key.
+            found: Lookup outcome; ``None`` means the lookup failed and is retried.
+        """
         if token[0] != self._revision:
+            return
+        if found is None:
+            if token == self._hover_token and self._ctrl_down:
+                if self._retries < self.MAX_RETRIES:
+                    self._retries += 1
+                    self._retry.start()
             return
         if len(self._cache) >= self.CACHE_LIMIT:
             self._cache.clear()
-        self._cache[token] = found
+        self._cache[token] = (found, time.monotonic())
         if token != self._hover_token:
             return
         if found and self._ctrl_down:

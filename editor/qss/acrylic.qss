@@ -827,31 +827,30 @@ QFrame#TODOSearchFrame {
     border: none;
 }
 
-QTableWidget#TODOSearchTable {
+QTreeWidget#TODOSearchTree {
     border: none;
     background-color: #202020;
     color: #DADADA;
 }
 
-QTableWidget#TODOSearchTable::item {
-    padding: 4px;
+QTreeWidget#TODOSearchTree::item {
+    padding: 2px 4px;
 }
 
-QTableWidget#TODOSearchTable::item:hover {
+QTreeWidget#TODOSearchTree::item:hover {
     background-color: #2D2D2D;
 }
 
-QTableWidget#TODOSearchTable::item:selected {
+QTreeWidget#TODOSearchTree::item:selected {
     background-color: #264F78;
     color: #FFFFFF;
 }
 
-QHeaderView#TODOSearchHeader::section {
-    border: none;
-    background: transparent;
+QLabel#TODOSearchStatus {
     color: #FFFFFF;
-    padding: 4px 8px;
+    background: transparent;
     font-size: 11px;
+    padding: 0 2px;
 }
 
 /* ==========================================================================

@@ -243,3 +243,90 @@ class TestPopupsBindBeforeShowing:
             popup.hide()
             popup.deleteLater()
             window.deleteLater()
+
+
+def _native_descendants(window) -> list[str]:
+    """Return the non-window descendants of *window* that own a native window.
+
+    Args:
+        window: Top-level widget to inspect.
+
+    Returns:
+        Class names of every native child widget.
+    """
+    from PyQt6.QtWidgets import QWidget
+
+    return [
+        type(widget).__name__
+        for widget in window.findChildren(QWidget)
+        if not widget.isWindow() and widget.windowHandle() is not None
+    ]
+
+
+def _window_with_splitter(qapp):
+    """Create a main window holding a splitter with an editor-like child in the middle.
+
+    The anchor is a scroll area (viewport and scroll bars), like the code editor: those children
+    are what Qt forces native when the popup is made native.
+
+    Args:
+        qapp: Live QApplication instance.
+
+    Returns:
+        ``(window, splitter, anchor)``.
+    """
+    from PyQt6.QtWidgets import QLabel, QPlainTextEdit, QSplitter
+
+    window = _main_window(qapp)
+    splitter = QSplitter(Qt.Orientation.Horizontal, window)
+    window.setCentralWidget(splitter)
+    splitter.addWidget(QLabel("left"))
+    splitter.addWidget(QPlainTextEdit("text"))
+    splitter.addWidget(QLabel("right"))
+    anchor = splitter.widget(1)
+    qapp.processEvents()
+    return window, splitter, anchor
+
+
+class TestBindingKeepsWidgetsNonNative:
+    """Binding a popup must not turn the IDE's widgets into native subsurfaces.
+
+    A native widget tree on Wayland routes clicks on splitter handles to neighbouring
+    subsurfaces, which froze the side-panel splitters after the first hover popup.
+    """
+
+    def test_popup_parented_to_child_keeps_tree_non_native(self, qapp, wayland) -> None:
+        """A popup whose parent is a child widget leaves every child non-native."""
+        from PyQt6.QtWidgets import QFrame
+
+        window, splitter, anchor = _window_with_splitter(qapp)
+        popup = QFrame(anchor, Qt.WindowType.ToolTip | Qt.WindowType.FramelessWindowHint)
+        try:
+            wayland.bind_popup_to_anchor(popup)
+
+            assert popup.windowHandle() is not None
+            assert popup.windowHandle().transientParent() is window.windowHandle()
+            assert _native_descendants(window) == []
+            assert splitter.handle(1).windowHandle() is None
+        finally:
+            popup.deleteLater()
+            window.deleteLater()
+
+    def test_documentation_flyout_keeps_tree_non_native(self, qapp, wayland) -> None:
+        """Showing the hover documentation flyout leaves the editor's widgets non-native."""
+        from PyQt6.QtCore import QPoint
+
+        from editor.Ironica.utils.documentation_flayout import DocumentationFlyout
+
+        window, _splitter, anchor = _window_with_splitter(qapp)
+        flyout = DocumentationFlyout(parent=anchor)
+        try:
+            flyout.show_at(anchor.mapToGlobal(QPoint(5, 5)))
+            qapp.processEvents()
+
+            assert flyout.windowHandle() is not None
+            assert _native_descendants(window) == []
+        finally:
+            flyout.hide()
+            flyout.deleteLater()
+            window.deleteLater()

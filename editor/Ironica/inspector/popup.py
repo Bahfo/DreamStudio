@@ -8,7 +8,7 @@ from __future__ import annotations
 from editor import *
 
 from editor.Ironica.inspector.binding import ElfHeader, ElfSection
-from editor.base.window_frame import bind_popup_to_anchor
+from editor.base.window_frame import bind_popup_to_anchor, window_can_show_popups
 
 logger = logging.getLogger(__name__)
 
@@ -266,6 +266,8 @@ class ElfInfoPopup(QFrame):
         self, anchor_widget: QWidget, editor_widget: QWidget | None = None
     ) -> None:
         """Show popup positioned near *anchor_widget*."""
+        if not window_can_show_popups(anchor_widget):
+            return
         bind_popup_to_anchor(self, anchor_widget)
         self.move_near(anchor_widget, editor_widget)
         self.show()

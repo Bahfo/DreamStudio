@@ -9,7 +9,7 @@ import logging
 import threading
 from typing import Optional
 
-from PyQt6.QtCore import QObject
+from PyQt6.QtCore import QCoreApplication, QObject, QThread
 
 from editor.Ironica.language_engine import BaseLanguageProvider
 
@@ -26,6 +26,12 @@ from .navigation.buffers import collect_modified_buffers
 from .navigation.service import NavigationManager, create_navigation_manager
 
 logger = logging.getLogger("DreamStudio.Cpp.Provider")
+
+
+def _on_gui_thread() -> bool:
+    """Return ``True`` when the caller runs on the Qt application (GUI) thread."""
+    app = QCoreApplication.instance()
+    return app is not None and QThread.currentThread() is app.thread()
 
 
 class CppProvider(BaseLanguageProvider):
@@ -347,13 +353,24 @@ class CppProvider(BaseLanguageProvider):
 
         return CppEngine(shared_index=self._shared_index)
 
-    def _nav_engine(self, file_path: str | None = None) -> NavigationEngine:
-        """Get or create the navigation engine for *file_path*."""
+    def _nav_engine(
+        self, file_path: str | None = None, refresh_buffers: bool = True
+    ) -> NavigationEngine:
+        """Get or create the navigation engine for *file_path*.
+
+        Args:
+            file_path: File whose symbol index the engine should use.
+            refresh_buffers: Re-snapshot unsaved editor buffers. The snapshot reads live
+                widgets, so callers off the GUI thread must pass ``False``.
+
+        Returns:
+            The provider's navigation engine.
+        """
         if self._nav_engine_instance is None:
             # NOTE: never borrow a completion manager's engine — its translation
             # units belong to that manager's worker thread.
             self._nav_engine_instance = NavigationEngine(self._make_engine())
-        if self._tab_editor is not None:
+        if refresh_buffers and self._tab_editor is not None:
             try:
                 self._nav_engine_instance.set_unsaved_buffers(
                     collect_modified_buffers(self._tab_editor)
@@ -402,6 +419,55 @@ class CppProvider(BaseLanguageProvider):
     def _results_to_locations(self, results: list[NavigationResult]) -> list[tuple]:
         """Convert NavigationResult list to zero-based location tuples."""
         return [(r.file_path, r.line, r.col) for r in results]
+
+    def has_outline(self) -> bool:
+        """Return ``True``: the C/C++ plugin provides file outlines."""
+        return True
+
+    def get_outline(self, source_code: str):
+        """Return the outline tree of C/C++ *source_code*.
+
+        Args:
+            source_code: The file contents.
+
+        Returns:
+            An ``OutlineResult`` built by the lexical outline parser.
+        """
+        from .outline_parser import parse_cpp_outline
+
+        return parse_cpp_outline(source_code)
+
+    def is_navigable(
+        self,
+        text: str,
+        line: int,
+        col: int,
+        file_path: str | None = None,
+        project_root: str | None = None,
+    ) -> bool | None:
+        """Return whether the symbol at ``line``/``col`` has a navigation target.
+
+        A fast check for Ctrl+hover links: it never runs the cross-translation-unit search
+        of :meth:`get_definition_location`, and it may be called off the GUI thread.
+
+        Args:
+            text: Buffer text.
+            line: Zero-based line.
+            col: Zero-based column.
+            file_path: Path of the buffer.
+            project_root: Unused; kept for the provider call signature.
+
+        Returns:
+            ``True``/``False``, or ``None`` when the answer is not available yet.
+        """
+        ctx = self._create_context(text, line, col, file_path)
+        try:
+            with self._nav_lock:
+                engine = self._nav_engine(file_path, refresh_buffers=_on_gui_thread())
+                return engine.has_navigation_target(ctx)
+        except Exception as exc:
+            logger.debug("is_navigable failed: %s", exc)
+            return None
 
     def get_definition_location(
         self,

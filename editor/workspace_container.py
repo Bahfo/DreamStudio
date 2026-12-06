@@ -22,6 +22,7 @@ from editor.utils.git_control.source_control import GitVersionControl
 from editor.utils.server_explorer.server_explorer import ServerExplorer
 from editor.utils.notifications.notifications_panel import NotificationsPanel
 from editor.utils.etherAI.etherAI import EtherAI
+from editor.utils.placeholders.placeholder_panels import PlaceholderPanel
 
 from editor.Ironica.ui_build import EditorContainer, UtilsContainer
 from editor.base.window_frame import LayoutMetrics, layout_metrics_for
@@ -112,6 +113,22 @@ class WorkspaceContainer(QWidget):
                 DEFAULT_PANEL_WIDTH,
             ),
             (
+                "run_debug",
+                self._run_debug,
+                self._left_utils_manager,
+                "left",
+                0,
+                DEFAULT_PANEL_WIDTH,
+            ),
+            (
+                "extensions",
+                self._extensions,
+                self._left_utils_manager,
+                "left",
+                0,
+                DEFAULT_PANEL_WIDTH,
+            ),
+            (
                 "properties",
                 self._properties_explorer,
                 self._right_utils_manager,
@@ -144,6 +161,30 @@ class WorkspaceContainer(QWidget):
                 DEFAULT_PANEL_WIDTH,
             ),
             ("ether_ai", self._ether_ai, self._right_utils_manager, "right", 2, DEFAULT_PANEL_WIDTH),
+            (
+                "databases",
+                self._databases,
+                self._right_utils_manager,
+                "right",
+                2,
+                DEFAULT_PANEL_WIDTH,
+            ),
+            (
+                "devices",
+                self._devices,
+                self._right_utils_manager,
+                "right",
+                2,
+                DEFAULT_PANEL_WIDTH,
+            ),
+            (
+                "unit_tests",
+                self._unit_tests,
+                self._right_utils_manager,
+                "right",
+                2,
+                DEFAULT_PANEL_WIDTH,
+            ),
         ]:
             self._vertical_menus_api.register_panel(
                 panel_id,
@@ -449,6 +490,11 @@ class WorkspaceContainer(QWidget):
         self._server_explorer = ServerExplorer()
         self._notifications_panel = NotificationsPanel()
         self._ether_ai = EtherAI()
+        self._run_debug = PlaceholderPanel("Run and Debug")
+        self._extensions = PlaceholderPanel("Plugins and Extensions")
+        self._databases = PlaceholderPanel("Databases")
+        self._devices = PlaceholderPanel("Devices and Virtual Machines")
+        self._unit_tests = PlaceholderPanel("Unit Testing")
 
     def set_chrome_style(self, style: str) -> None:
         """Propagate the chrome style to the side stacks, their panels and every tab bar.

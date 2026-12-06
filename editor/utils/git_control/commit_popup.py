@@ -560,6 +560,10 @@ class CommitPopupController(QObject):
             index: Model index of the hovered row.
             info: Commit mapping produced by :func:`build_commit_info`.
         """
+        from editor.base.window_frame import window_can_show_popups
+
+        if not window_can_show_popups(self.view):
+            return
         self._hide_timer.stop()
         self._shown_row = index.row()
         self.popup.set_commit(info)

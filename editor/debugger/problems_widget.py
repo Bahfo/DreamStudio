@@ -60,7 +60,50 @@ _GROUP_TITLES = {
     "typos": "Typos & Hints",
 }
 
-_FILTER_GROUPS = ("errors", "warnings", "checks")
+_FILTER_GROUPS = ("errors", "warnings", "checks", "typos")
+
+ALL_LANGUAGES = ""
+OTHER_LANGUAGE = "__other__"
+_OTHER_LANGUAGE_TITLE = "Other"
+_NAME_FILTER_DEBOUNCE_MS = 150
+_HINT_SEPARATOR = " \u00b7 "
+
+
+def language_of(file_path: str) -> str:
+    """Return the editor language id of *file_path*, or ``OTHER_LANGUAGE``.
+
+    Args:
+        file_path: Path of the file a diagnostic belongs to.
+
+    Returns:
+        The registered language id (``"python"``, ``"cpp"``, ...) or ``OTHER_LANGUAGE``.
+    """
+    try:
+        from editor.Ironica.language_engine import LanguageRegistry
+
+        return LanguageRegistry.get_language_for_file(file_path or "") or OTHER_LANGUAGE
+    except Exception:
+        return OTHER_LANGUAGE
+
+
+def language_title(language: str) -> str:
+    """Return the display name of *language* (``"C/C++"`` for ``"cpp"``).
+
+    Args:
+        language: A language id or ``OTHER_LANGUAGE``.
+
+    Returns:
+        The human-readable language name.
+    """
+    if not language or language == OTHER_LANGUAGE:
+        return _OTHER_LANGUAGE_TITLE
+    try:
+        from editor.Ironica.language_engine import LanguageRegistry
+
+        config = LanguageRegistry.get_config(language) or {}
+        return str(config.get("display_name") or language.title())
+    except Exception:
+        return language.title()
 
 _FILTER_ITEMS = (
     ("All", None),
@@ -75,6 +118,8 @@ SEVERITY_GROUPS: Dict[str, frozenset] = {
     "typos": frozenset({ProblemSeverity.TYPO, ProblemSeverity.INFO}),
 }
 
+
+_EMPTY_DETAIL = "Build or open a workspace to see diagnostics grouped by file."
 
 _SCAN_DEBOUNCE_MS = 250
 _LIVE_DEBOUNCE_MS = 250
@@ -404,6 +449,9 @@ class ProblemsWidget(QWidget):
         self._enabled_groups: set = set(SEVERITY_GROUPS)
         self._underlined_groups: set = set(SEVERITY_GROUPS)
         self._syncing_filter: bool = False
+        self._language_filter: str = ALL_LANGUAGES
+        self._name_filter: str = ""
+        self._language_ids: tuple = ()
         self._scan_root: str = ""
         self._scan_gen: int = 0
         self._live_gen: int = 0
@@ -464,7 +512,7 @@ class ProblemsWidget(QWidget):
         self._filter_combo = QComboBox(header)
         self._filter_combo.setObjectName("ProblemsFilterCombo")
         self._filter_combo.setToolTip(
-            "Filter by — show only Problems, Warnings or Checks"
+            "Severity — show only Problems, Warnings, Checks or Typos & Hints"
         )
         for label, group in _FILTER_ITEMS:
             self._filter_combo.addItem(label, group)
@@ -473,6 +521,35 @@ class ProblemsWidget(QWidget):
             self._filter_combo.model().item(custom_index).setEnabled(False)
         self._filter_combo.currentIndexChanged.connect(self._on_filter_combo_changed)
         h_layout.addWidget(self._filter_combo)
+
+        self._language_combo = QComboBox(header)
+        self._language_combo.setObjectName("ProblemsLanguageCombo")
+        self._language_combo.setToolTip(
+            "Language — show only diagnostics from files of one language"
+        )
+        self._language_combo.addItem("All Languages", ALL_LANGUAGES)
+        self._language_combo.currentIndexChanged.connect(self._on_language_combo_changed)
+        h_layout.addWidget(self._language_combo)
+
+        self._name_filter_edit = QLineEdit(header)
+        self._name_filter_edit.setObjectName("ProblemsNameFilter")
+        self._name_filter_edit.setPlaceholderText("Filter by name\u2026")
+        self._name_filter_edit.setToolTip(
+            "Name — show diagnostics whose file name, message or code contains this text"
+        )
+        self._name_filter_edit.setClearButtonEnabled(True)
+        self._name_filter_edit.setMinimumWidth(160)
+        self._name_filter_edit.setMaximumWidth(280)
+        self._name_filter_timer = QTimer(self)
+        self._name_filter_timer.setSingleShot(True)
+        self._name_filter_timer.setInterval(_NAME_FILTER_DEBOUNCE_MS)
+        self._name_filter_timer.timeout.connect(
+            lambda: self.set_name_filter(self._name_filter_edit.text())
+        )
+        self._name_filter_edit.textChanged.connect(
+            lambda _text: self._name_filter_timer.start()
+        )
+        h_layout.addWidget(self._name_filter_edit)
 
         h_layout.addStretch(1)
 
@@ -538,9 +615,7 @@ class ProblemsWidget(QWidget):
         self._empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty_label.setWordWrap(True)
         empty_layout.addWidget(self._empty_label)
-        self._empty_detail = QLabel(
-            "Build or open a workspace to see diagnostics grouped by file.", empty
-        )
+        self._empty_detail = QLabel(_EMPTY_DETAIL, empty)
         self._empty_detail.setObjectName("ProblemsEmptyDetail")
         self._empty_detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty_detail.setWordWrap(True)
@@ -678,9 +753,103 @@ class ProblemsWidget(QWidget):
         self._tree.collapseAll()
 
     def _visible_problems(self) -> List[Problem]:
-        """Return the problems of every enabled severity group."""
-        enabled = self.enabled_groups()
-        return [p for p in self._problems if _group_of(p.severity) in enabled]
+        """Return the problems that pass the severity, language and name filters."""
+        return [p for p in self._problems if self._passes_filters(p)]
+
+    def _passes_filters(self, problem: Problem) -> bool:
+        """Return ``True`` when *problem* passes every active filter.
+
+        Args:
+            problem: The diagnostic to test.
+
+        Returns:
+            Whether the problem is listed in the tree.
+        """
+        if _group_of(problem.severity) not in self._enabled_groups:
+            return False
+        if self._language_filter and language_of(problem.file_path) != self._language_filter:
+            return False
+        query = self._name_filter
+        if query:
+            haystacks = (
+                os.path.basename(problem.file_path or ""),
+                problem.message or "",
+                problem.code or "",
+            )
+            if not any(query in text.lower() for text in haystacks):
+                return False
+        return True
+
+    def has_active_filters(self) -> bool:
+        """Return ``True`` when any severity, language or name filter hides diagnostics."""
+        return bool(
+            self._enabled_groups != set(SEVERITY_GROUPS)
+            or self._language_filter
+            or self._name_filter
+        )
+
+    def language_filter(self) -> str:
+        """Return the language id the tree is narrowed to (``ALL_LANGUAGES`` for none)."""
+        return self._language_filter
+
+    def set_language_filter(self, language: str) -> None:
+        """Show only diagnostics of files in *language*.
+
+        Args:
+            language: A language id, ``OTHER_LANGUAGE`` for unrecognised files, or
+                ``ALL_LANGUAGES`` to clear the filter.
+        """
+        language = str(language or ALL_LANGUAGES)
+        if language == self._language_filter:
+            return
+        self._language_filter = language
+        self._rebuild()
+
+    def available_languages(self) -> List[tuple]:
+        """Return ``(language_id, title, count)`` for every language with diagnostics.
+
+        Returns:
+            Languages sorted by title; unrecognised files are grouped under ``OTHER_LANGUAGE``.
+        """
+        counts: Dict[str, int] = {}
+        for problem in self._problems:
+            language = language_of(problem.file_path)
+            counts[language] = counts.get(language, 0) + 1
+        rows = [(lang, language_title(lang), count) for lang, count in counts.items()]
+        rows.sort(key=lambda row: (row[0] == OTHER_LANGUAGE, row[1].lower()))
+        return rows
+
+    def name_filter(self) -> str:
+        """Return the active name filter text (lowercased)."""
+        return self._name_filter
+
+    def set_name_filter(self, text: str) -> None:
+        """Show only diagnostics whose file name, message or code contains *text*.
+
+        Args:
+            text: Case-insensitive filter text; empty clears the filter.
+        """
+        query = str(text or "").strip().lower()
+        edit = getattr(self, "_name_filter_edit", None)
+        if edit is not None and edit.text().strip().lower() != query:
+            edit.blockSignals(True)
+            edit.setText(str(text or "").strip())
+            edit.blockSignals(False)
+        if query == self._name_filter:
+            return
+        self._name_filter = query
+        self._rebuild()
+
+    def clear_filters(self) -> None:
+        """Remove the severity, language and name filters."""
+        self._language_filter = ALL_LANGUAGES
+        self._name_filter = ""
+        edit = getattr(self, "_name_filter_edit", None)
+        if edit is not None:
+            edit.blockSignals(True)
+            edit.clear()
+            edit.blockSignals(False)
+        self.show_all_groups()
 
     def enabled_groups(self) -> frozenset:
         """Return the severity groups currently listed in the tree."""
@@ -776,10 +945,8 @@ class ProblemsWidget(QWidget):
     def reset_display_options(self) -> None:
         """Restore the defaults:"""
         self._underlined_groups = set(SEVERITY_GROUPS)
-        self._enabled_groups = set(SEVERITY_GROUPS)
         self._repaint_open_editors()
-        self._rebuild()
-        self._sync_filter_combo()
+        self.clear_filters()
 
     def _is_underlined(self, severity: ProblemSeverity) -> bool:
         """Return ``True`` when *severity* should be squiggled in editors."""
@@ -807,6 +974,36 @@ class ProblemsWidget(QWidget):
             combo.setCurrentIndex(index)
         finally:
             self._syncing_filter = False
+
+    def _sync_language_combo(self) -> None:
+        """List the languages present in the diagnostics (with counts) in the selector."""
+        combo = getattr(self, "_language_combo", None)
+        if combo is None:
+            return
+        rows = self.available_languages()
+        if self._language_filter and all(row[0] != self._language_filter for row in rows):
+            rows.append((self._language_filter, language_title(self._language_filter), 0))
+        ids = tuple(row[0] for row in rows)
+        combo.blockSignals(True)
+        try:
+            if ids != self._language_ids:
+                combo.clear()
+                combo.addItem("All Languages", ALL_LANGUAGES)
+                for language, title, _count in rows:
+                    combo.addItem(title, language)
+                self._language_ids = ids
+            for offset, (_language, title, count) in enumerate(rows, start=1):
+                combo.setItemText(offset, f"{title} ({count})")
+            index = combo.findData(self._language_filter)
+            combo.setCurrentIndex(index if index >= 0 else 0)
+        finally:
+            combo.blockSignals(False)
+
+    def _on_language_combo_changed(self, index: int) -> None:
+        """Apply the language chosen in the selector."""
+        if index < 0:
+            return
+        self.set_language_filter(self._language_combo.itemData(index) or ALL_LANGUAGES)
 
     def _on_filter_combo_changed(self, index: int) -> None:
         """Apply the group chosen in the "Filter by" selector."""
@@ -1591,6 +1788,15 @@ class ProblemsWidget(QWidget):
                     )
                 elif not self._problems:
                     self._empty_label.setText("No problems have been detected.")
+                else:
+                    self._empty_label.setText("No problems match the current filters.")
+                    total = len(self._problems)
+                    self._empty_detail.setText(
+                        f"Clear the filters to see all {total} "
+                        f"diagnostic{'s' if total != 1 else ''}."
+                    )
+                if not self._problems or provider_issues:
+                    self._empty_detail.setText(_EMPTY_DETAIL)
             except Exception:
                 pass
             self._stack.setCurrentIndex(1)
@@ -1633,12 +1839,7 @@ class ProblemsWidget(QWidget):
 
     def _refresh_file_group(self, path: str) -> None:
         """Rebuild only the file group for *path*, preserving UI state."""
-        enabled = self._enabled_groups
-        items = [
-            prob
-            for prob in self._store.problems_for(path)
-            if _group_of(prob.severity) in enabled
-        ]
+        items = [prob for prob in self._store.problems_for(path) if self._passes_filters(prob)]
         old = self._group_items.get(path)
         expanded = True
         if old is not None:
@@ -1743,15 +1944,12 @@ class ProblemsWidget(QWidget):
     def _update_summary(self) -> None:
         """Refresh the header summary label and publish counts."""
         errors, warnings, checks = self.problem_counts()
+        self._sync_language_combo()
         if not self._problems:
             self._summary_label.setText(self._filter_hint("No problems"))
             self.countsChanged.emit(0, 0, 0)
             return
-        scoped = (
-            self._visible_problems()
-            if self._enabled_groups != set(SEVERITY_GROUPS)
-            else self._problems
-        )
+        scoped = self._visible_problems() if self.has_active_filters() else self._problems
         shown_errors, shown_warnings, shown_checks, typos = _count_severities(scoped)
         parts: List[str] = []
         if shown_errors:
@@ -1777,11 +1975,18 @@ class ProblemsWidget(QWidget):
         self.countsChanged.emit(errors, warnings, checks)
 
     def _filter_hint(self, text: str) -> str:
-        """Prefix *text* with the active severity-group filter, if any."""
+        """Prefix *text* with the active severity, language and name filters, if any."""
+        parts: List[str] = []
         group = self.filter_group()
-        if not group:
+        if group and self._enabled_groups != set(SEVERITY_GROUPS):
+            parts.append(_GROUP_TITLES.get(group, group))
+        if self._language_filter:
+            parts.append(language_title(self._language_filter))
+        if self._name_filter:
+            parts.append(f"\u201c{self._name_filter}\u201d")
+        if not parts:
             return text
-        return f"{_GROUP_TITLES.get(group, group)}: {text}"
+        return f"{_HINT_SEPARATOR.join(parts)}: {text}"
 
     def closeEvent(self, event) -> None:
         """Drain scanner workers before the widget is destroyed."""

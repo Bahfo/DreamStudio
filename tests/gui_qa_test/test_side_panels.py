@@ -32,6 +32,11 @@ PANELS = {
     "server_explorer": "_server_explorer",
     "notifications": "_notifications_panel",
     "ether_ai": "_ether_ai",
+    "run_debug": "_run_debug",
+    "extensions": "_extensions",
+    "databases": "_databases",
+    "devices": "_devices",
+    "unit_tests": "_unit_tests",
 }
 
 

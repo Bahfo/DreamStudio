@@ -25,7 +25,11 @@ from PyQt6.QtWidgets import (
 )
 
 from assets.fonts.font_strapper import Fonts
-from editor.base.window_frame import bind_popup_to_anchor, popup_window_flags
+from editor.base.window_frame import (
+    bind_popup_to_anchor,
+    popup_window_flags,
+    window_can_show_popups,
+)
 from editor.Ironica.retheme import active_theme_name, theme_palette
 from editor.Ironica.utils.hover_document import (
     HoverColors,
@@ -308,6 +312,9 @@ class DocumentationFlyout(QFrame):
         Args:
             global_pos: Anchor position in global coordinates.
         """
+        if not window_can_show_popups(self.parentWidget()):
+            self.hide()
+            return
         self._update_size()
         bind_popup_to_anchor(self)
 

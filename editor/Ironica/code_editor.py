@@ -629,6 +629,78 @@ class CodeEditor(QsciScintilla):
         except Exception:
             pass
 
+    def is_comment_or_string_at(self, position: int) -> bool:
+        """Return ``True`` when *position* lies in a comment or string literal.
+
+        The answer comes from the syntax lexer, so block comments, docstrings and multi-line
+        strings are recognised. ``#include``/``#import`` targets are not treated as strings.
+
+        Args:
+            position: Byte position in the document.
+
+        Returns:
+            Whether the lexer styled *position* as a comment or a string.
+        """
+        lexer = getattr(self, "_lexer", None)
+        if lexer is None or position is None or position < 0:
+            return False
+        styles = {
+            getattr(lexer, "_string_style", 0),
+            getattr(lexer, "_comment_style", 0),
+        } - {0}
+        if not styles:
+            return False
+        try:
+            end_styled = self.SendScintilla(QsciScintilla.SCI_GETENDSTYLED)
+            if end_styled <= position:
+                self.SendScintilla(QsciScintilla.SCI_COLOURISE, end_styled, position + 1)
+            style = self.SendScintilla(QsciScintilla.SCI_GETSTYLEAT, position)
+        except RuntimeError:
+            return False
+        if style not in styles:
+            return False
+        if style == getattr(lexer, "_string_style", -1) and getattr(
+            lexer, "_supports_c_comments", False
+        ):
+            line = self.SendScintilla(QsciScintilla.SCI_LINEFROMPOSITION, position)
+            if self.text(line).lstrip().startswith(("#include", "#import", "# include")):
+                return False
+        return True
+
+    def dismiss_transient_popups(self, include_pinned: bool = True) -> None:
+        """Close every popup this editor owns and cancel pending ones.
+
+        Called when the IDE window is minimized, hidden or loses focus, so no popup is left on
+        the desktop and no late hover/completion result re-opens one.
+
+        Args:
+            include_pinned: Also close a pinned documentation flyout.
+        """
+        controller = getattr(self, "_hover_controller", None)
+        if controller is not None:
+            try:
+                controller.cancel_pending_hover()
+            except RuntimeError:
+                pass
+        self._dismiss_hover_flyout(force=include_pinned)
+        self.hide_error_message()
+        for name in ("_elf_popup", "_navigation_popup"):
+            popup = getattr(self, name, None)
+            try:
+                if popup is not None and popup.isVisible():
+                    popup.hide()
+            except RuntimeError:
+                pass
+        completion = getattr(self, "_autocompletion_widget", None)
+        if completion is not None:
+            try:
+                completion._close()
+            except RuntimeError:
+                pass
+        link = getattr(self, "_goto_link", None)
+        if link is not None:
+            link.clear()
+
     def _setup_indentation(self) -> None:
         """Configure indentation, tab width, and backspace behaviour."""
         self.setAutoIndent(True)
@@ -1111,8 +1183,11 @@ class CodeEditor(QsciScintilla):
         super().hideEvent(event)
 
     def focusOutEvent(self, event) -> None:
-        """Dismiss hover flyout and the navigation link when the editor loses focus."""
-        self._goto_link.clear()
+        """Dismiss hover flyout and the navigation link when the editor loses focus.
+
+        NOTE: focus moving into the hover flyout keeps both the flyout and the Ctrl+hover link;
+        the next pointer move re-evaluates the link with the live Ctrl state.
+        """
         try:
             flyout = getattr(self, "_hover_flyout", None)
             if flyout is not None and flyout.isVisible():
@@ -1138,6 +1213,7 @@ class CodeEditor(QsciScintilla):
                     pass
         except Exception:
             pass
+        self._goto_link.clear()
         self._dismiss_hover_flyout(force=True)
         super().focusOutEvent(event)
 
@@ -1181,13 +1257,13 @@ class CodeEditor(QsciScintilla):
 
     def keyReleaseEvent(self, e: QKeyEvent) -> None:
         """Remove the navigation link when Ctrl is released."""
-        if e.key() == Qt.Key.Key_Control:
+        if e.key() == Qt.Key.Key_Control and not e.isAutoRepeat():
             self._goto_link.clear()
         super().keyReleaseEvent(e)
 
     def keyPressEvent(self, e: QKeyEvent) -> None:
         """Intercept key events for goto definition and enhanced enter/return behaviour."""
-        if e.key() == Qt.Key.Key_Control:
+        if e.key() == Qt.Key.Key_Control and not e.isAutoRepeat():
             self._goto_link.refresh_from_cursor(ctrl_down=True)
         self.hide_error_message()
         if bool(e.modifiers() & Qt.KeyboardModifier.ControlModifier):

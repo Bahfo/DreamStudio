@@ -6,6 +6,7 @@ Server Explorer panel for DreamStudio.
 from editor import *
 
 from editor.utils.panel_shell import PanelShell
+from editor.utils.server_explorer.server_connection_dialog import ConnectionDialog
 
 
 class ServerExplorer(PanelShell):
@@ -23,24 +24,29 @@ class ServerExplorer(PanelShell):
         self.setMinimumWidth(235)
 
     def _build_body(self) -> None:
-        """Construct the main panel body with placeholder content."""
+        """
+        Construct the main panel body with placeholder content.
+        """
+
         self.view_stack = QStackedWidget(self)
 
         self._build_connections_page()
-
         self._build_remote_files_page()
-
         self._frame_layout.addWidget(self.view_stack)
 
     def _build_connections_page(self) -> None:
-        """Build the connections management page."""
+        """
+        Build the connections management page.
+        """
+
         page = QWidget(self)
+        self.to_connect = ConnectionDialog()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
         header_row = QHBoxLayout()
-        header_row.setContentsMargins(0, 0, 0, 0)
+        header_row.setContentsMargins(5, 5, 5, 5)
         header_row.setSpacing(8)
 
         self._connections_label = QLabel("Connections")
@@ -48,7 +54,9 @@ class ServerExplorer(PanelShell):
         header_row.addWidget(self._connections_label)
         header_row.addStretch(1)
 
-        self._add_connection_btn = QPushButton("+")
+        self._add_connection_btn = QPushButton("")
+        self._add_connection_btn.setIcon(QIcon("assets/menus/add.png"))
+        self._add_connection_btn.setIconSize(QSize(18, 18))
         self._add_connection_btn.setObjectName("ServerExplorerAddBtn")
         self._add_connection_btn.setFixedSize(24, 24)
         self._add_connection_btn.setToolTip("Add new server connection")
@@ -57,9 +65,9 @@ class ServerExplorer(PanelShell):
 
         layout.addLayout(header_row)
 
-        placeholder = QFrame()
-        placeholder.setObjectName("ServerExplorerPlaceholder")
-        placeholder_layout = QVBoxLayout(placeholder)
+        self.placeholder = QFrame()
+        self.placeholder.setObjectName("ServerExplorerPlaceholder")
+        placeholder_layout = QVBoxLayout(self.placeholder)
         placeholder_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         placeholder_label = QLabel(
@@ -71,12 +79,17 @@ class ServerExplorer(PanelShell):
         placeholder_label.setWordWrap(True)
         placeholder_layout.addWidget(placeholder_label)
 
-        layout.addWidget(placeholder)
+        layout.addWidget(self.placeholder)
+        layout.addWidget(self.to_connect)
+        self.to_connect.hide()
 
         self.view_stack.addWidget(page)
 
     def _build_remote_files_page(self) -> None:
-        """Build the remote files browsing page."""
+        """
+        Build the remote files browsing page.
+        """
+
         page = QWidget(self)
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -97,15 +110,23 @@ class ServerExplorer(PanelShell):
         self.view_stack.addWidget(page)
 
     def _on_add_connection(self) -> None:
-        """Handle add connection button click."""
-        # TODO: Implement connection dialog
-        pass
+        """
+        Handle add connection button click.
+        """
+        self.placeholder.hide()
+        self.to_connect.show()
 
     def _header_right_widgets(self) -> list[QWidget]:
-        """Provide header widgets for the panel."""
+        """
+        Provide header widgets for the panel.
+        """
+
         return []
 
     def set_workspace(self, root_path: str) -> None:
-        """Update the panel's base directory when the workspace changes."""
+        """
+        Update the panel's base directory when the workspace changes.
+        """
+
         if root_path:
             self._root_path = os.path.abspath(root_path)

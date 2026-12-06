@@ -12,6 +12,7 @@ from android.compose_screen.ui_composer import UIComposer
 
 from editor.terminal.api import TerminalPanel
 from editor.debugger.problems_widget import ProblemsWidget
+from editor.utils.placeholders.placeholder_panels import PlaceholderDockPanel
 
 logger = logging.getLogger(__name__)
 
@@ -141,11 +142,17 @@ class UtilsContainer(QWidget):
 
         self.terminal_window = TerminalPanel(self)
         self.problems_window = ProblemsWidget(self)
+        self.code_push_window = PlaceholderDockPanel("CodePush", self)
+        self.quality_window = PlaceholderDockPanel("Code Quality Insights", self)
 
         self._stack.addWidget(self.terminal_window)
         self._stack.addWidget(self.problems_window)
+        self._stack.addWidget(self.code_push_window)
+        self._stack.addWidget(self.quality_window)
 
         self.terminal_window.close_requested.connect(self._hide_show_terminal)
+        self.code_push_window.close_requested.connect(self._hide_show_terminal)
+        self.quality_window.close_requested.connect(self._hide_show_terminal)
 
     def _hide_show_terminal(self) -> None:
         workspace = self.parent().parent()

@@ -34,6 +34,11 @@ class VerticalMenusAPI(QObject):
         "server_explorer": "Server Explorer",
         "notifications": "Notifications",
         "ether_ai": "Ether AI",
+        "run_debug": "Run and Debug",
+        "extensions": "Extensions",
+        "databases": "Databases",
+        "devices": "Devices",
+        "unit_tests": "Tests",
     }
 
     def __init__(self, parent: Optional[QObject] = None) -> None:

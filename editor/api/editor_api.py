@@ -72,6 +72,34 @@ class EditorAPI:
     def _toggle_ether_ai(self) -> None:
         self._toggle_panel("ether_ai", self.hero_window._right_utils_manager)
 
+    def _toggle_run_debug(self) -> None:
+        """Show or hide the Run and Debug side panel."""
+        self._toggle_panel("run_debug", self.hero_window._left_utils_manager)
+
+    def _toggle_extensions(self) -> None:
+        """Show or hide the Plugins and Extensions side panel."""
+        self._toggle_panel("extensions", self.hero_window._left_utils_manager)
+
+    def _toggle_databases(self) -> None:
+        """Show or hide the Databases side panel."""
+        self._toggle_panel("databases", self.hero_window._right_utils_manager)
+
+    def _toggle_devices(self) -> None:
+        """Show or hide the Devices and Virtual Machines side panel."""
+        self._toggle_panel("devices", self.hero_window._right_utils_manager)
+
+    def _toggle_unit_tests(self) -> None:
+        """Show or hide the Unit Testing side panel."""
+        self._toggle_panel("unit_tests", self.hero_window._right_utils_manager)
+
+    def _toggle_code_push(self) -> None:
+        """Show or hide the CodePush page of the bottom dock."""
+        self._toggle_lower_panel("code_push_window")
+
+    def _toggle_code_quality(self) -> None:
+        """Show or hide the Code Quality Insights page of the bottom dock."""
+        self._toggle_lower_panel("quality_window")
+
     def _toggle_terminal(self) -> None:
         self._toggle_lower_panel("terminal_window", switch_tab=True)
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 from editor import *
 from editor.Ironica import completion_profile as _profile
 from editor.utils.resource_path import resource_path
-from editor.base.window_frame import bind_popup_to_anchor
+from editor.base.window_frame import bind_popup_to_anchor, window_can_show_popups
 
 logger = logging.getLogger("DreamStudio.Completion")
 
@@ -1549,6 +1549,9 @@ class CompletionController(QObject):
 
     def _show_popup(self, items: List[CompletionItem]) -> None:
         """Show the popup at the caret with a deterministic side."""
+        if not window_can_show_popups(self.editor):
+            self._close()
+            return
         was_visible = self.popup.isVisible()
         if not self.popup.populate(items):
             self._close()
