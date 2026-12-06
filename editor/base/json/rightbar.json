@@ -33,27 +33,30 @@
         "id":"btn",
         "icon_path":"assets/menus/database.png",
         "tooltip":"Databases",
+        "tracks":"panel:databases",
         "label":"Database",
         "size":[30, 30],
         "icon_size":[26, 26],
-        "callback": false
+        "callback": "_toggle_databases"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/mobile.png",
         "tooltip":"Devices and Virtual Machines",
+        "tracks":"panel:devices",
         "label":"Devices",
         "size":[30, 30],
         "icon_size":[25, 25],
-        "callback": false
+        "callback": "_toggle_devices"
     },
     {
         "id":"btn",
         "icon_path":"assets/menus/testing.png",
         "tooltip":"Unit Testing",
+        "tracks":"panel:unit_tests",
         "label":"Tests",
         "size":[30, 30],
         "icon_size":[24, 24],
-        "callback": false
+        "callback": "_toggle_unit_tests"
     }
 ]

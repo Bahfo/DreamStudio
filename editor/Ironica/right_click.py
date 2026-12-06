@@ -9,6 +9,7 @@ class RightClickMenu(QMenu):
         super().__init__(parent)
 
         self._actions = {}
+        self._submenus: dict = {}
 
         self.setStyleSheet("""
             QMenu {
@@ -29,148 +30,116 @@ class RightClickMenu(QMenu):
         return self.parent() if self.parent() else None
 
     def build_actions(self):
-        items = [
-            {
-                "label": "Go to Definition",
-                "action": self.go_to_definition,
-                "key": "go_to_definition",
-            },
-            {
-                "label": "Go to Declaration",
-                "action": self.go_to_declaration,
-                "key": "go_to_declaration",
-            },
-            {
-                "label": "Go to Implementation",
-                "action": self.go_to_implementation,
-                "key": "go_to_implementation",
-            },
-            {
-                "label": "Find References",
-                "action": self.find_references,
-                "key": "find_references",
-            },
+        """Build the menu: clipboard actions on top, everything else grouped in submenus."""
+
+        def item(label: str, action, key: str) -> dict:
+            return {"label": label, "action": action, "key": key}
+
+        layout = [
+            item("Cut", self.cut, "cut"),
+            item("Copy", self.copy, "copy"),
+            item("Paste", self.paste, "paste"),
             None,
-            {
-                "label": "Go to Usage",
-                "action": self.go_to_usage,
-                "key": "go_to_usage",
-            },
+            (
+                "Go To",
+                "goto",
+                [
+                    item("Go to Definition", self.go_to_definition, "go_to_definition"),
+                    item("Go to Declaration", self.go_to_declaration, "go_to_declaration"),
+                    item(
+                        "Go to Implementation", self.go_to_implementation, "go_to_implementation"
+                    ),
+                    item("Find References", self.find_references, "find_references"),
+                    None,
+                    item("Go to Usage", self.go_to_usage, "go_to_usage"),
+                ],
+            ),
+            (
+                "Find",
+                "find",
+                [
+                    item("Find and Replace", self.find_and_replace, "find_and_replace"),
+                    item("Find Usages", self.find_usages, "find_usages"),
+                ],
+            ),
+            (
+                "Edit",
+                "edit",
+                [
+                    item("Undo", self.undo_action, "undo"),
+                    item("Redo", self.redo_action, "redo"),
+                    None,
+                    item("Comment Current Line", self.comment_current_line, "comment"),
+                    item("Uncomment Current Line", self.uncomment_current_line, "uncomment"),
+                    None,
+                    item("Format Code", self.format_code, "format_code"),
+                ],
+            ),
+            (
+                "Folding",
+                "folding",
+                [
+                    item("Expand All Folds", self.expand_all_folds, "expand_all_folds"),
+                    item("Collapse All Folds", self.collapse_all_folds, "collapse_all_folds"),
+                    None,
+                    item("Expand Current Fold", self.expand_current_fold, "expand_current_fold"),
+                    item(
+                        "Collapse Current Fold",
+                        self.collapse_current_fold,
+                        "collapse_current_fold",
+                    ),
+                ],
+            ),
+            (
+                "File",
+                "file",
+                [
+                    item("Copy File Path", self.copy_file_path, "copy_file_path"),
+                    item("Rename Current File", self.rename_current_file, "rename_current_file"),
+                    item("Make File Read-Only", self.make_file_read_only, "make_file_read_only"),
+                ],
+            ),
             None,
-            {
-                "label": "Undo",
-                "action": self.undo_action,
-                "key": "undo",
-            },
-            {
-                "label": "Redo",
-                "action": self.redo_action,
-                "key": "redo",
-            },
-            {
-                "label": "Cut",
-                "action": self.cut,
-                "key": "cut",
-            },
-            {
-                "label": "Copy",
-                "action": self.copy,
-                "key": "copy",
-            },
-            {
-                "label": "Copy File Path",
-                "action": self.copy_file_path,
-                "key": "copy_file_path",
-            },
-            {
-                "label": "Paste",
-                "action": self.paste,
-                "key": "paste",
-            },
-            None,
-            {
-                "label": "Make File Read-Only",
-                "action": self.make_file_read_only,
-                "key": "make_file_read_only",
-            },
-            {
-                "label": "Find and Replace",
-                "action": self.find_and_replace,
-                "key": "find_and_replace",
-            },
-            {
-                "label": "Find Usages",
-                "action": self.find_usages,
-                "key": "find_usages",
-            },
-            {
-                "label": "Rename Current File",
-                "action": self.rename_current_file,
-                "key": "rename_current_file",
-            },
-            None,
-            {
-                "label": "Expand All Folds",
-                "action": self.expand_all_folds,
-                "key": "expand_all_folds",
-            },
-            {
-                "label": "Collapse All Folds",
-                "action": self.collapse_all_folds,
-                "key": "collapse_all_folds",
-            },
-            {
-                "label": "Expand Current Fold",
-                "action": self.expand_current_fold,
-                "key": "expand_current_fold",
-            },
-            {
-                "label": "Collapse Current Fold",
-                "action": self.collapse_current_fold,
-                "key": "collapse_current_fold",
-            },
-            None,
-            {
-                "label": "Format Code",
-                "action": self.format_code,
-                "key": "format_code",
-            },
-            {
-                "label": "Comment Current Line",
-                "action": self.comment_current_line,
-                "key": "comment",
-            },
-            {
-                "label": "Uncomment Current Line",
-                "action": self.uncomment_current_line,
-                "key": "uncomment",
-            },
-            None,
-            {
-                "label": "Add File to Chat",
-                "action": self.add_file_to_chat,
-                "key": "add_file_to_chat",
-            },
-            {
-                "label": "Ask A.I to Analyze File",
-                "action": self.ask_ai_to_analyze_file,
-                "key": "ask_ai",
-            },
+            (
+                "A.I",
+                "ai",
+                [
+                    item("Add File to Chat", self.add_file_to_chat, "add_file_to_chat"),
+                    item("Ask A.I to Analyze File", self.ask_ai_to_analyze_file, "ask_ai"),
+                ],
+            ),
         ]
 
         registry = get_shortcut_registry()
-        for item in items:
-            if item is None:
+        for entry in layout:
+            if entry is None:
                 self.addSeparator()
+            elif isinstance(entry, tuple):
+                title, key, children = entry
+                submenu = self.addMenu(title)
+                submenu.setObjectName(f"EditorContextMenu_{key}")
+                self._submenus[key] = submenu
+                for child in children:
+                    self._add_item(submenu, child, registry)
             else:
-                qaction = self.addAction(item["label"])
-                apply_action_shortcut(qaction, registry.for_context_menu(item["key"]))
+                self._add_item(self, entry, registry)
 
-                if item["action"] is not None:
-                    qaction.triggered.connect(item["action"])
+    def _add_item(self, menu: QMenu, entry, registry) -> None:
+        """Add one action (or separator) to *menu*.
 
-                self._actions[item["key"]] = qaction
-
+        Args:
+            menu: The menu or submenu receiving the item.
+            entry: ``{"label", "action", "key"}`` mapping, or ``None`` for a separator.
+            registry: Shortcut catalogue providing the displayed keys.
+        """
+        if entry is None:
+            menu.addSeparator()
+            return
+        qaction = menu.addAction(entry["label"])
+        apply_action_shortcut(qaction, registry.for_context_menu(entry["key"]))
+        if entry["action"] is not None:
+            qaction.triggered.connect(entry["action"])
+        self._actions[entry["key"]] = qaction
 
     def _refresh_action_states(self):
         """Enable or disable actions based on the current editor state."""
@@ -212,6 +181,15 @@ class RightClickMenu(QMenu):
         self._set_enabled("comment", has_selection and not is_readonly)
         self._set_enabled("uncomment", has_selection and not is_readonly)
         self._set_enabled("format_code", not is_readonly)
+        self._set_enabled("go_to_usage", False)
+        self._set_enabled("find_usages", False)
+        self._set_enabled("add_file_to_chat", False)
+        self._set_enabled("ask_ai", False)
+        for submenu in self._submenus.values():
+            available = any(
+                action.isEnabled() for action in submenu.actions() if not action.isSeparator()
+            )
+            submenu.menuAction().setEnabled(available)
 
     def _set_enabled(self, key, enabled):
         action = self._actions.get(key)

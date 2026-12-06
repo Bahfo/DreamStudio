@@ -26,6 +26,11 @@ class SymbolKind(Enum):
     DECORATOR = "decorator"
     PROPERTY = "property"
     IMPORT = "import"
+    NAMESPACE = "namespace"
+    ENUM = "enum"
+    ENUM_MEMBER = "enum_member"
+    TYPE_ALIAS = "type_alias"
+    MACRO = "macro"
 
 
 @dataclass

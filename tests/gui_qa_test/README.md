@@ -34,16 +34,20 @@ Live end-to-end quality-assurance walk of the real DreamStudio window: every wid
 
 ## Latest Run
 
-- **Run ID**: 20261205T090752Z-eb0925f-dirty
-- **Timestamp**: 2026-12-05T09:07:52Z
+- **Run ID**: 20261205T190147Z-ce5df9c-dirty
+- **Timestamp**: 2026-12-05T19:01:47Z
 - **Verdict**: FAILED
-- **Passed**: 601 | **Failed**: 11 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261205T090752Z-eb0925f-dirty/report.md)
+- **Passed**: 669 | **Failed**: 11 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261205T190147Z-ce5df9c-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261205T190147Z-ce5df9c-dirty | 2026-12-05T19:01:47Z | FAILED | 669 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261205T190147Z-ce5df9c-dirty/report.md) |
+| 20261205T142736Z-ce5df9c-dirty | 2026-12-05T14:27:36Z | FAILED | 648 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261205T142736Z-ce5df9c-dirty/report.md) |
+| 20261205T130253Z-ce5df9c-dirty | 2026-12-05T13:02:53Z | FAILED | 619 | 12 | 0 | 1 | 0 | [Report](../reports/runs/20261205T130253Z-ce5df9c-dirty/report.md) |
+| 20261205T113143Z-ce5df9c-dirty | 2026-12-05T11:31:43Z | FAILED | 619 | 12 | 0 | 1 | 0 | [Report](../reports/runs/20261205T113143Z-ce5df9c-dirty/report.md) |
 | 20261205T090752Z-eb0925f-dirty | 2026-12-05T09:07:52Z | FAILED | 601 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261205T090752Z-eb0925f-dirty/report.md) |
 | 20261204T232454Z-30aa4d2-dirty | 2026-12-04T23:24:54Z | FAILED | 601 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md) |
 | 20261204T230733Z-30aa4d2-dirty | 2026-12-04T23:07:33Z | FAILED | 600 | 12 | 0 | 1 | 0 | [Report](../reports/runs/20261204T230733Z-30aa4d2-dirty/report.md) |

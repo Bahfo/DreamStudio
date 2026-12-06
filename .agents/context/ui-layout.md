@@ -51,6 +51,14 @@ WorkspaceContainer
 | `server_explorer` | `ServerExplorer` (`editor/utils/server_explorer/server_explorer.py`) | right | 2 | 220 | hidden |
 | `notifications` | `NotificationsPanel` (`editor/utils/notifications/notifications_panel.py`) | right | 2 | 220 | hidden |
 | `ether_ai` | `EtherAI` (`editor/utils/etherAI/etherAI.py`) | right | 2 | 450 | hidden |
+| `run_debug` | `PlaceholderPanel` (`editor/utils/placeholders/placeholder_panels.py`) | left | 0 | 220 | hidden |
+| `extensions` | `PlaceholderPanel` | left | 0 | 220 | hidden |
+| `databases` | `PlaceholderPanel` | right | 2 | 220 | hidden |
+| `devices` | `PlaceholderPanel` | right | 2 | 220 | hidden |
+| `unit_tests` | `PlaceholderPanel` | right | 2 | 220 | hidden |
+
+> `PlaceholderPanel` / `PlaceholderDockPanel` are empty tool windows (chrome only) for features that
+> are not implemented yet. Replace the widget at registration when the real panel lands.
 
 Registration is done with `VerticalMenusAPI.register_panel(panel_id, widget, manager, side, splitter=..., splitter_index=..., default_width=...)` (`editor/api/vertical_menus_api.py`).
 
@@ -85,9 +93,19 @@ EditorContainer
 ```
 UtilsContainer
 └── _stack (QStackedWidget)
-    ├── [0] terminal_window  TerminalPanel      (editor/terminal/api.py → Emulator/terminal_ui.py:332)
-    └── [1] problems_window  ProblemsWidget     (editor/debugger/problems_widget.py:336)
+    ├── [0] terminal_window   TerminalPanel        (editor/terminal/api.py → Emulator/terminal_ui.py:332)
+    ├── [1] problems_window   ProblemsWidget       (editor/debugger/problems_widget.py:336)
+    ├── [2] code_push_window  PlaceholderDockPanel (editor/utils/placeholders/placeholder_panels.py)
+    └── [3] quality_window    PlaceholderDockPanel ("Code Quality Insights")
 ```
+
+`EditorAPI._toggle_code_push` / `_toggle_code_quality` toggle pages 2 and 3; their close buttons hide
+the dock like the terminal's.
+
+The Problems header filters combine: **severity** (`_filter_combo`: Problems, Warnings, Checks, Typos & Hints),
+**language** (`_language_combo`, rebuilt from the languages present with counts; unregistered file types are
+"Other"), and **name** (`_name_filter_edit`, 150 ms debounce; matches file name, message and code). Every render
+path (`_rebuild`, `_refresh_file_group`) goes through `ProblemsWidget._passes_filters`.
 
 > **Load-bearing coupling:** `EditorAPI._toggle_lower_panel` (`editor/api/editor_api.py:23`) reaches directly into `container._stack` to switch between the terminal and the Problems panel. There is no public API for this. If you restructure `UtilsContainer._stack`, the toggle silently breaks.
 
@@ -150,13 +168,19 @@ Left bar buttons (top → bottom):
 | Solution Explorer | `_toggle_file_explorer` | `solution_explorer` |
 | Search Files | `_toggle_search_widget` | (bottom dock / search) |
 | Version Control | `_toggle_git_source_control` | `source_control` |
+| Run and Debug | `_toggle_run_debug` | `run_debug` (placeholder) |
 | Outline | `_toggle_outline` | `file_outline` |
+| Plugins and Extensions | `_toggle_extensions` | `extensions` (placeholder) |
 | *(stretch)* | — | — |
+| Code Quality Insights | `_toggle_code_quality` | bottom dock `quality_window` (placeholder) |
+| CodePush | `_toggle_code_push` | bottom dock `code_push_window` (placeholder) |
 | Toggle Terminal | `_toggle_terminal` | bottom dock |
 | Python Interpreter Shell | `_toggle_python_console` | `terminal/PythonConsole` |
 | Settings | `false` | not wired |
 
-Right bar buttons: **Toggle Properties** (`_toggle_properties`), **TODOs Search** (`_toggle_todo_search`).
+Right bar buttons: **Toggle Properties** (`_toggle_properties`), **TODOs Search** (`_toggle_todo_search`),
+**Server Explorer** (`_toggle_server_explorer`), and the placeholders **Databases** (`_toggle_databases`),
+**Devices and Virtual Machines** (`_toggle_devices`), **Unit Testing** (`_toggle_unit_tests`).
 
 ### 3.4 Status bar — `StatusBar` (`editor/base/statusBar.py:53`)
 
@@ -247,8 +271,30 @@ id > keyword > category > subsequence). Colours are `qproperty-*` on `CommandLis
 | Feature | Where | Notes |
 |---|---|---|
 | Ruler hover | `utils/diagnostics_ruler.py`, `CodeEditor.set_hover_line` | Only a hovered **tick** (within `HOVER_SNAP` px) reports a line; the editor tints it with background marker `MARKER_RULER_HOVER` (9, in no margin mask, added via `SCI_MARKERADD`). |
-| Ctrl+hover links | `utils/goto_link.py` (`GotoLinkController`) | Identifier under the pointer (`SCI_POSITIONFROMPOINTCLOSE` + word bounds) is resolved on one daemon thread via `get_definition_location`; resolvable names get indicator slots 24 (underline) and 25 (link colour, `qproperty-link_color` on `QWidget#CodeEditor`) and a hand cursor. Cleared on Ctrl release, edit, scroll, focus loss. |
+| Ctrl+hover links | `utils/goto_link.py` (`GotoLinkController`) | Identifier under the pointer (`SCI_POSITIONFROMPOINTCLOSE` + word bounds) is resolved on one daemon thread via the provider's cheap `is_navigable` (C++: active TU only, never the cross-TU search) or else `get_definition_location`. Positive results are cached per edit revision, negatives expire after 2 s, failed lookups (`None`/exception) are retried, never cached; resolvable names get indicator slots 24 (underline) and 25 (link colour, `qproperty-link_color` on `QWidget#CodeEditor`) and a hand cursor. Cleared on Ctrl release, edit, scroll, focus loss. |
 | Documentation popup | `utils/hover_document.py`, `utils/documentation_flayout.py` | Provider Markdown is parsed (signature fence, parameter list, returns, Google/reST/NumPy docstring sections) and rendered as a definition block + sections table + footer (kind, Go to Source, Pin, Close); unrecognised bodies fall back to Markdown. Colours are `qproperty-*` on `QFrame#documentationFlyout` plus the theme's syntax palette. |
+
+### 4.3a Popup lifecycle and the editor context menu
+
+- Documentation hover is requested only for code: `HoverController._on_hover_timeout` asks
+  `CodeEditor.is_comment_or_string_at(position)` (lexer `_comment_style` / `_string_style`; `#include`
+  targets excluded) after diagnostics, so a diagnostic inside a comment still shows its card.
+- `editor/base/popup_guard.py::PopupGuard` (installed in `DreamStudio.__init__`) dismisses transient popups
+  (Popup / ToolTip / frameless Tool windows, never `FloatingPanelFrame` or dialogs) when the main window is
+  minimized, hidden or its surface is no longer exposed (Wayland minimize), and on application deactivation
+  (pinned documentation stays then). Editors close their own popups via `CodeEditor.dismiss_transient_popups`.
+- Every popup show path calls `window_frame.window_can_show_popups(anchor)` so late timers or worker
+  results never re-open a popup over a minimized window.
+- `editor/Ironica/right_click.py::RightClickMenu`: Cut/Copy/Paste on top, then submenus Go To, Find, Edit,
+  Folding, File, A.I (`_submenus[key]`, object names `EditorContextMenu_<key>`); `_actions` keeps every key.
+  Unimplemented items are disabled and a submenu with nothing enabled is disabled.
+
+### 4.4 TODO Search and File Outline
+
+| Panel | Notes |
+|---|---|
+| TODO Search (`editor/utils/tools/todo_search.py`) | Scans on `_TodoScanThread` (unparented, kept in `_LIVE_THREADS` until finished; `wait_for_scans()` runs on `aboutToQuit`). Results render as a `QTreeWidget#TODOSearchTree`: one bold file row (explorer file-type icon, name, count) with TODO rows (text, line). Toolbar: name filter (file name or TODO text, 150 ms debounce), file-type combo (extensions found, with counts), Refresh (rescans the last root), Expand All, Collapse All. Collapsed files stay collapsed across re-renders. Roots outside the workspace are refused. |
+| File Outline (`editor/utils/file_properties/tree_outline.py`) | Parsers come from `provider.get_outline` (Python: `ast`; C/C++: `plugins/cpp/outline_parser.py`, lexical, ~20–80 ms for multi-thousand-line headers). C/C++ kinds: `NAMESPACE`, `CLASS` (detail `class`/`struct`/`union`), `ENUM` + `ENUM_MEMBER`, `FUNCTION`, `METHOD` (in-class or `Type::name`), `VARIABLE`/`CONSTANT`, `TYPE_ALIAS`, `MACRO`. `parse_failed` (unbalanced braces) keeps the last good outline. |
 
 ---
 

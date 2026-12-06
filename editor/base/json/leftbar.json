@@ -33,10 +33,11 @@
         "id":"btn",
         "icon_path":"assets/menus/run.png",
         "tooltip":"Run and Debug",
+        "tracks":"panel:run_debug",
         "label":"Run",
         "size":[30, 30],
         "icon_size":[24, 24],
-        "callback": false
+        "callback": "_toggle_run_debug"
     },
     {
         "id":"btn",
@@ -52,10 +53,11 @@
         "id":"btn",
         "icon_path":"assets/menus/manage_ext.png",
         "tooltip":"Plugins and Extensions",
+        "tracks":"panel:extensions",
         "label":"Plugins",
         "size":[30, 30],
         "icon_size":[22, 22],
-        "callback": false
+        "callback": "_toggle_extensions"
     },
     {
         "id":"stretch"
@@ -68,7 +70,7 @@
         "classic_stripe": "bottom",
         "size":[30, 30],
         "icon_size":[26, 26],
-        "callback": false
+        "callback": "_toggle_code_quality"
     },
     {
         "id":"btn",
@@ -78,7 +80,7 @@
         "classic_stripe": "bottom",
         "size":[30, 30],
         "icon_size":[26, 26],
-        "callback": false
+        "callback": "_toggle_code_push"
     },
     {
         "id":"btn",

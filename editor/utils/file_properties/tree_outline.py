@@ -49,6 +49,11 @@ class TreeOutline(PanelShell):
             SymbolKind.PROPERTY: self._load_icon("property.png"),
             SymbolKind.IMPORT: self._load_icon("module.png"),
             SymbolKind.MODULE: self._load_icon("module.png"),
+            SymbolKind.NAMESPACE: self._load_icon("module.png"),
+            SymbolKind.ENUM: self._load_icon("enum.png"),
+            SymbolKind.ENUM_MEMBER: self._load_icon("enum.png"),
+            SymbolKind.TYPE_ALIAS: self._load_icon("class.png"),
+            SymbolKind.MACRO: self._load_icon("keyword.png"),
         }
 
     def _load_icon(self, filename: str) -> QIcon:

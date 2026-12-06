@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
 
 from ..navigation.engine import NavigationResult
 from editor.Ironica.utils.completion import CompletionPopup
-from editor.base.window_frame import bind_popup_to_anchor
+from editor.base.window_frame import bind_popup_to_anchor, window_can_show_popups
 
 
 class NavigationPopup(CompletionPopup):
@@ -151,6 +151,8 @@ class NavigationPopup(CompletionPopup):
         Args:
             editor: Editor whose caret anchors the popup and keeps focus.
         """
+        if not window_can_show_popups(editor):
+            return
         bind_popup_to_anchor(self, editor)
         self._editor = editor
         try:

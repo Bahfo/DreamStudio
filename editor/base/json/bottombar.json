@@ -18,11 +18,13 @@
     },
     {
         "id":"slot",
-        "tooltip":"Code Quality Insights"
+        "tooltip":"Code Quality Insights",
+        "tracks":"dock:quality_window"
     },
     {
         "id":"slot",
-        "tooltip":"CodePush"
+        "tooltip":"CodePush",
+        "tracks":"dock:code_push_window"
     },
     {
         "id":"stretch"

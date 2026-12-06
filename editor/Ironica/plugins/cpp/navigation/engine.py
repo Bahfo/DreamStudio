@@ -405,9 +405,11 @@ class NavigationEngine:
         return None
 
     def _cursor_at(
-        self, ctx: CppContext
+        self,
+        ctx: CppContext,
+        active: Optional[tuple[Optional[TranslationUnit], str]] = None,
     ) -> Optional[tuple[Cursor, TranslationUnit, str]]:
-        tu, path = self._active_translation_unit(ctx)
+        tu, path = active if active is not None else self._active_translation_unit(ctx)
         if tu is None:
             return None
 
@@ -479,8 +481,12 @@ class NavigationEngine:
 
         return None
 
-    def resolve_at(self, ctx: CppContext) -> Optional[SymbolContext]:
-        found = self._cursor_at(ctx)
+    def resolve_at(
+        self,
+        ctx: CppContext,
+        active: Optional[tuple[Optional[TranslationUnit], str]] = None,
+    ) -> Optional[SymbolContext]:
+        found = self._cursor_at(ctx, active)
         if found is None:
             return None
 
@@ -1213,6 +1219,32 @@ class NavigationEngine:
         except Exception as exc:
             logger.debug("SymbolIndex query failed for %s: %s", action, exc)
             return []
+
+    def has_navigation_target(self, ctx: CppContext) -> Optional[bool]:
+        """Cheaply decide whether the symbol at *ctx* can be navigated to.
+
+        Unlike :meth:`get_definition` this never searches other translation units, so it is
+        fast enough to drive Ctrl+hover links. A reference to a known entity, a declaration
+        and an ``#include`` of a resolvable file count as navigable.
+
+        Args:
+            ctx: Buffer, position and compile arguments.
+
+        Returns:
+            ``True``/``False``, or ``None`` when the active translation unit is unavailable.
+        """
+        active = self._active_translation_unit(ctx)
+        if active[0] is None:
+            return None
+        symbol = self.resolve_at(ctx, active)
+        if symbol is None:
+            return False
+        if symbol.cursor.kind == getattr(CursorKind, "INCLUSION_DIRECTIVE", None):
+            return bool(self._include_result(symbol.cursor))
+        if symbol.is_declaration:
+            return True
+        referenced = self._safe_cursor(symbol.cursor, "referenced")
+        return self._valid(referenced) and self._result(referenced, "definition") is not None
 
     def get_definition(self, ctx: CppContext) -> list[NavigationResult]:
         symbol = self.resolve_at(ctx)

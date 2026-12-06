@@ -305,6 +305,102 @@ class TestCtrlHoverLinks:
         assert_alive(qapp, qa_window)
 
 
+class TestCtrlHoverLinkReliability:
+    """A link must appear even when the first lookup fails or is slow."""
+
+    def _prepare(self, qapp, window, workspace: Path, text: str, resolver):
+        """Open a scratch file with *text* and install *resolver*."""
+        path = workspace / "links_retry.py"
+        path.write_text(text, encoding="utf-8")
+        editor = _host(qapp, window, workspace, "links_retry.py").editor
+        editor.setFocus()
+        editor._goto_link._resolver = resolver
+        editor._goto_link.invalidate()
+        pump(qapp, 50)
+        return editor
+
+    def test_failed_lookup_is_retried_not_cached(self, qapp, qa_window, sample_tree):
+        """A lookup that fails (``None``/exception) is retried while the pointer stays put."""
+        outcomes = iter([None, RuntimeError("busy")])
+
+        def flaky(*_args):
+            outcome = next(outcomes, True)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        editor = self._prepare(qapp, qa_window, sample_tree, "alpha = beta\n", flaky)
+        link = editor._goto_link
+        _ctrl_move(qapp, editor, _point_in_token(editor, 0, 9))
+        assert pump_until(
+            qapp, lambda: link.link == (8, 12), 4000
+        ), "the link never appeared after a transient lookup failure"
+
+    def test_negative_result_expires(self, qapp, qa_window, sample_tree):
+        """A "no definition" answer is re-checked once it is stale."""
+        answers = iter([False])
+        editor = self._prepare(
+            qapp,
+            qa_window,
+            sample_tree,
+            "alpha = beta\n",
+            lambda *_a: next(answers, True),
+        )
+        link = editor._goto_link
+        link.NEGATIVE_TTL_S = 0.2
+        _ctrl_move(qapp, editor, _point_in_token(editor, 0, 9))
+        pump(qapp, 150)
+        assert link.link is None
+        pump(qapp, 250)
+        _ctrl_move(qapp, editor, _point_in_token(editor, 0, 10))
+        assert pump_until(
+            qapp, lambda: link.link == (8, 12), 2000
+        ), "a stale negative result was never re-checked"
+
+    def test_ctrl_autorepeat_release_keeps_the_link(self, qapp, qa_window, sample_tree):
+        """Auto-repeated Ctrl release events (held key) do not remove the link."""
+        from PyQt6.QtGui import QKeyEvent
+
+        editor = self._prepare(
+            qapp, qa_window, sample_tree, "alpha = beta\n", lambda *_a: True
+        )
+        link = editor._goto_link
+        _ctrl_move(qapp, editor, _point_in_token(editor, 0, 9))
+        assert pump_until(qapp, lambda: link.link is not None, 2000)
+        repeat = QKeyEvent(
+            QEvent.Type.KeyRelease,
+            Qt.Key.Key_Control,
+            Qt.KeyboardModifier.NoModifier,
+            "",
+            True,
+        )
+        QApplication.sendEvent(editor, repeat)
+        pump(qapp, 20)
+        assert link.link == (8, 12), "an auto-repeat release cleared the link"
+
+    def test_provider_quick_check_is_preferred(self, qapp, qa_window):
+        """``is_navigable`` replaces the full definition lookup when a provider has it."""
+        from editor.Ironica.utils.goto_link import GotoLinkController
+
+        class Provider:
+            def __init__(self, answer):
+                self.answer = answer
+                self.definition_calls = 0
+
+            def is_navigable(self, *_args):
+                return self.answer
+
+            def get_definition_location(self, *_args):
+                self.definition_calls += 1
+                return [("x", 0, 0)]
+
+        resolve = GotoLinkController._default_resolver
+        for answer in (True, False, None):
+            provider = Provider(answer)
+            assert resolve(None, provider, "", 0, 0, None, None) is answer
+            assert provider.definition_calls == 0
+
+
 class TestHoverDocument:
     """Provider hover Markdown becomes a structured document."""
 

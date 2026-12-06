@@ -1,0 +1,19 @@
+{
+  "run_id": "20261205T190136Z-ce5df9c-dirty",
+  "timestamp": "2026-12-05T19:01:37Z",
+  "suites": [
+    "navigation"
+  ],
+  "git_revision": "ce5df9c",
+  "dirty": true,
+  "duration_seconds": 3,
+  "exit_code": 1,
+  "verdict": "FAILED",
+  "counts": {
+    "passed": 28,
+    "failed": 3,
+    "skipped": 0,
+    "blocked": 0,
+    "errors": 0
+  }
+}

@@ -149,6 +149,10 @@ class DreamStudio(ShortcutsAPI, MenusAPI, EditorAPI, QMainWindow):
         self._wire_explorer_double_click()
         self._wire_outline_panel()
 
+        from editor.base.popup_guard import PopupGuard
+
+        self._popup_guard = PopupGuard(self)
+
     def _wire_sidebar_toggles(self) -> None:
         api = self.hero_window._vertical_menus_api
         api.panel_visibility_changed.connect(self._on_panel_visibility_changed)

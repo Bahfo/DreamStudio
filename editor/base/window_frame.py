@@ -104,6 +104,31 @@ def popup_window_flags(x11_flags: Qt.WindowType) -> Qt.WindowType:
     return x11_flags
 
 
+def window_can_show_popups(anchor: Optional[QWidget]) -> bool:
+    """Return whether a popup anchored to *anchor* may be shown now.
+
+    A popup must not appear (or re-appear from a late timer or worker result) while the window
+    it belongs to is hidden, minimized or not exposed (a Wayland compositor reports a
+    minimized window as not exposed).
+
+    Args:
+        anchor: The widget the popup is anchored to.
+
+    Returns:
+        ``True`` when the anchor's top-level window is on screen.
+    """
+    if anchor is None:
+        return False
+    try:
+        host = anchor.window()
+        if host is None or not host.isVisible() or host.isMinimized():
+            return False
+        handle = host.windowHandle()
+        return handle is None or handle.isExposed()
+    except RuntimeError:
+        return False
+
+
 def bind_popup_to_anchor(popup: QWidget, anchor: Optional[QWidget] = None) -> None:
     """Attach a self-positioned popup to the top-level window of *anchor* before it is shown.
 
@@ -130,7 +155,10 @@ def bind_popup_to_anchor(popup: QWidget, anchor: Optional[QWidget] = None) -> No
         if parent_handle is None:
             return
         if popup.windowHandle() is None:
-            popup.winId()
+            # NOTE: never popup.winId(): it sets WA_NativeWindow, and Qt then forces the popup's
+            # parent widget, its ancestors and their siblings native. On Wayland every widget
+            # becomes a subsurface and clicks on splitter handles land on a neighbouring surface.
+            popup.create()
         handle = popup.windowHandle()
         if handle is None or handle.transientParent() is parent_handle:
             return
