@@ -5,16 +5,21 @@ Tests for the DreamStudio IDE startup kernel: phase pipeline, service registry, 
 
 ## Latest Run
 
-- **Run ID**: 20261205T090647Z-eb0925f-dirty
-- **Timestamp**: 2026-12-05T09:06:47Z
+- **Run ID**: 20261212T113842Z-2a7e68e-dirty
+- **Timestamp**: 2026-12-12T11:38:42Z
 - **Verdict**: PASSED
-- **Passed**: 94 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261205T090647Z-eb0925f-dirty/report.md)
+- **Passed**: 106 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- [Report](../reports/runs/20261212T113842Z-2a7e68e-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261212T113842Z-2a7e68e-dirty | 2026-12-12T11:38:42Z | PASSED | 106 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261212T113842Z-2a7e68e-dirty/report.md) |
+| 20261212T105321Z-2a7e68e-dirty | 2026-12-12T10:53:21Z | PASSED | 106 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261212T105321Z-2a7e68e-dirty/report.md) |
+| 20261212T102340Z-2a7e68e-dirty | 2026-12-12T10:23:40Z | PASSED | 106 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261212T102340Z-2a7e68e-dirty/report.md) |
+| 20261211T164245Z-2a7e68e-dirty | 2026-12-11T16:42:45Z | PASSED | 106 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261211T164245Z-2a7e68e-dirty/report.md) |
+| 20261211T164000Z-2a7e68e-dirty | 2026-12-11T16:40:00Z | PASSED | 106 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261211T164000Z-2a7e68e-dirty/report.md) |
 | 20261205T090647Z-eb0925f-dirty | 2026-12-05T09:06:47Z | PASSED | 94 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261205T090647Z-eb0925f-dirty/report.md) |
 | 20261205T090143Z-eb0925f-dirty | 2026-12-05T09:01:43Z | PASSED | 89 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261205T090143Z-eb0925f-dirty/report.md) |
 | 20261204T232454Z-30aa4d2-dirty | 2026-12-04T23:24:54Z | PASSED | 60 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md) |

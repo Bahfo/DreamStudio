@@ -11,7 +11,7 @@ from editor.Ironica.utils.minimap import MiniMapHostWidget
 from android.compose_screen.ui_composer import UIComposer
 
 from editor.terminal.api import TerminalPanel
-from editor.debugger.problems_widget import ProblemsWidget
+from editor.debugger.problems import ProblemsWidget
 from editor.utils.placeholders.placeholder_panels import PlaceholderDockPanel
 
 logger = logging.getLogger(__name__)

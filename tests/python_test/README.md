@@ -5,16 +5,19 @@ Comprehensive coverage for the Python language plugin: domain models, interfaces
 
 ## Latest Run
 
-- **Run ID**: 20261205T113139Z-ce5df9c-dirty
-- **Timestamp**: 2026-12-05T11:31:39Z
+- **Run ID**: 20261212T200437Z-2a7e68e-dirty
+- **Timestamp**: 2026-12-12T20:04:37Z
 - **Verdict**: INFRASTRUCTURE ERROR
 - **Passed**: 0 | **Failed**: 0 | **Errors**: 8 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261205T113139Z-ce5df9c-dirty/report.md)
+- [Report](../reports/runs/20261212T200437Z-2a7e68e-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261212T200437Z-2a7e68e-dirty | 2026-12-12T20:04:37Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261212T200437Z-2a7e68e-dirty/report.md) |
+| 20261211T164359Z-2a7e68e-dirty | 2026-12-11T16:43:59Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261211T164359Z-2a7e68e-dirty/report.md) |
+| 20261211T164354Z-2a7e68e-dirty | 2026-12-11T16:43:54Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261211T164354Z-2a7e68e-dirty/report.md) |
 | 20261205T113139Z-ce5df9c-dirty | 2026-12-05T11:31:39Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261205T113139Z-ce5df9c-dirty/report.md) |
 | 20261204T232454Z-30aa4d2-dirty | 2026-12-04T23:24:54Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261204T232454Z-30aa4d2-dirty/report.md) |
 | 20261204T230733Z-30aa4d2-dirty | 2026-12-04T23:07:33Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261204T230733Z-30aa4d2-dirty/report.md) |
@@ -40,6 +43,7 @@ Comprehensive coverage for the Python language plugin: domain models, interfaces
 - `editor/Ironica/plugins/python/cache.py` — key construction, eviction order, hit/miss policy, zero/negative capacity
 - `editor/Ironica/plugins/python/provider.py` — hover hints/display, go-to-definition, completions, formatting, folding/outline delegation, manager factories
 - `editor/Ironica/plugins/python/jedi_adapter.py` — script/project resolution, hover/definition/completion mapping, fallbacks, real Jedi integration
+- `editor/Ironica/plugins/python/package_scanner.py` — import extraction, highlighting of imports `pip list --outdated` reports (fed to the cache, pip never runs), update card text, Dismiss, `pip install --upgrade` command, quick-access on/off per file
 - `editor/Ironica/plugins/python/outline_parser.py` — imports, assignments, classes, methods, decorators, signatures, positions, encodings, and the O(file size) segment regression
 - `editor/Ironica/plugins/python/semantic_highlights.py` — lexical tokens, AST overlays, syntax fallback, byte offsets, exclusions, dedupe, cache/theme lifecycle
 - `editor/Ironica/plugins/python/folding.py` — function/class/import regions, decorators, strings, indentation, import labels

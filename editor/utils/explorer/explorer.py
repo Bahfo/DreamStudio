@@ -83,7 +83,6 @@ class SolutionExplorer(PanelShell):
 
     PANEL_OBJECT_NAME = "SolutionExplorer"
 
-    # Emitted with the absolute path of a file or folder after it was deleted from the explorer.
     item_deleted = pyqtSignal(str)
     FRAME_OBJECT_NAME = "ExplorerFrame"
     TITLE_OBJECT_NAME = "ExplorerTitle"

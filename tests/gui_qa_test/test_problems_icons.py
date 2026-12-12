@@ -11,7 +11,7 @@ import pytest
 from PyQt6.QtGui import QIcon
 
 from editor.analysis.types import Problem, ProblemSeverity
-from editor.debugger.problems_widget import (
+from editor.debugger.problems import (
     CATEGORY_ICONS,
     CATEGORY_SEVERITIES,
     SEVERITY_ICONS,

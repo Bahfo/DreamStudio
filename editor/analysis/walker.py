@@ -270,7 +270,7 @@ class ProblemsAnalyzer(ProblemProvider):
         """Convert a legacy result dict to :class:`Problem` objects."""
         if result is None:
             return list(self._problems)
-        from editor.debugger.problems_widget import _normalize_problems
+        from editor.debugger.problems import _normalize_problems
 
         return _normalize_problems(
             result.get("errors", []) + result.get("warnings", [])

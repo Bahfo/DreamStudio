@@ -454,6 +454,25 @@ class PythonLanguageProvider(BaseLanguageProvider):
 
         return DiagnosticManager(editor=editor, file_path=file_path, parent=parent)
 
+    def has_module_updates(self) -> bool:
+        """Return ``True`` — the Python plugin highlights imports of outdated packages."""
+        return True
+
+    def create_module_update_scanner(self, editor, file_path, parent):
+        """Create the outdated-package scanner for *editor*.
+
+        Args:
+            editor: The ``CodeEditor`` showing a Python file.
+            file_path: Path of the edited file, or ``None`` for an untitled buffer.
+            parent: Qt parent of the scanner.
+
+        Returns:
+            The ``PackageScanner`` attached to *editor*.
+        """
+        from .package_scanner import PackageScanner
+
+        return PackageScanner(editor=editor, file_path=file_path, parent=parent)
+
     def has_outline(self) -> bool:
         """Return ``True`` — the Python plugin provides file outlines."""
         return True

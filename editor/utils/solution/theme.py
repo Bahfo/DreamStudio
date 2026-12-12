@@ -201,6 +201,9 @@ def with_font_family(qss: str, family: str) -> str:
     """
     if not qss or not family:
         return qss
+    from assets.fonts.font_strapper import Fonts
+
+    family = Fonts.match_installed_family(family) or family
     value = f'"{family}", "Segoe UI", "Inter", Arial, sans-serif'
     return re.sub(
         r"(^QWidget\s*\{)\s*\n",

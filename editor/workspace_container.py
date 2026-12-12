@@ -386,24 +386,16 @@ class WorkspaceContainer(QWidget):
             source = getattr(problem, "source", "")
             message = getattr(problem, "message", "") or ""
 
-            parts = []
-            if code:
-                parts.append(str(code))
-            parts.append(message)
-            if source:
-                parts.append(f"Source: {source}")
-            text = " | ".join(part for part in parts if part)
-
             show(
                 start_line,
                 start_col,
                 end_line,
                 end_col,
-                f"{text}",
+                message,
+                severity=str(severity),
+                code=str(code or ""),
+                source=str(source or ""),
             )
-            popup = getattr(editor, "_error_message", None)
-            if popup is not None:
-                popup.set_severity(severity)
         except Exception:
             pass
 

@@ -10,6 +10,7 @@ from editor.Ironica.utils.documentation_flayout import DocumentationFlyout
 from editor.Ironica.utils.hover_controller import HoverController
 from editor.Ironica.utils.completion import CompletionController
 from editor.Ironica.utils.debug_frame import StackInfoFrame
+from editor.Ironica.utils.quick_access_widget import QuickAccessWidget
 from editor.Ironica.analysis_worker import AnalysisManager
 from editor.Ironica.document_io import (
     EOL_CR,
@@ -58,6 +59,12 @@ class CodeEditor(QsciScintilla):
     OCCURRENCE_MIN_LENGTH = 2
     OCCURRENCE_MAX_OCC = 200
 
+    # NOTE: indicatorDefine(-1) auto-allocates slot 8, which collides with
+    # _DIAGNOSTIC_SLOT_RANGE (8-15) driven directly through SendScintilla.
+    MODULE_HL_SLOT = 19
+    MODULE_HL_FILL_ALPHA = 70
+    MODULE_HL_OUTLINE_ALPHA = 170
+
     _SEMANTIC_CHUNK_RANGES = 8000
 
     MARGIN_LINENUMBER = 0
@@ -82,6 +89,8 @@ class CodeEditor(QsciScintilla):
 
     COLOR_MODIFED = QColor("#FFB900")
     COLOR_SAVED = QColor("#107C10")
+
+    COLOR_MODULE_HIGHLIGHTER = QColor("#3898C1")
 
     MARGIN_ELF = 3
     MARKER_ELF = 5
@@ -169,7 +178,9 @@ class CodeEditor(QsciScintilla):
         self._paused_line = -1
 
         self.verticalScrollBar().valueChanged.connect(self._update_debug_stack_position)
-        self.horizontalScrollBar().valueChanged.connect(self._update_debug_stack_position)
+        self.horizontalScrollBar().valueChanged.connect(
+            self._update_debug_stack_position
+        )
 
         self.snippet_map = {}
         self._is_replacing = False
@@ -187,7 +198,9 @@ class CodeEditor(QsciScintilla):
 
         self._goto_link = GotoLinkController(self)
         self._goto_link.set_link_color(self._link_color)
-        self.verticalScrollBar().valueChanged.connect(self.update_visible_color_indicators)
+        self.verticalScrollBar().valueChanged.connect(
+            self.update_visible_color_indicators
+        )
 
         self.current_lang: Optional[str] = None
         self.current_provider: Optional[Any] = None
@@ -255,6 +268,15 @@ class CodeEditor(QsciScintilla):
         self._elf_button: QPushButton | None = None
         self._binary_drag_enabled = True
 
+        self.module_highlighter = self.define_highlighter(
+            self.MODULE_HL_SLOT,
+            self.COLOR_MODULE_HIGHLIGHTER,
+            fill_alpha=self.MODULE_HL_FILL_ALPHA,
+            outline_alpha=self.MODULE_HL_OUTLINE_ALPHA,
+        )
+        self._module_update_scanner = None
+        self._quick_access = QuickAccessWidget(self)
+
     def show_context_menu(self, pos):
         menu = RightClickMenu(self)
         menu.exec(QCursor.pos())
@@ -278,11 +300,16 @@ class CodeEditor(QsciScintilla):
             self._schedule_fold_recompute()
         if self.current_provider:
             provider_cls = type(self.current_provider)
-            if provider_cls.get_semantic_highlights is not BaseLanguageProvider.get_semantic_highlights:
+            if (
+                provider_cls.get_semantic_highlights
+                is not BaseLanguageProvider.get_semantic_highlights
+            ):
                 try:
                     from editor.Ironica.debounce import adaptive_delay_for_editor
 
-                    self._import_highlight_timer.setInterval(adaptive_delay_for_editor(300, self))
+                    self._import_highlight_timer.setInterval(
+                        adaptive_delay_for_editor(300, self)
+                    )
                 except Exception:
                     pass
                 from editor.Ironica import completion_profile as _profile
@@ -300,7 +327,9 @@ class CodeEditor(QsciScintilla):
             if line_text.endswith(trigger):
                 QTimer.singleShot(
                     0,
-                    lambda t=trigger, c=content, l=line, cl=col: self._expand_snippet(l, cl, t, c),
+                    lambda t=trigger, c=content, l=line, cl=col: self._expand_snippet(
+                        l, cl, t, c
+                    ),
                 )
                 break
 
@@ -354,7 +383,9 @@ class CodeEditor(QsciScintilla):
         formatted_lines = content.split("\n")
         if len(formatted_lines) > 1:
             indented_content = (
-                formatted_lines[0] + "\n" + "\n".join(indentation + l for l in formatted_lines[1:])
+                formatted_lines[0]
+                + "\n"
+                + "\n".join(indentation + l for l in formatted_lines[1:])
             )
         else:
             indented_content = formatted_lines[0]
@@ -475,7 +506,9 @@ class CodeEditor(QsciScintilla):
                 slot = len(colour_to_slot)
                 colour_to_slot[colour_hex] = slot
                 slot_ranges[slot] = []
-                self.SendScintilla(QsciScintilla.SCI_INDICSETSTYLE, slot, QsciScintilla.INDIC_TEXTFORE)
+                self.SendScintilla(
+                    QsciScintilla.SCI_INDICSETSTYLE, slot, QsciScintilla.INDIC_TEXTFORE
+                )
                 self.SendScintilla(
                     QsciScintilla.SCI_INDICSETFORE,
                     slot,
@@ -492,7 +525,9 @@ class CodeEditor(QsciScintilla):
         try:
             first_visible = self.SendScintilla(QsciScintilla.SCI_GETFIRSTVISIBLELINE)
             on_screen = self.SendScintilla(QsciScintilla.SCI_LINESONSCREEN)
-            view_start = self.SendScintilla(QsciScintilla.SCI_POSITIONFROMLINE, max(0, first_visible))
+            view_start = self.SendScintilla(
+                QsciScintilla.SCI_POSITIONFROMLINE, max(0, first_visible)
+            )
             view_end = self.SendScintilla(
                 QsciScintilla.SCI_POSITIONFROMLINE,
                 first_visible + on_screen + 1,
@@ -509,7 +544,9 @@ class CodeEditor(QsciScintilla):
                 if end <= view_start or start >= view_end:
                     deferred.append((slot, start, end - start))
                 else:
-                    self.SendScintilla(QsciScintilla.SCI_INDICATORFILLRANGE, start, end - start)
+                    self.SendScintilla(
+                        QsciScintilla.SCI_INDICATORFILLRANGE, start, end - start
+                    )
         if deferred:
             deferred.sort(key=lambda item: item[1])
             self._semantic_paint_state = [gen, deferred, 0]
@@ -533,7 +570,9 @@ class CodeEditor(QsciScintilla):
                 if slot != current_slot:
                     self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, slot)
                     current_slot = slot
-                self.SendScintilla(QsciScintilla.SCI_INDICATORFILLRANGE, start, token_len)
+                self.SendScintilla(
+                    QsciScintilla.SCI_INDICATORFILLRANGE, start, token_len
+                )
                 pos += 1
         except RuntimeError:
             self._semantic_paint_state = None
@@ -621,6 +660,7 @@ class CodeEditor(QsciScintilla):
         """Dismiss every open sub-menu (hover flyout + ELF + error popup)."""
         self._dismiss_hover_flyout(force=force)
         self.hide_error_message()
+        self._hide_module_update_card()
         try:
             pop = getattr(self, "_elf_popup", None)
             if pop is not None and pop.isVisible():
@@ -628,6 +668,16 @@ class CodeEditor(QsciScintilla):
                     pop.hide()
         except Exception:
             pass
+
+    def _hide_module_update_card(self) -> None:
+        """Hide the outdated-package card if the scanner has one open."""
+        scanner = getattr(self, "_module_update_scanner", None)
+        hide = getattr(scanner, "hide_card", None)
+        if callable(hide):
+            try:
+                hide()
+            except RuntimeError:
+                pass
 
     def is_comment_or_string_at(self, position: int) -> bool:
         """Return ``True`` when *position* lies in a comment or string literal.
@@ -653,7 +703,9 @@ class CodeEditor(QsciScintilla):
         try:
             end_styled = self.SendScintilla(QsciScintilla.SCI_GETENDSTYLED)
             if end_styled <= position:
-                self.SendScintilla(QsciScintilla.SCI_COLOURISE, end_styled, position + 1)
+                self.SendScintilla(
+                    QsciScintilla.SCI_COLOURISE, end_styled, position + 1
+                )
             style = self.SendScintilla(QsciScintilla.SCI_GETSTYLEAT, position)
         except RuntimeError:
             return False
@@ -663,7 +715,11 @@ class CodeEditor(QsciScintilla):
             lexer, "_supports_c_comments", False
         ):
             line = self.SendScintilla(QsciScintilla.SCI_LINEFROMPOSITION, position)
-            if self.text(line).lstrip().startswith(("#include", "#import", "# include")):
+            if (
+                self.text(line)
+                .lstrip()
+                .startswith(("#include", "#import", "# include"))
+            ):
                 return False
         return True
 
@@ -684,6 +740,7 @@ class CodeEditor(QsciScintilla):
                 pass
         self._dismiss_hover_flyout(force=include_pinned)
         self.hide_error_message()
+        self._hide_module_update_card()
         for name in ("_elf_popup", "_navigation_popup"):
             popup = getattr(self, name, None)
             try:
@@ -720,7 +777,9 @@ class CodeEditor(QsciScintilla):
         border = bg.lighter(150) if bg.lightness() < 128 else bg.darker(130)
         return bg, text, mid, border
 
-    def setup_symbol_margin(self, margin: int, *marker_ids: int, width: int = 18) -> None:
+    def setup_symbol_margin(
+        self, margin: int, *marker_ids: int, width: int = 18
+    ) -> None:
         self.setMarginType(margin, QsciScintilla.MarginType.SymbolMargin)
         self.setMarginSensitivity(margin, True)
         self.setMarginWidth(margin, width)
@@ -740,7 +799,9 @@ class CodeEditor(QsciScintilla):
         except Exception:
             pass
 
-        self.setMarginType(self.MARGIN_LINENUMBER, QsciScintilla.MarginType.NumberMargin)
+        self.setMarginType(
+            self.MARGIN_LINENUMBER, QsciScintilla.MarginType.NumberMargin
+        )
         self.setMarginWidth(self.MARGIN_LINENUMBER, "000000")
         self.setMarginLineNumbers(self.MARGIN_LINENUMBER, True)
         self.setMarginsBackgroundColor(bg)
@@ -779,7 +840,9 @@ class CodeEditor(QsciScintilla):
             self.MARKER_EXEC_LINE,
         )
 
-        color_marker_ids = list(range(self.COLOR_MARKER_START, self.COLOR_MARKER_END + 1))
+        color_marker_ids = list(
+            range(self.COLOR_MARKER_START, self.COLOR_MARKER_END + 1)
+        )
         self.setup_symbol_margin(self.COLOR_MARGIN, *color_marker_ids)
 
         self.setup_symbol_margin(
@@ -837,14 +900,19 @@ class CodeEditor(QsciScintilla):
             bg,
         )
 
-    def set_custom_import_fold_text(self, line: int, import_count: int, label: str = "imports"):
+    def set_custom_import_fold_text(
+        self, line: int, import_count: int, label: str = "imports"
+    ):
         """Set custom text on a specific line when a grouped fold is made."""
         if self._fold_display_text_cache.get(line) == import_count:
             return
         was_expanded = bool(self.SendScintilla(QsciScintilla.SCI_GETFOLDEXPANDED, line))
         full_text = f"(... +{import_count} {label})"
         self.SendScintilla(SCI_SETFOLDEXPANDEDTEXT, line, full_text.encode("utf-8"))
-        if bool(self.SendScintilla(QsciScintilla.SCI_GETFOLDEXPANDED, line)) != was_expanded:
+        if (
+            bool(self.SendScintilla(QsciScintilla.SCI_GETFOLDEXPANDED, line))
+            != was_expanded
+        ):
             self.SendScintilla(QsciScintilla.SCI_TOGGLEFOLD, line)
         self._fold_display_text_cache[line] = import_count
 
@@ -867,7 +935,11 @@ class CodeEditor(QsciScintilla):
 
     def set_wrap_mode(self, enabled: bool = False) -> None:
         """Enable or disable word wrapping."""
-        self.setWrapMode(QsciScintilla.WrapMode.WrapNone if not enabled else QsciScintilla.WrapMode.WrapWord)
+        self.setWrapMode(
+            QsciScintilla.WrapMode.WrapNone
+            if not enabled
+            else QsciScintilla.WrapMode.WrapWord
+        )
         if not enabled:
             self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
@@ -922,8 +994,12 @@ class CodeEditor(QsciScintilla):
             self.BRACKET_HL_SLOT,
             self._scintilla_rgb(match),
         )
-        self.SendScintilla(QsciScintilla.SCI_INDICSETALPHA, self.BRACKET_HL_SLOT, match_alpha)
-        self.SendScintilla(QsciScintilla.SCI_INDICSETOUTLINEALPHA, self.BRACKET_HL_SLOT, outline)
+        self.SendScintilla(
+            QsciScintilla.SCI_INDICSETALPHA, self.BRACKET_HL_SLOT, match_alpha
+        )
+        self.SendScintilla(
+            QsciScintilla.SCI_INDICSETOUTLINEALPHA, self.BRACKET_HL_SLOT, outline
+        )
         self.SendScintilla(QsciScintilla.SCI_INDICSETUNDER, self.BRACKET_HL_SLOT, 0)
 
         self.SendScintilla(
@@ -936,8 +1012,12 @@ class CodeEditor(QsciScintilla):
             self.BRACKET_BAD_SLOT,
             self._scintilla_rgb(bad),
         )
-        self.SendScintilla(QsciScintilla.SCI_INDICSETALPHA, self.BRACKET_BAD_SLOT, bad_alpha)
-        self.SendScintilla(QsciScintilla.SCI_INDICSETOUTLINEALPHA, self.BRACKET_BAD_SLOT, outline)
+        self.SendScintilla(
+            QsciScintilla.SCI_INDICSETALPHA, self.BRACKET_BAD_SLOT, bad_alpha
+        )
+        self.SendScintilla(
+            QsciScintilla.SCI_INDICSETOUTLINEALPHA, self.BRACKET_BAD_SLOT, outline
+        )
         self.SendScintilla(QsciScintilla.SCI_INDICSETUNDER, self.BRACKET_BAD_SLOT, 0)
 
     def _on_brace_text_changed(self, *args) -> None:
@@ -984,7 +1064,9 @@ class CodeEditor(QsciScintilla):
         if match >= 0 and match != active and match < length:
             match_ch = self.SendScintilla(QsciScintilla.SCI_GETCHARAT, match)
             if self._is_complementary_bracket(active_ch, match_ch):
-                self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, self.BRACKET_HL_SLOT)
+                self.SendScintilla(
+                    QsciScintilla.SCI_SETINDICATORCURRENT, self.BRACKET_HL_SLOT
+                )
                 for p in (active, match):
                     self.SendScintilla(QsciScintilla.SCI_INDICATORFILLRANGE, p, 1)
                 self._bracket_hl_ranges = [(active, 1), (match, 1)]
@@ -1031,7 +1113,9 @@ class CodeEditor(QsciScintilla):
             self.OCCURRENCE_HL_SLOT,
             self._scintilla_rgb(hex_color),
         )
-        self.SendScintilla(QsciScintilla.SCI_INDICSETALPHA, self.OCCURRENCE_HL_SLOT, alpha)
+        self.SendScintilla(
+            QsciScintilla.SCI_INDICSETALPHA, self.OCCURRENCE_HL_SLOT, alpha
+        )
         self.SendScintilla(
             QsciScintilla.SCI_INDICSETOUTLINEALPHA,
             self.OCCURRENCE_HL_SLOT,
@@ -1050,7 +1134,9 @@ class CodeEditor(QsciScintilla):
         ranges = getattr(self, "_occurrence_ranges", None)
         if not ranges:
             return
-        self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, self.OCCURRENCE_HL_SLOT)
+        self.SendScintilla(
+            QsciScintilla.SCI_SETINDICATORCURRENT, self.OCCURRENCE_HL_SLOT
+        )
         for pos, length in ranges:
             self.SendScintilla(QsciScintilla.SCI_INDICATORCLEARRANGE, pos, length)
         self._occurrence_ranges = []
@@ -1106,7 +1192,9 @@ class CodeEditor(QsciScintilla):
             if len(ranges) >= self.OCCURRENCE_MAX_OCC:
                 break
             line = bisect.bisect_right(char_starts, match.start()) - 1
-            byte_start = byte_starts[line] + len(text[char_starts[line] : match.start()].encode("utf-8"))
+            byte_start = byte_starts[line] + len(
+                text[char_starts[line] : match.start()].encode("utf-8")
+            )
             byte_len = len(match.group(0).encode("utf-8"))
             if byte_start >= sel_start and byte_start + byte_len <= sel_end:
                 continue
@@ -1114,7 +1202,9 @@ class CodeEditor(QsciScintilla):
 
         if not ranges:
             return
-        self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, self.OCCURRENCE_HL_SLOT)
+        self.SendScintilla(
+            QsciScintilla.SCI_SETINDICATORCURRENT, self.OCCURRENCE_HL_SLOT
+        )
         for pos, length in ranges:
             self.SendScintilla(QsciScintilla.SCI_INDICATORFILLRANGE, pos, length)
         self._occurrence_ranges = ranges
@@ -1193,7 +1283,9 @@ class CodeEditor(QsciScintilla):
             if flyout is not None and flyout.isVisible():
                 try:
                     new_focus = QApplication.focusWidget()
-                    if new_focus is not None and (new_focus is flyout or flyout.isAncestorOf(new_focus)):
+                    if new_focus is not None and (
+                        new_focus is flyout or flyout.isAncestorOf(new_focus)
+                    ):
                         super().focusOutEvent(event)
                         return
                 except Exception:
@@ -1206,7 +1298,9 @@ class CodeEditor(QsciScintilla):
                     pass
                 try:
                     active = QApplication.activeWindow()
-                    if active is not None and (active is flyout or flyout.isAncestorOf(active)):
+                    if active is not None and (
+                        active is flyout or flyout.isAncestorOf(active)
+                    ):
                         super().focusOutEvent(event)
                         return
                 except Exception:
@@ -1236,11 +1330,15 @@ class CodeEditor(QsciScintilla):
         if isinstance(font, QFont):
             self._font = QFont(font)
             if not Fonts.is_installed(self._font.family()):
-                self._font.setFamily(Fonts.resolve_family(self._font.family(), monospace=True))
+                self._font.setFamily(
+                    Fonts.resolve_family(self._font.family(), monospace=True)
+                )
         else:
             # NOTE: Scintilla receives the family *name*; an uninstalled name makes fontconfig pick
             # a proportional face on some desktops (e.g. Fedora KDE) and glyphs overlap.
-            self._font = Fonts.monospace([str(font), "Consolas", "Courier New"], self.font_size)
+            self._font = Fonts.monospace(
+                [str(font), "Consolas", "Courier New"], self.font_size
+            )
         self._font.setStyleHint(QFont.StyleHint.Monospace)
         self._font.setFixedPitch(True)
 
@@ -1384,7 +1482,10 @@ class CodeEditor(QsciScintilla):
     def mousePressEvent(self, e: QKeyEvent) -> None:
         """Intercept Ctrl+Click for go-to-definition navigation."""
         self.hide_error_message()
-        if e.button() == Qt.MouseButton.LeftButton and e.modifiers() == Qt.KeyboardModifier.ControlModifier:
+        if (
+            e.button() == Qt.MouseButton.LeftButton
+            and e.modifiers() == Qt.KeyboardModifier.ControlModifier
+        ):
             px = int(e.position().x())
             py = int(e.position().y())
             position = self.SendScintilla(QsciScintilla.SCI_POSITIONFROMPOINT, px, py)
@@ -1436,7 +1537,9 @@ class CodeEditor(QsciScintilla):
             self.markerDelete(self._hovered_breakpoint_line, self.MARKER_HOVER)
             self._hovered_breakpoint_line = None
 
-    def _on_margin_clicked(self, margin: int, line: int, modifiers: Qt.KeyboardModifier) -> None:
+    def _on_margin_clicked(
+        self, margin: int, line: int, modifiers: Qt.KeyboardModifier
+    ) -> None:
         """Handles click actions for breakpoints and colorpicker margins."""
 
         if margin == self.MARGIN_BREAKPOINT:
@@ -1458,7 +1561,9 @@ class CodeEditor(QsciScintilla):
             current_color, old_str, start_col, end_col = info
 
             options = QColorDialog.ColorDialogOption.ShowAlphaChannel
-            new_color = QColorDialog.getColor(current_color, self, "Select Color", options)
+            new_color = QColorDialog.getColor(
+                current_color, self, "Select Color", options
+            )
 
             if new_color.isValid() and new_color != current_color:
                 self._apply_color_to_line(line, old_str, new_color, start_col, end_col)
@@ -1495,7 +1600,9 @@ class CodeEditor(QsciScintilla):
         """Remove every execution-line highlight marker from the document."""
         self.markerDeleteAll(self.MARKER_EXEC_LINE)
 
-    def show_debug_stack_frame(self, line: int, info_text: str = "Stack Info Placeholder"):
+    def show_debug_stack_frame(
+        self, line: int, info_text: str = "Stack Info Placeholder"
+    ):
         """Displays a red-bordered frame widget directly below the given 1-based line number."""
         if self._paused_line != -1 and self._paused_line != line:
             old_idx = self._paused_line - 1
@@ -1546,7 +1653,9 @@ class CodeEditor(QsciScintilla):
             self._debug_stack_widget.hide()
         else:
             self._debug_stack_widget.show()
-            self._debug_stack_widget.setGeometry(frame_x, frame_y, frame_width, frame_height)
+            self._debug_stack_widget.setGeometry(
+                frame_x, frame_y, frame_width, frame_height
+            )
 
     def _get_color_by_line(self, line_number: int) -> tuple[Any, str, int, int] | None:
         """Scans a specific line and extracts the indicated color from it by
@@ -1599,7 +1708,9 @@ class CodeEditor(QsciScintilla):
         if color.alpha() < 255:
             painter.fillRect(0, 0, size, size, QColor(220, 220, 220))
             painter.fillRect(0, 0, size // 2, size // 2, QColor(255, 255, 255))
-            painter.fillRect(size // 2, size // 2, size // 2, size // 2, QColor(255, 255, 255))
+            painter.fillRect(
+                size // 2, size // 2, size // 2, size // 2, QColor(255, 255, 255)
+            )
 
         painter.setBrush(QBrush(color))
         painter.setPen(QPen(QColor(120, 120, 120, 200), 1))
@@ -1703,7 +1814,9 @@ class CodeEditor(QsciScintilla):
 
         return hex_str.upper() if is_uppercase else hex_str
 
-    def _request_async_navigation(self, action: str, line: int, col: int, file_path: str | None) -> bool:
+    def _request_async_navigation(
+        self, action: str, line: int, col: int, file_path: str | None
+    ) -> bool:
         """Queue an async navigation request for this editor when available."""
         self._ensure_navigation_manager()
         manager = getattr(self, "_navigation_manager", None)
@@ -1786,7 +1899,9 @@ class CodeEditor(QsciScintilla):
                     self.text(), line, col, file_path, project_root
                 )
             except TypeError:
-                targets = self.current_provider.get_definition_location(self.text(), line, col)
+                targets = self.current_provider.get_definition_location(
+                    self.text(), line, col
+                )
 
             if not targets:
                 self._show_navigation_failure("Go to Definition", file_path)
@@ -1829,7 +1944,9 @@ class CodeEditor(QsciScintilla):
                     self.text(), line, col, file_path, project_root
                 )
             except TypeError:
-                targets = self.current_provider.get_declaration_location(self.text(), line, col)
+                targets = self.current_provider.get_declaration_location(
+                    self.text(), line, col
+                )
 
             if not targets:
                 self._show_navigation_failure("Go to Declaration", file_path)
@@ -1872,7 +1989,9 @@ class CodeEditor(QsciScintilla):
                     self.text(), line, col, file_path, project_root
                 )
             except TypeError:
-                targets = self.current_provider.get_implementation_location(self.text(), line, col)
+                targets = self.current_provider.get_implementation_location(
+                    self.text(), line, col
+                )
 
             if not targets:
                 self._show_navigation_failure("Go to Implementation", file_path)
@@ -2040,7 +2159,9 @@ class CodeEditor(QsciScintilla):
                     pass
             if popup.isVisible():
                 popup.hide()
-            popup.set_results(nav_results, on_select=lambda r: self._navigate_to_result(r))
+            popup.set_results(
+                nav_results, on_select=lambda r: self._navigate_to_result(r)
+            )
             popup.show_at_cursor(self)
         except Exception as exc:
             logger.debug("Failed to show navigation popup: %s", exc)
@@ -2251,6 +2372,166 @@ class CodeEditor(QsciScintilla):
 
     _IND_PROVIDER_BASE = 0
 
+    def define_highlighter(
+        self,
+        slot: int,
+        color: QColor,
+        style: QsciScintilla.IndicatorStyle = QsciScintilla.IndicatorStyle.FullBoxIndicator,
+        fill_alpha: Optional[int] = None,
+        outline_alpha: Optional[int] = None,
+        draw_under: bool = True,
+    ) -> int:
+        """Define a text highlighter usable with :meth:`highlight_range`.
+
+        Args:
+            slot: Fixed indicator number. It must not collide with the slots the editor drives
+                through ``SendScintilla`` (0-18 and 24-25 are taken).
+            color: Highlight colour.
+            style: QScintilla indicator style.
+            fill_alpha: Box fill opacity (0-255); ``None`` keeps the colour's own alpha.
+            outline_alpha: Box outline opacity (0-255); ``None`` keeps QScintilla's default.
+            draw_under: Paint the highlight under the text so the glyphs stay readable.
+
+        Returns:
+            The indicator number to pass to the other highlighter methods.
+        """
+        indicator = self.indicatorDefine(style, int(slot))
+        fill = QColor(color)
+        if fill_alpha is not None:
+            fill.setAlpha(max(0, min(255, int(fill_alpha))))
+        self.setIndicatorForegroundColor(fill, indicator)
+        if outline_alpha is not None:
+            outline = QColor(color)
+            outline.setAlpha(max(0, min(255, int(outline_alpha))))
+            self.setIndicatorOutlineColor(outline, indicator)
+        self.setIndicatorDrawUnder(bool(draw_under), indicator)
+        return indicator
+
+    def highlight_range(
+        self,
+        line_from: int,
+        index_from: int,
+        line_to: int,
+        index_to: int,
+        indicator_highlight: int,
+    ) -> None:
+        """Paint a highlighter over a text range.
+
+        Works for any highlighter defined with :meth:`define_highlighter` (or QScintilla's
+        ``indicatorDefine``). The range follows later edits of the text.
+
+        Args:
+            line_from: 0-based start line.
+            index_from: 0-based start column, in characters.
+            line_to: 0-based end line.
+            index_to: 0-based end column (exclusive), in characters.
+            indicator_highlight: Indicator number of the highlighter.
+        """
+        self.fillIndicatorRange(
+            line_from, index_from, line_to, index_to, indicator_highlight
+        )
+
+    def clear_highlight(
+        self,
+        line_from: int,
+        index_from: int,
+        line_to: int,
+        index_to: int,
+        indicator_highlight: int,
+    ) -> None:
+        """Remove a highlighter from a text range.
+
+        Args:
+            line_from: 0-based start line.
+            index_from: 0-based start column, in characters.
+            line_to: 0-based end line.
+            index_to: 0-based end column (exclusive), in characters.
+            indicator_highlight: Indicator number of the highlighter.
+        """
+        self.clearIndicatorRange(
+            line_from, index_from, line_to, index_to, indicator_highlight
+        )
+
+    def clear_all_highlights(self, indicator_highlight: int) -> None:
+        """Remove a highlighter from the whole buffer.
+
+        Args:
+            indicator_highlight: Indicator number of the highlighter.
+        """
+        length = self.SendScintilla(QsciScintilla.SCI_GETLENGTH)
+        if length <= 0:
+            return
+        self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, int(indicator_highlight))
+        self.SendScintilla(QsciScintilla.SCI_INDICATORCLEARRANGE, 0, length)
+
+    def highlight_span_at(self, position: int, indicator_highlight: int) -> Optional[tuple]:
+        """Return the highlighted run that covers a byte position.
+
+        Args:
+            position: Byte position in the document.
+            indicator_highlight: Indicator number of the highlighter.
+
+        Returns:
+            ``(start, end)`` byte positions of the run, or ``None`` when *position* is not
+            highlighted.
+        """
+        length = self.SendScintilla(QsciScintilla.SCI_GETLENGTH)
+        if position is None or position < 0 or position >= length:
+            return None
+        slot = int(indicator_highlight)
+        if not self.SendScintilla(QsciScintilla.SCI_INDICATORVALUEAT, slot, position):
+            return None
+        start = self.SendScintilla(QsciScintilla.SCI_INDICATORSTART, slot, position)
+        end = self.SendScintilla(QsciScintilla.SCI_INDICATOREND, slot, position)
+        return (int(start), int(end)) if end > start else None
+
+    def highlight_spans(self, indicator_highlight: int) -> list:
+        """Return every highlighted run of a highlighter.
+
+        Args:
+            indicator_highlight: Indicator number of the highlighter.
+
+        Returns:
+            ``(start, end)`` byte positions of each run, in document order.
+        """
+        slot = int(indicator_highlight)
+        length = self.SendScintilla(QsciScintilla.SCI_GETLENGTH)
+        spans: list = []
+        position = 0
+        while position < length:
+            end = int(self.SendScintilla(QsciScintilla.SCI_INDICATOREND, slot, position))
+            if self.SendScintilla(QsciScintilla.SCI_INDICATORVALUEAT, slot, position):
+                spans.append((position, end))
+            if end <= position:
+                break
+            position = end
+        return spans
+
+    def is_hover_claimed(self, line: int, column: int) -> bool:
+        """Return ``True`` when a feature shows its own card for the token at a position.
+
+        The documentation flyout stays away from such tokens so two popups never stack.
+
+        Args:
+            line: 0-based line.
+            column: 0-based column.
+
+        Returns:
+            Whether the hover belongs to another feature.
+        """
+        scanner = getattr(self, "_module_update_scanner", None)
+        claims = getattr(scanner, "claims_hover", None)
+        if not callable(claims):
+            return False
+        try:
+            return bool(claims(line, column))
+        except Exception:
+            return False
+
+    def quick_access_widget(self) -> "QuickAccessWidget":
+        """Return the quick-access button strip pinned to the editor's top-right corner."""
+        return self._quick_access
+
     def _apply_semantic_indicators(self) -> None:
         """Schedule semantic-highlight overlay analysis."""
         if self._defer_rival_paint(self._import_highlight_timer):
@@ -2271,7 +2552,9 @@ class CodeEditor(QsciScintilla):
 
         # NOTE: Line endings are kept untranslated so CRLF/CR/mixed files round-trip byte-exactly;
         # the encoding (including a UTF-8 BOM) is remembered and reused on save.
-        content, document_format = read_document(file_path, default_eol=self._eol_from_mode(self.eolMode()))
+        content, document_format = read_document(
+            file_path, default_eol=self._eol_from_mode(self.eolMode())
+        )
         self._document_format = document_format
         if document_format.lossy:
             logger.warning(
@@ -2329,7 +2612,9 @@ class CodeEditor(QsciScintilla):
                     except Exception:
                         pass
         except OSError as exc:
-            logger.warning("Could not check file permissions for %s: %s", file_path, exc)
+            logger.warning(
+                "Could not check file permissions for %s: %s", file_path, exc
+            )
 
     def _watch_file_on_disk(self, file_path: str) -> None:
         """Register *file_path* with the process-wide external-change watcher."""
@@ -2424,7 +2709,9 @@ class CodeEditor(QsciScintilla):
         path = self.current_file_path
         if not path:
             return
-        content, document_format = read_document(path, default_eol=self._eol_from_mode(self.eolMode()))
+        content, document_format = read_document(
+            path, default_eol=self._eol_from_mode(self.eolMode())
+        )
         self._document_format = document_format
         self._disk_signature = disk_signature(path)
         if content == self.text():
@@ -2558,7 +2845,9 @@ class CodeEditor(QsciScintilla):
             exc: The error raised while writing.
         """
         try:
-            from editor.utils.notifications.notification_manager import get_notification_manager
+            from editor.utils.notifications.notification_manager import (
+                get_notification_manager,
+            )
 
             get_notification_manager().add_error(
                 "Save Failed",
@@ -2610,7 +2899,9 @@ class CodeEditor(QsciScintilla):
         return EOL_LF
 
     @staticmethod
-    def _report_format_change(file_path: str, previous: DocumentFormat, written: DocumentFormat) -> None:
+    def _report_format_change(
+        file_path: str, previous: DocumentFormat, written: DocumentFormat
+    ) -> None:
         """Tell the user when a save could not keep the document's original format.
 
         Args:
@@ -2637,7 +2928,9 @@ class CodeEditor(QsciScintilla):
                 get_notification_manager,
             )
 
-            get_notification_manager().add_warning("File Encoding", " ".join(messages), "Editor")
+            get_notification_manager().add_warning(
+                "File Encoding", " ".join(messages), "Editor"
+            )
         except Exception:
             pass
 
@@ -2814,7 +3107,9 @@ class CodeEditor(QsciScintilla):
             hdr = getattr(self, "_elf_header", None)
             secs = getattr(self, "_elf_sections", []) or []
             file_name = pathlib.Path(
-                getattr(self, "_elf_file_path", None) or getattr(self, "current_file_path", "") or "binary"
+                getattr(self, "_elf_file_path", None)
+                or getattr(self, "current_file_path", "")
+                or "binary"
             ).name
             version = ""
             try:
@@ -3007,10 +3302,14 @@ class CodeEditor(QsciScintilla):
 
             if formatted_text and formatted_text != raw_text:
                 line, col = self.getCursorPosition()
-                first_visible = self.SendScintilla(QsciScintilla.SCI_GETFIRSTVISIBLELINE)
+                first_visible = self.SendScintilla(
+                    QsciScintilla.SCI_GETFIRSTVISIBLELINE
+                )
                 try:
                     old_lines = raw_text.split("\n")
-                    old_line_text = old_lines[line] if 0 <= line < len(old_lines) else ""
+                    old_line_text = (
+                        old_lines[line] if 0 <= line < len(old_lines) else ""
+                    )
                     was_at_eol = col >= len(old_line_text)
                 except Exception:
                     old_line_text = ""
@@ -3024,7 +3323,11 @@ class CodeEditor(QsciScintilla):
                 clamped_line = max(0, min(line, total_lines - 1))
                 try:
                     new_lines = formatted_text.split("\n")
-                    new_line_text = new_lines[clamped_line] if 0 <= clamped_line < len(new_lines) else ""
+                    new_line_text = (
+                        new_lines[clamped_line]
+                        if 0 <= clamped_line < len(new_lines)
+                        else ""
+                    )
                     if was_at_eol:
                         new_col = len(new_line_text)
                     else:
@@ -3099,11 +3402,17 @@ class CodeEditor(QsciScintilla):
         """Configure *slot* as a wavy, theme-coloured diagnostic indicator."""
         colour = self._scintilla_rgb(color_hex)
         try:
-            self.SendScintilla(QsciScintilla.SCI_INDICSETSTYLE, slot, self._INDIC_SQUIGGLE)
+            self.SendScintilla(
+                QsciScintilla.SCI_INDICSETSTYLE, slot, self._INDIC_SQUIGGLE
+            )
             self.SendScintilla(QsciScintilla.SCI_INDICSETFORE, slot, colour)
-            self.SendScintilla(QsciScintilla.SCI_INDICSETHOVERSTYLE, slot, self._INDIC_SQUIGGLE)
+            self.SendScintilla(
+                QsciScintilla.SCI_INDICSETHOVERSTYLE, slot, self._INDIC_SQUIGGLE
+            )
             self.SendScintilla(QsciScintilla.SCI_INDICSETHOVERFORE, slot, colour)
-            self.SendScintilla(QsciScintilla.SCI_INDICSETALPHA, slot, self._DIAGNOSTIC_ALPHA)
+            self.SendScintilla(
+                QsciScintilla.SCI_INDICSETALPHA, slot, self._DIAGNOSTIC_ALPHA
+            )
             self.SendScintilla(
                 QsciScintilla.SCI_INDICSETOUTLINEALPHA,
                 slot,
@@ -3151,7 +3460,9 @@ class CodeEditor(QsciScintilla):
         if byte_start < 0 or byte_end <= byte_start:
             return
         self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, slot)
-        self.SendScintilla(QsciScintilla.SCI_INDICATORFILLRANGE, byte_start, byte_end - byte_start)
+        self.SendScintilla(
+            QsciScintilla.SCI_INDICATORFILLRANGE, byte_start, byte_end - byte_start
+        )
         self._set_diagnostic_ticks(
             list(self._diagnostic_ticks) + [(int(start_line), str(color_hex), severity)]
         )
@@ -3196,7 +3507,9 @@ class CodeEditor(QsciScintilla):
                 color_hex,
                 _severity,
             ) in normalized:
-                grouped.setdefault(color_hex, []).append((start_line, start_col, end_line, end_col))
+                grouped.setdefault(color_hex, []).append(
+                    (start_line, start_col, end_line, end_col)
+                )
             for color_hex, entries in grouped.items():
                 slot = self._diagnostic_slot(color_hex)
                 self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, slot)
@@ -3288,7 +3601,9 @@ class CodeEditor(QsciScintilla):
             normalized = []
             for item in ranges or []:
                 start_line, start_col, end_line, end_col = item[:4]
-                normalized.append((int(start_line), int(start_col), int(end_line), int(end_col)))
+                normalized.append(
+                    (int(start_line), int(start_col), int(end_line), int(end_col))
+                )
             normalized.sort()
             if normalized == self._deemphasized_ranges:
                 return
@@ -3306,9 +3621,15 @@ class CodeEditor(QsciScintilla):
                 self._DEEMPHASIS_SLOT,
                 self._scintilla_rgb(self._DEEMPHASIS_COLOR),
             )
-            self.SendScintilla(QsciScintilla.SCI_INDICSETALPHA, self._DEEMPHASIS_SLOT, 255)
-            self.SendScintilla(QsciScintilla.SCI_INDICSETUNDER, self._DEEMPHASIS_SLOT, 0)
-            self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, self._DEEMPHASIS_SLOT)
+            self.SendScintilla(
+                QsciScintilla.SCI_INDICSETALPHA, self._DEEMPHASIS_SLOT, 255
+            )
+            self.SendScintilla(
+                QsciScintilla.SCI_INDICSETUNDER, self._DEEMPHASIS_SLOT, 0
+            )
+            self.SendScintilla(
+                QsciScintilla.SCI_SETINDICATORCURRENT, self._DEEMPHASIS_SLOT
+            )
             for start_line, start_col, end_line, end_col in normalized:
                 byte_start = self._byte_offset(start_line, start_col)
                 byte_end = self._byte_offset(end_line, end_col)
@@ -3354,14 +3675,33 @@ class CodeEditor(QsciScintilla):
         end_line: int = None,
         end_column: int = None,
         text: str = None,
+        severity: str = None,
+        code: str = "",
+        source: str = "",
     ) -> bool:
-        """Show a :class:`QErrorMessage` bubble under the given token."""
+        """Show the :class:`QErrorMessage` diagnostic card under the given token.
+
+        Args:
+            line: 0-based start line of the token.
+            column: 0-based start column of the token.
+            end_line: 0-based end line (defaults to *line*).
+            end_column: 0-based end column (defaults to *column* + 1).
+            text: Message to show; defaults to the diagnostic label at the position.
+            severity: Severity tint of the card (keeps the current one when ``None``).
+            code: Rule code shown in the card footer.
+            source: Diagnostic source shown in the card footer.
+
+        Returns:
+            ``True`` when the card was shown.
+        """
         try:
             self.hide_error_message()
             line = max(0, int(line))
             column = max(0, int(column))
             end_line = line if end_line is None else max(line, int(end_line))
-            end_column = column + 1 if end_column is None else max(column + 1, int(end_column))
+            end_column = (
+                column + 1 if end_column is None else max(column + 1, int(end_column))
+            )
             message = str(text) if text else self.diagnostic_label_at(line, column)
             if not message.strip():
                 return False
@@ -3371,8 +3711,40 @@ class CodeEditor(QsciScintilla):
             popup = self._error_popup_widget()
             popup.set_theme_color(self.palette().color(QPalette.ColorRole.Base))
             popup.set_message(message)
+            if severity is not None:
+                popup.set_severity(severity)
+            if hasattr(popup, "set_details"):
+                popup.set_details(code, source)
             popup.adjustSize()
 
+            return self.place_token_popup(popup, line, column, end_line, end_column)
+        except Exception:
+            return False
+
+    def place_token_popup(
+        self,
+        popup: QWidget,
+        line: int,
+        column: int,
+        end_line: int,
+        end_column: int,
+    ) -> bool:
+        """Place and show a pointer card (``QErrorMessage`` look) under or above a token.
+
+        The card is clamped inside the editor, flips above the token when there is no room
+        below, and its pointer is aimed at the token's first character.
+
+        Args:
+            popup: Card exposing ``set_arrow_up``, ``set_arrow_x_position`` and ``fitted_size``.
+            line: 0-based start line of the token.
+            column: 0-based start column of the token.
+            end_line: 0-based end line of the token.
+            end_column: 0-based end column of the token.
+
+        Returns:
+            ``True`` when the card was shown.
+        """
+        try:
             try:
                 self.ensureLineVisible(line)
                 self.ensureLineVisible(end_line)
@@ -3574,7 +3946,9 @@ class CodeEditor(QsciScintilla):
             return
 
         style_id = 140
-        self.SendScintilla(QsciScintilla.SCI_STYLESETFORE, style_id, self._scintilla_rgb(color_hex))
+        self.SendScintilla(
+            QsciScintilla.SCI_STYLESETFORE, style_id, self._scintilla_rgb(color_hex)
+        )
         try:
             paper = self._theme_colors()[0]
         except Exception:
@@ -3588,12 +3962,18 @@ class CodeEditor(QsciScintilla):
                 style_id,
                 self._font.family().encode("utf-8"),
             )
-        self.SendScintilla(QsciScintilla.SCI_STYLESETSIZE, style_id, self._font.pointSize())
+        self.SendScintilla(
+            QsciScintilla.SCI_STYLESETSIZE, style_id, self._font.pointSize()
+        )
 
-        self.SendScintilla(QsciScintilla.SCI_ANNOTATIONSETTEXT, line, text.encode("utf-8"))
+        self.SendScintilla(
+            QsciScintilla.SCI_ANNOTATIONSETTEXT, line, text.encode("utf-8")
+        )
         self.SendScintilla(QsciScintilla.SCI_ANNOTATIONSETSTYLE, line, style_id)
 
-        self.SendScintilla(QsciScintilla.SCI_ANNOTATIONSETVISIBLE, QsciScintilla.ANNOTATION_STANDARD)
+        self.SendScintilla(
+            QsciScintilla.SCI_ANNOTATIONSETVISIBLE, QsciScintilla.ANNOTATION_STANDARD
+        )
 
     def clear_ghost_text(self, line: int) -> None:
         """Clear custom ghost text rendered on a specific line index."""
@@ -3623,6 +4003,13 @@ class CodeEditor(QsciScintilla):
                 self._elf_button = None
         except Exception:
             pass
+        scanner = getattr(self, "_module_update_scanner", None)
+        if scanner is not None:
+            try:
+                scanner.shutdown()
+            except Exception:
+                pass
+            self._module_update_scanner = None
         manager = getattr(self, "_analysis_manager", None)
         if manager is not None:
             try:
@@ -3637,7 +4024,9 @@ class CodeEditor(QsciScintilla):
         payload = []
         for item in ticks or ():
             try:
-                payload.append((int(item[0]), str(item[1]), item[2] if len(item) > 2 else None))
+                payload.append(
+                    (int(item[0]), str(item[1]), item[2] if len(item) > 2 else None)
+                )
             except Exception:
                 continue
         if payload == self._diagnostic_ticks:
@@ -3654,3 +4043,38 @@ class CodeEditor(QsciScintilla):
         """
 
         return list(self._diagnostic_ticks)
+        
+    def set_utf_styling(self, set_utf=False): 
+        """
+        Used as an API to indicate if UTF8 is needed to be used or not.
+        
+        Follows QScintilla API `setUTF8`
+        """
+        self.setUtf8(set_utf)
+
+    def highlight_deprecated_modules(self, diagnostics, outdated_distributions):
+        self.clear()
+
+        for diagnostic in diagnostics:
+            reference = diagnostic.reference
+            indicator = None
+
+            if diagnostic.status == "missing":
+                indicator = self.missing_indicator
+
+            elif any(
+                name in outdated_distributions
+                for name, _ in diagnostic.distributions
+            ):
+                indicator = self.outdated_indicator
+
+            if indicator is None:
+                continue
+
+            self.editor.fillIndicatorRange(
+                reference.start_line,
+                reference.start_col,
+                reference.end_line,
+                reference.end_col,
+                indicator
+            )

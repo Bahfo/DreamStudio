@@ -33,7 +33,7 @@ Anyway, the Ironica code editor has the following features built-in by default:
 Ironica is the core editor of DreamStudio, all of your opened files, including images, videos, PDFs, etc. are all opened within Ironica. It has a custom-made tabs editor, in addition to all tools required to edit and modify or view the specific file by type and extension. 
 
 ## 3. Ironica Outside of DreamStudio
-*Ironica is made to math iron's strength*
+*Ironica is made to match iron's strength*
 
 Ironica is used also in OpenBox Studio, the agentic development environment. Ironica also appears inside SciLab software, which is the software used to calculate `'scientifically'` you engineering tasks. 
 

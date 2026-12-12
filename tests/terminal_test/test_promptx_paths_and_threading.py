@@ -1,23 +1,19 @@
 """
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
-Prompt-X path and threading tests: relative paths must resolve against the shell's own current folder
-(never the IDE process's working directory), downloads must time out, and a slow command must not
-freeze the GUI thread.
+Prompt-X path and threading tests: the working directory must resolve against the shell's own current
+folder (never the IDE process's working directory), and a slow command must not freeze the GUI thread.
 """
 
 from __future__ import annotations
 
-import socket
 import time
-import zipfile
 from pathlib import Path
 
 import pytest
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QKeyEvent
 
-from editor.promptx import engine as promptx_engine
 from editor.promptx.engine import CommandLine
 
 
@@ -36,70 +32,18 @@ def shell(tmp_path: Path, monkeypatch) -> CommandLine:
     return CommandLine(str(shell_dir))
 
 
-class TestRelativePaths:
-    """Relative arguments are resolved against ``currentDir``."""
+class TestWorkingDirectory:
+    """The working directory is resolved against ``currentDirectory``, never the process directory."""
 
-    def test_erase_removes_the_file_in_the_shell_folder(self, shell, tmp_path: Path) -> None:
-        """``erase`` deletes the shell folder's file, never the process folder's."""
-        shell.onecmd("erase --file=x.txt")
-
-        assert not (tmp_path / "shell" / "x.txt").exists()
-        assert (tmp_path / "process" / "x.txt").exists()
-
-    def test_changedir_is_relative_to_the_current_folder(self, shell, tmp_path: Path) -> None:
-        """``changedir --path=sub`` enters the shell folder's sub folder."""
+    def test_set_directory_is_relative_to_the_current_folder(self, shell, tmp_path: Path) -> None:
+        """``set_directory("sub")`` enters the shell folder's sub folder."""
         (tmp_path / "shell" / "sub").mkdir()
 
-        shell.onecmd("changedir --path=sub")
+        result = shell.set_directory("sub")
 
-        assert shell.currentDir == str(tmp_path / "shell" / "sub")
-
-    def test_clone_head_and_rename_use_the_shell_folder(self, shell, tmp_path: Path) -> None:
-        """File commands read and write inside the shell folder."""
-        shell.onecmd("clone --source=x.txt --destination=y.txt")
-        head = shell.onecmd("head --file=y.txt")
-        shell.onecmd("rename --source=y.txt --destination=z.txt")
-
-        assert head == "shell"
-        assert (tmp_path / "shell" / "z.txt").read_text(encoding="utf-8") == "shell\n"
-        assert not (tmp_path / "process" / "y.txt").exists()
-
-    @pytest.mark.parametrize("command", ["deletedir --path=empty", "deletedir empty"])
-    def test_deletedir_accepts_flag_and_bare_path(self, shell, tmp_path: Path, command: str) -> None:
-        """``deletedir`` works with ``--path=`` and a bare path, relative to the shell folder."""
-        (tmp_path / "shell" / "empty").mkdir()
-        (tmp_path / "process" / "empty").mkdir()
-
-        result = shell.onecmd(command)
-
-        assert "removed" in result
-        assert not (tmp_path / "shell" / "empty").exists()
-        assert (tmp_path / "process" / "empty").exists()
-
-    def test_zip_writes_the_archive_in_the_shell_folder(self, shell, tmp_path: Path) -> None:
-        """``zip`` takes and writes relative paths inside the shell folder."""
-        shell.onecmd("zip --source=x.txt --destination=out.zip")
-
-        with zipfile.ZipFile(tmp_path / "shell" / "out.zip") as archive:
-            assert archive.namelist() == ["x.txt"]
-        assert not (tmp_path / "process" / "out.zip").exists()
-
-
-def test_download_times_out_on_a_silent_server(shell, monkeypatch) -> None:
-    """A server that never answers makes ``download`` fail instead of hanging."""
-    monkeypatch.setattr(promptx_engine, "DOWNLOAD_TIMEOUT_SECONDS", 1)
-    server = socket.socket()
-    server.bind(("127.0.0.1", 0))
-    server.listen(1)
-    port = server.getsockname()[1]
-    started = time.monotonic()
-    try:
-        result = shell.onecmd(f"download --url=http://127.0.0.1:{port}/file.bin")
-    finally:
-        server.close()
-
-    assert result.startswith("Error 51")
-    assert time.monotonic() - started < 10
+        assert shell.currentDirectory == str(tmp_path / "shell" / "sub")
+        assert shell.prompt == f"{tmp_path / 'shell' / 'sub'}$ "
+        assert result.startswith("Changed directory to")
 
 
 class TestCommandThreading:

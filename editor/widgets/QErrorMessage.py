@@ -1,22 +1,45 @@
+"""
+(C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
+
+Inline diagnostic popup shown under a token of the code editor: a flat, theme-tinted card with the
+severity icon and message on top and a footer naming the severity, rule code and source.
+"""
+
 from editor import *
+
+from editor.utils.resource_path import resource_path
 
 
 class QErrorMessage(QWidget):
-    """A guided tooltip-style message that appears in fixed positions."""
+    """
+    Diagnostic card anchored to a token, with a small pointer toward it.
+
+    The card is drawn on top of the editor surface given by :meth:`set_theme_color`: its fill is a
+    slight lift of that surface, the border a stronger one, and the severity only tints the icon
+    and the footer title, so the card stays calm on every theme.
+
+    Attributes:
+        message: The diagnostic message drawn in the body.
+    """
 
     BORDER_RADIUS = 3
-    ARROW_HEIGHT = 10
-    ARROW_WIDTH = 14
+    ARROW_HEIGHT = 7
+    ARROW_WIDTH = 12
     ARROW_INSET = 9
-    ARROW_MIN_PAD = 22
+    ARROW_MIN_PAD = 18
 
-    MIN_WIDTH = 460
-    MIN_HEIGHT = 66
+    MIN_WIDTH = 380
+    MIN_HEIGHT = 64
 
-    APPEAR_DELAY_MS = 80
-    APPEAR_FADE_MS = 160
-    APPEAR_RISE_MS = 180
-    APPEAR_RISE_PX = 4
+    PADDING = 12
+    ICON_SIZE = 16
+    ICON_GAP = 9
+    FOOTER_HEIGHT = 24
+
+    APPEAR_DELAY_MS = 60
+    APPEAR_FADE_MS = 140
+    APPEAR_RISE_MS = 160
+    APPEAR_RISE_PX = 3
 
     _SEVERITY_TITLES = {
         "error": "Error",
@@ -34,6 +57,14 @@ class QErrorMessage(QWidget):
         "info": "#3AAE9A",
     }
 
+    SEVERITY_ICONS = {
+        "error": "problem.png",
+        "warning": "warning.png",
+        "check": "bug.png",
+        "typo": "spell_check.png",
+        "info": "info.png",
+    }
+
     def __init__(self, message: str, parent=None):
         super().__init__(parent)
 
@@ -42,8 +73,13 @@ class QErrorMessage(QWidget):
         self._arrow_up = False
         self._severity = "error"
         self._theme_color = ""
+        self._code = ""
+        self._source = ""
+        self._icons: dict = {}
 
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        # NOTE: no styled background; the global QWidget rule would fill the pointer's corners.
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        self.setAutoFillBackground(False)
         self.setMinimumHeight(self.MIN_HEIGHT)
         self.setMinimumWidth(self.MIN_WIDTH)
 
@@ -53,46 +89,42 @@ class QErrorMessage(QWidget):
         self._fx.setOpacity(1.0)
         self.setGraphicsEffect(self._fx)
 
+    # ------------------------------------------------------------------
+    # Content
+    # ------------------------------------------------------------------
 
     def set_message(self, message: str) -> None:
+        """
+        Replace the message drawn in the body.
+
+        Args:
+            message: Diagnostic message.
+        """
         self.message = message
         self.update()
 
-    def set_arrow_x_position(self, x: int) -> None:
-        """Pin the arrow tip to *x* pixels from the bubble's left edge."""
-        pad = int(self.ARROW_MIN_PAD)
-        self._arrow_x = max(
-            pad,
-            min(int(x), max(pad, self.width() - pad)),
-        )
+    def set_details(self, code: str = "", source: str = "") -> None:
+        """
+        Set the rule code and the source shown in the footer.
+
+        Args:
+            code: Rule code (``F821``, ``E501``...), or empty.
+            source: Tool that produced the diagnostic (``ruff``, ``clang``...), or empty.
+        """
+        self._code = str(code or "")
+        self._source = str(source or "")
         self.update()
 
-    def fitted_size(self, width: int) -> QSize:
-        """Return the bubble size that fits the message at *width*."""
-        metrics = QFontMetrics(self.font())
-        text_width = max(40, int(width) - 32)
-        bounds = metrics.boundingRect(
-            QRect(0, 0, text_width, 100000),
-            int(Qt.AlignmentFlag.AlignLeft)
-            | int(Qt.AlignmentFlag.AlignTop)
-            | int(Qt.TextFlag.TextWordWrap),
-            self.message or "",
-        )
-        text_height = max(metrics.lineSpacing(), int(bounds.height()))
-        total = 30.0 + 6.0 + float(text_height) + 12.0 + float(self.ARROW_HEIGHT)
-        return QSize(int(width), max(int(self.MIN_HEIGHT), int(total + 0.5)))
+    def code(self) -> str:
+        """Return the rule code shown in the footer."""
+        return self._code
 
-    def set_arrow_up(self, up: bool) -> None:
-        """Point the arrow up (``True``) or down (``False``)."""
-        self._arrow_up = bool(up)
-        self.update()
-
-    def arrow_up(self) -> bool:
-        """Return ``True`` when the arrow points up."""
-        return self._arrow_up
+    def source(self) -> str:
+        """Return the source shown in the footer."""
+        return self._source
 
     def set_severity(self, severity: str) -> None:
-        """Tint the bubble for *severity* (``error``, ``warning``, ``check``, ``typo`` or ``info``)."""
+        """Tint the card for *severity* (``error``, ``warning``, ``check``, ``typo`` or ``info``)."""
         key = str(severity or "error").strip().lower()
         if key not in self.SEVERITY_ACCENTS:
             key = "error"
@@ -100,100 +132,162 @@ class QErrorMessage(QWidget):
         self.update()
 
     def severity(self) -> str:
-        """Return the severity this bubble is currently tinted for."""
+        """Return the severity this card is currently tinted for."""
         return self._severity
 
+    # ------------------------------------------------------------------
+    # Geometry
+    # ------------------------------------------------------------------
+
+    def set_arrow_x_position(self, x: int) -> None:
+        """Pin the pointer tip to *x* pixels from the card's left edge."""
+        pad = int(self.ARROW_MIN_PAD)
+        self._arrow_x = max(
+            pad,
+            min(int(x), max(pad, self.width() - pad)),
+        )
+        self.update()
+
+    def set_arrow_up(self, up: bool) -> None:
+        """Point the pointer up (``True``) or down (``False``)."""
+        self._arrow_up = bool(up)
+        self.update()
+
+    def arrow_up(self) -> bool:
+        """Return ``True`` when the pointer points up."""
+        return self._arrow_up
+
+    def _text_left(self) -> float:
+        """Return the x where the message text starts."""
+        return float(self.PADDING + self.ICON_SIZE + self.ICON_GAP)
+
+    def fitted_size(self, width: int) -> QSize:
+        """
+        Return the card size that fits the message at *width*.
+
+        Args:
+            width: Candidate card width in pixels.
+
+        Returns:
+            The card size, never smaller than ``MIN_HEIGHT``.
+        """
+        metrics = QFontMetrics(self.font())
+        text_width = max(40, int(width) - int(self._text_left()) - self.PADDING)
+        bounds = metrics.boundingRect(
+            QRect(0, 0, text_width, 100000),
+            int(Qt.AlignmentFlag.AlignLeft)
+            | int(Qt.AlignmentFlag.AlignTop)
+            | int(Qt.TextFlag.TextWordWrap),
+            self.message or "",
+        )
+        text_height = max(metrics.lineSpacing(), int(bounds.height()), self.ICON_SIZE)
+        total = (
+            self.PADDING * 2
+            + text_height
+            + self.FOOTER_HEIGHT
+            + self.ARROW_HEIGHT
+        )
+        return QSize(int(width), max(int(self.MIN_HEIGHT), int(total)))
+
+    def sizeHint(self):
+        return self.fitted_size(460)
+
+    def body_rect(self) -> QRectF:
+        """Return the card rect, excluding the pointer strip."""
+        arrow = float(self.ARROW_HEIGHT)
+        width = float(self.width()) - 1.0
+        height = float(self.height()) - arrow - 1.0
+        top = arrow + 0.5 if self._arrow_up else 0.5
+        return QRectF(0.5, top, width, height)
+
+    def arrow_tip(self) -> QPointF:
+        """Return the pointer's outermost point (outside the card)."""
+        if self._arrow_up:
+            return QPointF(float(self._arrow_x), 0.5)
+        return QPointF(float(self._arrow_x), float(self.height()) - 0.5)
+
+    def _bubble_path(self) -> QPainterPath:
+        """Build one outline for the card and its pointer."""
+        body = self.body_rect()
+        radius = min(float(self.BORDER_RADIUS), body.height() / 2.0, body.width() / 2.0)
+        card = QPainterPath()
+        card.addRoundedRect(body, radius, radius)
+        half = self.ARROW_WIDTH / 2.0
+        base_y = body.top() + 1.0 if self._arrow_up else body.bottom() - 1.0
+        tip = self.arrow_tip()
+        pointer = QPainterPath()
+        pointer.moveTo(self._arrow_x - half, base_y)
+        pointer.lineTo(tip)
+        pointer.lineTo(self._arrow_x + half, base_y)
+        pointer.closeSubpath()
+        return card.united(pointer).simplified()
+
+    # ------------------------------------------------------------------
+    # Colours
+    # ------------------------------------------------------------------
+
     def set_theme_color(self, color) -> None:
-        """Adopt *color* as the surface this bubble is drawn on top of."""
+        """Adopt *color* as the editor surface this card is drawn on top of."""
         self._theme_color = self._as_color(color).name()
         self.update()
 
     def theme_color(self) -> str:
-        """Return the background colour the bubble is themed against."""
+        """Return the background colour the card is themed against."""
         return self._theme_color or self._surface_color().name()
 
     def is_dark(self) -> bool:
-        """Return ``True`` when the bubble is drawn on a dark surface."""
+        """Return ``True`` when the card is drawn on a dark surface."""
         return self._surface_color().lightness() < 128
 
     def style_colors(self) -> tuple:
         """Return the resolved ``(accent, fill, text)`` colours."""
         surface = self._surface_color()
-        dark = surface.lightness() < 128
         accent = QColor(self.SEVERITY_ACCENTS.get(self._severity, ""))
         if not accent.isValid():
             accent = QColor(self.SEVERITY_ACCENTS["error"])
-
-        if dark:
-            accent = self._mix(accent, QColor("#ffffff"), 0.22)
-            fill = self._mix(surface, accent, 0.20)
-            text = self._mix(accent, QColor("#ffffff"), 0.72)
+        if self.is_dark():
+            accent = self._mix(accent, QColor("#ffffff"), 0.12)
+            fill = self._mix(surface, QColor("#ffffff"), 0.075)
+            text = self._mix(QColor("#ffffff"), surface, 0.20)
         else:
-            accent = self._mix(accent, QColor("#000000"), 0.18)
-            fill = self._mix(surface, accent, 0.10)
-            text = self._mix(accent, QColor("#000000"), 0.55)
+            accent = self._mix(accent, QColor("#000000"), 0.12)
+            fill = self._mix(surface, QColor("#000000"), 0.025)
+            text = self._mix(QColor("#000000"), surface, 0.14)
         return accent.name(), fill.name(), text.name()
 
+    def chrome_colors(self) -> tuple:
+        """
+        Return the card's ``(border, footer fill, muted text)`` colours.
 
-    def sizeHint(self):
-        return self.fitted_size(520)
-
-    def body_rect(self) -> QRectF:
-        """Return the rounded body rect, excluding the arrow strip."""
-        arrow = float(self.ARROW_HEIGHT)
-        if self._arrow_up:
-            return QRectF(0.0, arrow, float(self.width()), float(self.height() - arrow))
-        return QRectF(0.0, 0.0, float(self.width()), float(self.height() - arrow))
-
-    def arrow_tip(self) -> QPointF:
-        """Return the arrow's outermost point (outside the body)."""
-        if self._arrow_up:
-            return QPointF(float(self._arrow_x), 0.0)
-        return QPointF(float(self._arrow_x), float(self.height()))
-
-    def _bubble_path(self) -> QPainterPath:
-        """Build one outline for body + protruding arrow."""
-        body = self.body_rect()
-        radius = min(
-            float(self.BORDER_RADIUS),
-            (body.height()) / 2.0,
-            (body.width()) / 2.0,
-        )
-        left, right = body.left(), body.right()
-        top, bottom = body.top(), body.bottom()
-
-        half_arrow = self.ARROW_WIDTH / 2.0
-        arrow_left = self._arrow_x - half_arrow
-        arrow_right = self._arrow_x + half_arrow
-        tip = self.arrow_tip()
-
-        path = QPainterPath()
-        base_y = body.top() if self._arrow_up else body.bottom()
-        path.moveTo(arrow_left, base_y)
-        path.lineTo(tip.x(), tip.y())
-        path.lineTo(arrow_right, base_y)
-
-        if self._arrow_up:
-            path.lineTo(right - radius, base_y)
-            path.arcTo(QRectF(right - radius, base_y, radius, radius), 90, -90)
-            path.lineTo(right, bottom - radius)
-            path.arcTo(QRectF(right - radius, bottom - radius, radius, radius), 0, -90)
-            path.lineTo(left + radius, bottom)
-            path.arcTo(QRectF(left, bottom - radius, radius, radius), 270, -90)
-            path.lineTo(left, top + radius)
-            path.arcTo(QRectF(left, top, radius, radius), 180, -90)
+        Returns:
+            Hex colour names derived from the editor surface.
+        """
+        surface = self._surface_color()
+        _accent, fill, _text = self.style_colors()
+        fill = QColor(fill)
+        if self.is_dark():
+            border = self._mix(surface, QColor("#ffffff"), 0.22)
+            footer = self._mix(fill, QColor("#000000"), 0.14)
+            muted = self._mix(QColor("#ffffff"), surface, 0.48)
         else:
-            path.lineTo(right - radius, base_y)
-            path.arcTo(QRectF(right - radius, base_y - radius, radius, radius), 270, 90)
-            path.lineTo(right, top + radius)
-            path.arcTo(QRectF(right - radius, top, radius, radius), 0, 90)
-            path.lineTo(left + radius, top)
-            path.arcTo(QRectF(left, top, radius, radius), 90, 90)
-            path.lineTo(left, base_y - radius)
-            path.arcTo(QRectF(left, base_y - radius, radius, radius), 180, 90)
-        path.closeSubpath()
-        return path
+            border = self._mix(surface, QColor("#000000"), 0.20)
+            footer = self._mix(fill, QColor("#000000"), 0.035)
+            muted = self._mix(QColor("#000000"), surface, 0.48)
+        return border.name(), footer.name(), muted.name()
 
+    def _severity_icon(self) -> QIcon:
+        """Return the icon of the current severity (cached)."""
+        asset = self.SEVERITY_ICONS.get(self._severity, "problem.png")
+        icon = self._icons.get(asset)
+        if icon is None:
+            path = resource_path(f"assets/menus/{asset}")
+            icon = QIcon(path) if os.path.isfile(path) else QIcon()
+            self._icons[asset] = icon
+        return icon
+
+    # ------------------------------------------------------------------
+    # Appearance animation
+    # ------------------------------------------------------------------
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -217,7 +311,8 @@ class QErrorMessage(QWidget):
                 if animation is not None:
                     animation.stop()
             target = self.pos()
-            start = target + QPoint(0, self.APPEAR_RISE_PX)
+            offset = -self.APPEAR_RISE_PX if self._arrow_up else self.APPEAR_RISE_PX
+            start = target + QPoint(0, offset)
             self._fx.setOpacity(0.0)
             self.move(start)
             self._fade_in = QPropertyAnimation(self._fx, b"opacity")
@@ -235,78 +330,109 @@ class QErrorMessage(QWidget):
         except Exception:
             pass
 
+    # ------------------------------------------------------------------
+    # Painting
+    # ------------------------------------------------------------------
+
     def paintEvent(self, a0):
         accent_hex, fill_hex, text_hex = self.style_colors()
+        border_hex, footer_hex, muted_hex = self.chrome_colors()
 
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        surface = self._surface_color()
-        border = self._mix(QColor(accent_hex), surface, 0.55)
-
-        painter.setPen(QPen(QColor(accent_hex), 1.4))
+        outline = self._bubble_path()
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(fill_hex))
-        painter.drawPath(self._bubble_path())
+        painter.drawPath(outline)
 
         body = self.body_rect()
-        accent = QColor(accent_hex)
+        footer = QRectF(
+            body.left(), body.bottom() - self.FOOTER_HEIGHT, body.width(), self.FOOTER_HEIGHT
+        )
+        painter.save()
+        painter.setClipPath(outline)
+        painter.fillRect(footer, QColor(footer_hex))
+        if not self._arrow_up:
+            pointer_strip = QRectF(0.0, body.bottom(), float(self.width()), self.ARROW_HEIGHT + 1.0)
+            painter.fillRect(pointer_strip, QColor(footer_hex))
+        painter.setPen(QPen(QColor(border_hex), 1.0))
+        painter.drawLine(footer.topLeft(), footer.topRight())
+        painter.restore()
+
+        painter.setPen(QPen(QColor(border_hex), 1.0))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(outline)
+
+        top = body.top() + self.PADDING
+        icon = self._severity_icon()
+        if not icon.isNull():
+            icon.paint(
+                painter,
+                QRect(int(body.left() + self.PADDING), int(top), self.ICON_SIZE, self.ICON_SIZE),
+            )
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(accent_hex))
+            painter.drawEllipse(
+                QPointF(
+                    body.left() + self.PADDING + self.ICON_SIZE / 2.0, top + self.ICON_SIZE / 2.0
+                ),
+                4.0,
+                4.0,
+            )
+
         base_font = QFont(painter.font())
-
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(accent)
-        painter.drawRoundedRect(
-            QRectF(
-                body.left() + 5.0,
-                body.top() + 34.0,
-                3.0,
-                max(1.0, body.height() - 46.0),
-            ),
-            1.5,
-            1.5,
-        )
-
-        dot_center = QPointF(body.left() + 26.0, body.top() + 16.0)
-        painter.setBrush(accent)
-        painter.drawEllipse(dot_center, 4.0, 4.0)
-
-        title = self._SEVERITY_TITLES.get(self._severity, "Error")
-        title_font = QFont(base_font)
-        title_font.setBold(True)
-        title_font.setPointSize(max(8, base_font.pointSize() - 1))
-        painter.setFont(title_font)
-        painter.setPen(QColor(text_hex))
-        painter.drawText(
-            QRectF(body.left() + 38.0, body.top() + 5.0, body.width() - 52.0, 22.0),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            title.upper(),
-        )
-
-        divider_y = body.top() + 30.0
-        painter.setPen(QPen(border, 1.0))
-        painter.drawLine(
-            QPointF(body.left() + 14.0, divider_y),
-            QPointF(body.right() - 14.0, divider_y),
-        )
-
-        painter.setPen(QColor(text_hex))
         painter.setFont(base_font)
+        painter.setPen(QColor(text_hex))
+        text_left = body.left() + self._text_left()
         text_rect = QRectF(
-            body.left() + 16,
-            divider_y + 6.0,
-            max(1.0, body.width() - 32),
-            max(1.0, body.bottom() - divider_y - 12.0),
+            text_left,
+            top,
+            max(1.0, body.right() - self.PADDING - text_left),
+            max(1.0, footer.top() - top - self.PADDING + 4.0),
         )
         painter.drawText(
             text_rect,
-            Qt.AlignmentFlag.AlignLeft
-            | Qt.AlignmentFlag.AlignTop
-            | Qt.TextFlag.TextWordWrap,
-            self.message,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap,
+            self.message or "",
         )
 
+        small = QFont(base_font)
+        small.setPointSizeF(max(7.0, base_font.pointSizeF() - 1.0))
+        footer_text = footer.adjusted(self.PADDING, 0, -self.PADDING, 0)
+        title = self._SEVERITY_TITLES.get(self._severity, "Error")
+        bold = QFont(small)
+        bold.setBold(True)
+        painter.setFont(bold)
+        painter.setPen(QColor(accent_hex))
+        painter.drawText(
+            footer_text, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, title
+        )
+        title_width = QFontMetrics(bold).horizontalAdvance(title)
+
+        painter.setFont(small)
+        painter.setPen(QColor(muted_hex))
+        if self._code:
+            painter.drawText(
+                footer_text.adjusted(title_width + 8, 0, 0, 0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                self._code,
+            )
+        if self._source:
+            painter.drawText(
+                footer_text,
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                self._source,
+            )
+        painter.end()
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
 
     def _surface_color(self) -> QColor:
-        """Return the background the bubble is drawn on top of."""
+        """Return the background the card is drawn on top of."""
         if self._theme_color:
             return QColor(self._theme_color)
         return QColor(self.palette().color(QPalette.ColorRole.Base))

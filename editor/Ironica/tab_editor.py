@@ -533,6 +533,15 @@ class DreamTabbedEditor(QDreamTabEditor):
                     parent=code_editor,
                 )
 
+            if provider and provider.has_module_updates():
+                code_editor._module_update_scanner = (
+                    provider.create_module_update_scanner(
+                        editor=code_editor,
+                        file_path=file_path,
+                        parent=code_editor,
+                    )
+                )
+
             if provider and hasattr(provider, "create_completion_manager"):
                 code_editor._completion_manager = provider.create_completion_manager(
                     editor=code_editor,

@@ -241,6 +241,14 @@ class BaseLanguageProvider(ABC):
         """Create and return a diagnostic manager for *editor*."""
         return None
 
+    def has_module_updates(self) -> bool:
+        """Return ``True`` if this provider highlights imports of outdated packages."""
+        return False
+
+    def create_module_update_scanner(self, editor, file_path, parent):
+        """Create and return an outdated-package scanner for *editor*."""
+        return None
+
     def has_outline(self) -> bool:
         """Return ``True`` if this provider supplies file outline data."""
         return False

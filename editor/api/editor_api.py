@@ -1,4 +1,5 @@
 from editor import *
+from assets.fonts.font_strapper import Fonts
 from editor.utils.resource_path import resource_path
 from editor.utils.theme import extract_qss_color as _shared_qss_color
 from editor.base.chrome_style import apply_chrome_style, extract_chrome_style
@@ -148,8 +149,13 @@ class EditorAPI:
         self._toggle_terminal()
 
     def _toggle_python_process_output(self) -> None:
-        """Show the terminal dock on its captured-output tab."""
+        """Show the captured-output view: its own window when detached, else the dock's OUTPUT tab."""
         from editor.terminal.Emulator.terminal_ui import TAB_OUTPUT
+
+        terminal = getattr(self.hero_window._lower_widget, "terminal_window", None)
+        if terminal is not None and terminal.outputs_detached:
+            terminal.show_outputs()
+            return
 
         self._toggle_lower_panel(
             "terminal_window", switch_tab=True, tab_index=TAB_OUTPUT
@@ -552,7 +558,17 @@ class EditorAPI:
 
     @staticmethod
     def _inject_font_family(qss: str, family: str) -> str:
-        """Inject or replace ``font-family`` in the global widget rule."""
+        """Inject or replace ``font-family`` in the global widget rule.
+
+        Args:
+            qss: Stylesheet text holding the ``QMainWindow, QWidget`` rule.
+            family: Requested family; aliases are resolved to the installed family first, because Qt
+                skips names missing from its database and would render the next fallback instead.
+
+        Returns:
+            The stylesheet with the font family applied.
+        """
+        family = Fonts.match_installed_family(family) or family
         family_value = f'"{family}", "Segoe UI", "Inter", Arial, sans-serif'
         pattern = re.compile(
             r"(QMainWindow\s*,\s*QWidget\s*\{[^}]*?)" r"font-family\s*:\s*[^;]+;",
@@ -569,8 +585,30 @@ class EditorAPI:
             )
         return qss
 
-    def set_global_font(self, font_name: str) -> None:
-        """Set the global UI font across the entire IDE."""
+    def set_global_font(self, font_name: str) -> str | None:
+        """Set the global UI font across the entire IDE.
+
+        Args:
+            font_name: Family name chosen or typed by the user (any installed font or alias).
+
+        Returns:
+            The installed family that was applied, or ``None`` when no such font is installed.
+        """
+        from editor.utils.notifications.notification_manager import (
+            get_notification_manager,
+        )
+
+        resolved = Fonts.match_installed_family(font_name)
+        if resolved is None:
+            logger.warning("Font family %r is not installed; keeping the current font.", font_name)
+            get_notification_manager().add_warning(
+                "Font Not Installed",
+                f'"{font_name}" is not installed on this system. The current font was kept.',
+                source="Settings",
+            )
+            return None
+        font_name = resolved
+
         registry = getattr(self, "_registry", None)
         if registry is not None and registry.has("config"):
             config = registry.get("config")
@@ -585,11 +623,12 @@ class EditorAPI:
                 content = self._inject_font_family(content, font_name)
                 self.setStyleSheet(content)
                 self._apply_custom_theme()
-                return
+                return font_name
 
         current = self.styleSheet()
         if current:
             self.setStyleSheet(self._inject_font_family(current, font_name))
+        return font_name
 
     def _get_current_editor(self):
         return self.hero_window._text_editor_center.current_editor()
@@ -749,13 +788,16 @@ class EditorAPI:
             logger.debug("Debug output append failed: %s", exc)
 
     def _show_debug_output(self) -> None:
-        """Open the outputs dock and switch it to the Debug route."""
+        """Show the outputs view (dock or separate window) on the Debug route."""
         from editor.terminal.Emulator.terminal_ui import TAB_OUTPUT
 
         try:
             container = self.hero_window._lower_widget
             terminal = container.terminal_window
         except AttributeError:
+            return
+        if terminal.outputs_detached:
+            terminal.show_outputs("Debug")
             return
         container._stack.setCurrentWidget(terminal)
         if not container.isVisible():

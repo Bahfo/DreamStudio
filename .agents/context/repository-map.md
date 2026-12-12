@@ -194,7 +194,7 @@ Persistence: `~/.dreamstudio/plugins/plugins.json` — the saved file owns **onl
 
 | Module | Key API |
 |---|---|
-| `problems_widget.py` | `ProblemsWidget(QWidget)` — signals `problemActivated(object)`, `problemClicked(object)`, `countsChanged(int,int,int)`, `providerError(str)`, `indexing_started/progress/finished`. `run_workspace_analysis(root)` (line 784), `track_tabs(tabs)` (line 1135), `problem_counts()`, `show_group()`, `show_all_groups()`, `filter_group()`; filters: `set_language_filter()` / `available_languages()` (ids from `language_of()`, unknown files `OTHER_LANGUAGE`), `set_name_filter()` (file name, message, code), `clear_filters()`, `has_active_filters()`. |
+| `problems/` | Package (`constants`, `classify`, `workers`, mixins `filters`/`tree_view`/`scanning`/`live`/`painting`, `widget`). `ProblemsWidget(QWidget)` — signals `problemActivated(object)`, `problemClicked(object)`, `countsChanged(int,int,int)`, `providerError(str)`, `indexing_started/progress/finished`. `run_workspace_analysis(root)` (`scanning.py`), `track_tabs(tabs)` (`live.py`), `problem_counts()`, `show_group()`, `show_all_groups()`, `filter_group()`; filters: `set_language_filter()` / `available_languages()` (ids from `language_of()`, unknown files `OTHER_LANGUAGE`), `set_name_filter()` (file name, message, code), `clear_filters()`, `has_active_filters()`. |
 | `python_debug.py` | `DebugSession(QObject)` — `session_started/session_paused/session_ended/session_error`. `resolve_breakpoints()`. |
 | `std_pipe.py` | `show_error_message()`, `handle_metrics()`, `launch_monitor()`. |
 | `run/run_menu.py` | `RunMenuController` — `refresh_state()`, `run_current_file()`, `open_config_dialog()`, `run_configuration(path)`. |

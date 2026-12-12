@@ -221,7 +221,7 @@ Every menu command in `editor/api/menus_api.py` calls one of these. The full lis
 
 `cut` · `copy` · `copy_as_plain_text` · `paste` · `delete` · `undo` · `redo` · `select_all` · `select_none` · `indent` · `unindent` · `format_code` · `comment_line` · `comment` · `uncomment_line` · `uncomment` · `duplicate_line` · `duplicate_selection` · `goto_definition` · `goto_declaration` · `goto_implementation` · `goto_usage` · `goto_reference` · `find_usages` · `goto_implementation_file` · `expand_current` · `expand_all` · `collapse_current` · `smart_collapse` · `collapse_includes`.
 
-### 4.5 `ProblemsWidget` public surface (`editor/debugger/problems_widget.py:336`)
+### 4.5 `ProblemsWidget` public surface (`editor/debugger/problems/widget.py`)
 
 `set_problems(problems, skipped=0)` (508) · `add_problem(problem)` (519) · `clear()` (526) · `get_problems()` (553) · `problem_count()` (557) · `problem_counts()` (561) · `analyze_workspace()` (566) · `refresh()` (584) · `request_file(path)` (588) · `stop_scanning()` (603) · `expand_all()` / `collapse_all()` (630/634) · `enabled_groups()` (644) · `set_enabled_groups(groups)` (652) · `set_group_enabled(group, enabled)` (659) · `filter_by_severity(severities)` (671) · `show_group(group)` (675) · `show_all_groups()` (683) · `filter_group()` (687) · `set_underlined_groups(groups)` (714) · `set_group_underlined(group, underlined)` (720) · `underline_all_groups()` (732) · `reset_display_options()` (736) · `run_workspace_analysis(root)` (784) · `track_tabs(tabs)` (1135) · `problems_for(path)` (1387).
 
@@ -241,8 +241,8 @@ Every menu command in `editor/api/menus_api.py` calls one of these. The full lis
 | `close_requested()` | `TerminalPanel` | `editor/terminal/Emulator/terminal_ui.py:333` |
 | `bootstrap_done(bool)` | `StatusBar` | `editor/base/statusBar.py:54` |
 | `symbol_clicked(int)` | `TreeOutline` | `editor/utils/file_properties/tree_outline.py:34` |
-| `problemActivated(object)` / `problemClicked(object)` / `countsChanged(int,int,int)` | `ProblemsWidget` | `editor/debugger/problems_widget.py:339-341` |
-| `indexing_started(int)` / `indexing_progress(int,int)` / `indexing_finished()` | `ProblemsWidget` | `editor/debugger/problems_widget.py:343-345` |
+| `problemActivated(object)` / `problemClicked(object)` / `countsChanged(int,int,int)` | `ProblemsWidget` | `editor/debugger/problems/widget.py` |
+| `indexing_started(int)` / `indexing_progress(int,int)` / `indexing_finished()` | `ProblemsWidget` | `editor/debugger/problems/widget.py` |
 | `notification_added(object)` / `notification_removed(int)` / `notifications_cleared()` | `NotificationManager` | `editor/utils/notifications/notification_manager.py:50-52` |
 | `solution_selected(object)` / `prompt_cancelled()` | `SolutionStartWindow` | `editor/utils/solution/startup_window.py:42-43` |
 | `workspace_changed(str)` | `WorkspaceService` | `editor/utils/solution/workspace_service.py:32` |
@@ -293,9 +293,9 @@ solution_start_window.prompt_cancelled ─▶ QEventLoop.quit
 | Python diagnostics / completion | `threading.Thread` workers (`plugins/python/jedi_worker.py:110`, `:366`) | daemon thread → Qt signal |
 | C++ completion | `_CppCompletionWorker` (`plugins/cpp/autocompletion/completion.py:38`) | daemon thread → Qt signal |
 | C++ workspace index | `CppIndexer(QObject)` (`plugins/cpp/intellisense/index.py:105`) | worker |
-| Workspace AST scan | `_IndexThread` / `_BatchThread` (`problems_widget.py:180`, `:205`) | `QThread` |
-| Live buffer parse | `_LiveParseThread` (`problems_widget.py:239`) | `QThread` |
-| External providers (Ruff/Pyright) | `_WorkspaceProviderThread` (`problems_widget.py:308`) | `QThread` |
+| Workspace AST scan | `_IndexThread` / `_BatchThread` (`problems/workers.py`) | `QThread` |
+| Live buffer parse | `_LiveParseThread` (`problems/workers.py`) | `QThread` |
+| External providers (Ruff/Pyright) | `_WorkspaceProviderThread` (`problems/workers.py`) | `QThread` |
 | Terminal PTY reads | `PtyReader` (`terminal/Emulator/emulator.py:277`) | daemon thread → Qt signal |
 | Git status scan | `_ScanWorker` (`git_control/status_service.py:26`) | worker |
 | Source-control changed-file reload | `_ChangedFilesWorker` (`git_control/source_control.py:15`) | daemon thread → queued panel signal |

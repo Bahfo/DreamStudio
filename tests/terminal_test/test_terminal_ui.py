@@ -57,13 +57,20 @@ class TestPromptXTerminalWidget:
         w.deleteLater()
         qapp.processEvents()
 
-    def test_quit_command(self, qapp):
+    def test_quit_is_reported_as_unknown_command(self, qapp):
+        """``quit`` was removed from Prompt-X, so the console reports it as unknown."""
+        import time
+
         w = PromptXTerminalWidget()
         w._replace_input("quit")
         w._execute_current()
-        qapp.processEvents()
+        deadline = time.monotonic() + 10
+        while w.is_busy() and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.02)
         text = w._terminal.toPlainText()
-        assert "close button" in text.lower() or "prompt" in text.lower()
+        assert "Error 1: Unknown command 'quit'" in text
+        assert text.endswith(w._engine.prompt)
         w.deleteLater()
         qapp.processEvents()
 

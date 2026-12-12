@@ -129,12 +129,16 @@ class SettingsPanel(QWidget):
             return
 
         theme = self.theme_combo.currentData()
-        family = self.font_combo.currentFont().family()
+        requested = self.font_combo.currentText().strip() or self.font_combo.currentFont().family()
 
         if theme:
             window._set_theme_by_name(str(theme))
+
+        family = window.set_global_font(str(requested)) if requested else None
         if family:
-            window.set_global_font(str(family))
+            self.font_combo.setCurrentFont(QFont(family))
+        else:
+            self._load_current_values()
 
         self._persist(window, theme, family)
 

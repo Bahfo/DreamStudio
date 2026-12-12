@@ -114,7 +114,7 @@
 | T4 | The analysis subprocess has a **hard 15 s request timeout** and a **lock timeout**; it must never block startup indefinitely. | `analysis_bridge.py` (`_REQUEST_TIMEOUT_S = 15.0`) |
 | T5 | Only the **focused** editor may submit analysis requests (`AnalysisProcessManager.set_active`). | `analysis_bridge.py` |
 | T6 | Terminal PTY reads happen on a daemon thread and are **coalesced into the GUI thread** by a ~15 ms timer; raw socket/pty reads must never touch widgets. | `editor/terminal/Emulator/emulator.py:277` |
-| T7 | Long, user-visible operations (workspace analysis, C++ index) run **in workers** and report progress through `indexing_started` / `indexing_progress` / `indexing_finished`. | `editor/debugger/problems_widget.py:343-345` |
+| T7 | Long, user-visible operations (workspace analysis, C++ index) run **in workers** and report progress through `indexing_started` / `indexing_progress` / `indexing_finished`. | `editor/debugger/problems/widget.py` (signals) |
 | T8 | Python `threading.Thread` workers are used where a `QThread` is overkill (jedi, C++ completion). They must marshal results via a Qt signal on a `QObject` holder (`DiagnosticManager`, `CompletionManager`). | `plugins/python/jedi_worker.py:110`, `:192`, `:499` |
 
 ---

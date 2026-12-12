@@ -94,7 +94,7 @@ EditorContainer
 UtilsContainer
 └── _stack (QStackedWidget)
     ├── [0] terminal_window   TerminalPanel        (editor/terminal/api.py → Emulator/terminal_ui.py:332)
-    ├── [1] problems_window   ProblemsWidget       (editor/debugger/problems_widget.py:336)
+    ├── [1] problems_window   ProblemsWidget       (editor/debugger/problems/widget.py)
     ├── [2] code_push_window  PlaceholderDockPanel (editor/utils/placeholders/placeholder_panels.py)
     └── [3] quality_window    PlaceholderDockPanel ("Code Quality Insights")
 ```
@@ -102,10 +102,34 @@ UtilsContainer
 `EditorAPI._toggle_code_push` / `_toggle_code_quality` toggle pages 2 and 3; their close buttons hide
 the dock like the terminal's.
 
-The Problems header filters combine: **severity** (`_filter_combo`: Problems, Warnings, Checks, Typos & Hints),
-**language** (`_language_combo`, rebuilt from the languages present with counts; unregistered file types are
-"Other"), and **name** (`_name_filter_edit`, 150 ms debounce; matches file name, message and code). Every render
-path (`_rebuild`, `_refresh_file_group`) goes through `ProblemsWidget._passes_filters`.
+The Problems header reads, left to right: summary label, **name** filter (`_name_filter_edit`, 150 ms debounce;
+matches file name, message and code), a stretch, then five icon-only, checkable **severity** buttons
+(`_severity_buttons`: Problems, Warnings, Checks, Typos & Hints, All — exclusive; a mixed set chosen from the
+status bar checks none). The **language** filter is the pair of checkable side-panel toggles `python_filter` /
+`cpp_filter` (clicking the checked one clears the filter; tooltips carry per-language counts); `OTHER_LANGUAGE`
+remains reachable through `set_language_filter`. File rows use the explorer's `DreamStudioIconProvider` icons.
+Toggle colours are the `QToolButton[problemsToggle="true"]` rules in each theme. Every render path (`_rebuild`,
+`_refresh_file_group`) goes through `ProblemsWidget._passes_filters`.
+
+Below the header: the side tool strip (`QFrame#ProblemsSideBar`, rescan/expand/collapse/clear, a rule, then the
+language toggles) and `QSplitter#ProblemsSplitter` holding the tree stack and the always-visible message pane
+(`details.ProblemDetailsView`, `details_view()`), balanced to half each on the first layout (`balance_split()`) and
+not collapsible. Clicking (or moving the current row onto) a problem shows its message in the severity colour, then
+`path:line:column` and `code · source` muted; a file row lists its diagnostics. The pane's right strip has Soft-Wrap
+(on by default) and Scroll to the End toggles. Tree rows have no tooltips (`tree_widget.ProblemsTree` swallows
+`ToolTip` events); file rows draw their workspace-relative folder after the name through
+`editor/widgets/QSecondaryTextDelegate.py` (`ROLE_SECONDARY` = `UserRole + 64`). Theme colours: `qproperty-secondaryColor`
+on `QTreeWidget#ProblemsTree`, `qproperty-mutedColor` on `QFrame#ProblemsDetails`, the rest in the
+`/* @problems-panel */` block of each theme.
+
+Activating a problem opens its file and calls `CodeEditor.show_error_message(..., severity=, code=, source=)`; the
+card (`editor/widgets/QErrorMessage.py`) is a flat lift of the editor surface with the severity icon and message on
+top and a footer naming the severity (tinted), the rule code and the source. Its public API (`set_message`,
+`set_severity`, `set_details`, `fitted_size`, `set_arrow_up`, `set_arrow_x_position`, `style_colors`) is stable.
+
+`editor/debugger/problems/` modules: `constants` (groups, icons, filter buttons, timings), `classify` (pure
+helpers), `workers` (QThreads), `details` (message pane), `tree_widget` (tree), and the `ProblemsWidget` mixins `filters`, `tree_view`, `scanning`, `live`,
+`painting`, composed in `widget`. Import from the package: `from editor.debugger.problems import ProblemsWidget`.
 
 > **Load-bearing coupling:** `EditorAPI._toggle_lower_panel` (`editor/api/editor_api.py:23`) reaches directly into `container._stack` to switch between the terminal and the Problems panel. There is no public API for this. If you restructure `UtilsContainer._stack`, the toggle silently breaks.
 
@@ -293,7 +317,8 @@ id > keyword > category > subsequence). Colours are `qproperty-*` on `CommandLis
 
 | Panel | Notes |
 |---|---|
-| TODO Search (`editor/utils/tools/todo_search.py`) | Scans on `_TodoScanThread` (unparented, kept in `_LIVE_THREADS` until finished; `wait_for_scans()` runs on `aboutToQuit`). Results render as a `QTreeWidget#TODOSearchTree`: one bold file row (explorer file-type icon, name, count) with TODO rows (text, line). Toolbar: name filter (file name or TODO text, 150 ms debounce), file-type combo (extensions found, with counts), Refresh (rescans the last root), Expand All, Collapse All. Collapsed files stay collapsed across re-renders. Roots outside the workspace are refused. |
+| TODO Search (`editor/utils/tools/todo_search.py`) | Presentation: 26 px controls, primary `QPushButton#TODOSearchScanButton`, muted status line, `QFrame#TODOSearchResults` (top border) holding `TODOTree` (TODO rows in `qproperty-todoColor`, line numbers/counts/folders in `qproperty-secondaryColor`); classic chrome spacing 6 / inset 8; colours in each theme's `/* @todo-panel */` block. |
+| TODO Search scanning | Scans on `_TodoScanThread` (unparented, kept in `_LIVE_THREADS` until finished; `wait_for_scans()` runs on `aboutToQuit`). Results render as a `QTreeWidget#TODOSearchTree`: one bold file row (explorer file-type icon, name, count) with TODO rows (text, line). Toolbar: name filter (file name or TODO text, 150 ms debounce), file-type combo (extensions found, with counts), Refresh (rescans the last root), Expand All, Collapse All. Collapsed files stay collapsed across re-renders. Roots outside the workspace are refused. |
 | File Outline (`editor/utils/file_properties/tree_outline.py`) | Parsers come from `provider.get_outline` (Python: `ast`; C/C++: `plugins/cpp/outline_parser.py`, lexical, ~20–80 ms for multi-thousand-line headers). C/C++ kinds: `NAMESPACE`, `CLASS` (detail `class`/`struct`/`union`), `ENUM` + `ENUM_MEMBER`, `FUNCTION`, `METHOD` (in-class or `Type::name`), `VARIABLE`/`CONSTANT`, `TYPE_ALIAS`, `MACRO`. `parse_failed` (unbalanced braces) keeps the last good outline. |
 
 ---
