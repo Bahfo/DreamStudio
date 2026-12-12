@@ -53,7 +53,7 @@ For interactive debugging:
 | A panel is missing or does not toggle | Panel registry | `editor/workspace_container.py`, `editor/api/vertical_menus_api.py` |
 | Wrong syntax colours | Editor theme | `editor/Ironica/themes/*.json`, `editor/Ironica/retheme.py` |
 | No hover / completion / go-to-definition | Language provider | `editor/Ironica/plugins/<lang>/provider.py` |
-| Wrong or missing squiggles | Diagnostics | `editor/analysis/`, `editor/debugger/problems_widget.py` |
+| Wrong or missing squiggles | Diagnostics | `editor/analysis/`, `editor/debugger/problems/painting.py` |
 | Terminal will not start / no output | PTY | `editor/terminal/Emulator/emulator.py` |
 | Git panel empty | VCS | `editor/utils/git_control/` |
 | Freezes on startup | Threading / subprocess | §5.1, §5.2 |
@@ -101,7 +101,7 @@ Two built-in diagnostic surfaces:
 | Surface | Shows | API |
 |---|---|---|
 | **Status bar** | Bootstrap log, problem counts (errors/warnings/checks), branch, indexing progress | `editor/base/statusBar.py` |
-| **Problems panel** | Per-file diagnostics with groups, severity filters, squiggle toggles | `editor/debugger/problems_widget.py` |
+| **Problems panel** | Per-file diagnostics with groups, severity filters, squiggle toggles | `editor/debugger/problems/` |
 
 The status bar keeps a bootstrap log with a details menu (`show_bootstrap_details`, line 244). When startup "silently fails", the failure is usually recorded there.
 

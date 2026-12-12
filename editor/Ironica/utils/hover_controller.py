@@ -464,6 +464,11 @@ class HoverController(QObject):
             self.cancel_pending_hover()
             return
 
+        claimed = getattr(self.editor, "is_hover_claimed", None)
+        if callable(claimed) and claimed(self._target_line, self._target_col):
+            self.cancel_pending_hover()
+            return
+
         self._request_hover(text, self._target_line, self._target_col)
 
     def _in_comment_or_string(self, line: int, col: int) -> bool:

@@ -95,7 +95,7 @@ class TestLiveResultsSurviveTheSemanticPass:
     @staticmethod
     def _run_live(qapp, widget, path: str, text: str) -> None:
         """Run one live parse synchronously and deliver its signals."""
-        from editor.debugger.problems_widget import _LiveParseThread
+        from editor.debugger.problems import _LiveParseThread
 
         widget._live_gen += 1
         revision = widget._store.note_buffer_change(path)
@@ -114,7 +114,7 @@ class TestLiveResultsSurviveTheSemanticPass:
         self, qapp, backend_slot, tmp_path
     ):
         """An unsaved buffer keeps its fast diagnostics (no wipe to empty)."""
-        from editor.debugger.problems_widget import ProblemsWidget
+        from editor.debugger.problems import ProblemsWidget
 
         backend_slot(_FastOnlyBackend())
         widget = ProblemsWidget()
@@ -128,7 +128,7 @@ class TestLiveResultsSurviveTheSemanticPass:
         self, qapp, backend_slot, tmp_path
     ):
         """Both passes are visible for the same unsaved revision."""
-        from editor.debugger.problems_widget import ProblemsWidget
+        from editor.debugger.problems import ProblemsWidget
 
         backend_slot(_SemanticBackend())
         widget = ProblemsWidget()
@@ -143,7 +143,7 @@ class TestLiveResultsSurviveTheSemanticPass:
 
     def test_semantic_pass_releases_the_busy_flag(self, qapp, backend_slot, tmp_path):
         """A finished semantic pass lets the next edit run another one."""
-        from editor.debugger.problems_widget import ProblemsWidget
+        from editor.debugger.problems import ProblemsWidget
 
         backend_slot(_FastOnlyBackend())
         widget = ProblemsWidget()

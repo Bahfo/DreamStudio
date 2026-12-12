@@ -117,6 +117,13 @@ _SUBSTITUTED_UI: tuple[str, ...] = (
 )
 
 
+_GENERIC_FAMILIES: frozenset[str] = frozenset(
+    {"sans-serif", "sans serif", "sans", "serif", "monospace", "mono", "cursive", "fantasy", "system-ui"}
+)
+
+_UNMATCHABLE_FAMILY = "DreamStudio Unmatchable Family 0d9c41"
+
+
 def load_font(path_to_font: Path) -> str | None:
     """Safely registers a font file and returns its family name.
 
@@ -354,6 +361,44 @@ class Fonts:
 
         system = cls._system_family(monospace)
         return system or (preferred[0] if preferred else "")
+
+    @classmethod
+    def match_installed_family(cls, family: str | None) -> str | None:
+        """Return the installed family a user-typed *family* name really renders with.
+
+        Matching is case-insensitive against Qt's font database first. Names Qt does not list itself
+        (fontconfig aliases such as ``Arial`` -> ``Liberation Sans``) are resolved through the platform
+        font matcher, but only when that yields a real match rather than the desktop's catch-all
+        default or one of DreamStudio's own placeholder substitutions.
+
+        Args:
+            family: Family name as typed or stored by the user.
+
+        Returns:
+            The installed family name to hand to Qt, or ``None`` when no such font is installed.
+        """
+        name = (family or "").strip().strip("\"'").strip()
+        if not name:
+            return None
+
+        index = cls._installed_index()
+        if name.lower() in index:
+            return index[name.lower()]
+
+        # NOTE: A name DreamStudio substituted itself is a family that is missing on this system.
+        if QFont.substitutes(name):
+            return None
+
+        resolved = QFontInfo(QFont(name)).family()
+        if not resolved:
+            return None
+        if name.lower() in _GENERIC_FAMILIES:
+            return resolved
+
+        catch_all = QFontInfo(QFont(_UNMATCHABLE_FAMILY)).family()
+        if resolved.lower() == catch_all.lower():
+            return None
+        return resolved
 
     @classmethod
     def install_substitutions(cls) -> None:

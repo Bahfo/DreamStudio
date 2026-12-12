@@ -9,7 +9,9 @@ every file.
 from editor import *
 from editor.utils.resource_path import resource_path
 
+from editor.base.chrome_style import CHROME_CLASSIC
 from editor.utils.panel_shell import PanelShell
+from editor.widgets.QSecondaryTextDelegate import ROLE_SECONDARY, SecondaryTextDelegate
 from editor.widgets.QToolButton import ToolbarButton
 
 logger = logging.getLogger(__name__)
@@ -17,6 +19,8 @@ logger = logging.getLogger(__name__)
 ALL_FILE_TYPES = ""
 NO_EXTENSION = "(none)"
 _FILTER_DEBOUNCE_MS = 150
+_CONTROL_HEIGHT = 26
+_TOOL_BUTTON_SIZE = 24
 
 _TODO_RE = re.compile(r"\btodo\b", re.IGNORECASE)
 _COMMENT_RE = re.compile(r"(?:#|//|--|<!--|%|;|/\*)")
@@ -193,6 +197,83 @@ def _install_quit_hook() -> None:
         _QUIT_HOOK["installed"] = True
 
 
+class TODOTree(QTreeWidget):
+    """
+    TODO results tree with themed colours.
+
+    Attributes:
+        todoColor: Colour of the TODO text rows (``qproperty-todoColor`` in each theme).
+        secondaryColor: Muted colour of folders, counts and line numbers
+            (``qproperty-secondaryColor`` in each theme).
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._todo = QColor("#A8C023")
+        self._secondary = QColor("#808080")
+        self.setItemDelegate(SecondaryTextDelegate(self))
+
+    def get_todo_color(self) -> QColor:
+        """Return the colour of TODO text rows."""
+        return QColor(self._todo)
+
+    def set_todo_color(self, color: QColor) -> None:
+        """
+        Set the colour of TODO text rows and recolour the shown rows.
+
+        Args:
+            color: Theme TODO colour.
+        """
+        self._todo = QColor(color)
+        self.recolor()
+
+    todoColor = pyqtProperty(QColor, fget=get_todo_color, fset=set_todo_color)
+
+    def get_secondary_color(self) -> QColor:
+        """Return the muted colour of folders, counts and line numbers."""
+        return QColor(self._secondary)
+
+    def set_secondary_color(self, color: QColor) -> None:
+        """
+        Set the muted colour and recolour the shown rows.
+
+        Args:
+            color: Theme muted text colour.
+        """
+        self._secondary = QColor(color)
+        self.recolor()
+
+    secondaryColor = pyqtProperty(QColor, fget=get_secondary_color, fset=set_secondary_color)
+
+    def style_file_item(self, item: QTreeWidgetItem) -> None:
+        """
+        Colour a file row: muted TODO count.
+
+        Args:
+            item: A file header row.
+        """
+        item.setForeground(1, QBrush(self._secondary))
+
+    def style_todo_item(self, item: QTreeWidgetItem) -> None:
+        """
+        Colour a TODO row: TODO colour for the text, muted line number.
+
+        Args:
+            item: A TODO row.
+        """
+        item.setForeground(0, QBrush(self._todo))
+        item.setForeground(1, QBrush(self._secondary))
+
+    def recolor(self) -> None:
+        """Re-apply the themed colours to every row."""
+        for row in range(self.topLevelItemCount()):
+            header = self.topLevelItem(row)
+            self.style_file_item(header)
+            for index in range(header.childCount()):
+                self.style_todo_item(header.child(index))
+        self.viewport().update()
+
+
 class TODOSearch(PanelShell):
     """Sidebar panel listing the workspace's TODO comments grouped by file.
 
@@ -213,6 +294,8 @@ class TODOSearch(PanelShell):
     TITLE_OBJECT_NAME = "TODOSearchTitle"
     TREE_OBJECT_NAME = "TODOSearchTree"
     TITLE_TEXT = "TODO Search"
+    CLASSIC_CONTENT_SPACING = 6
+    CLASSIC_ROW_INSET = 8
 
     def __init__(self, _parent=None):
         self._theme = None
@@ -233,6 +316,8 @@ class TODOSearch(PanelShell):
         self._base_dir = getattr(main_window, "currentDirectory", "") or ""
         self.path_input.setText(self._base_dir)
         self.setMinimumWidth(235)
+        if self.chrome_style != CHROME_CLASSIC:
+            self._header_row.setContentsMargins(8, 0, 8, 0)
         self._show_status("Press Search TODOs to scan the workspace.")
         _install_quit_hook()
 
@@ -246,27 +331,46 @@ class TODOSearch(PanelShell):
         self._frame.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
 
         self._frame_layout = QVBoxLayout(self._frame)
-        self._frame_layout.setContentsMargins(10, 10, 10, 10)
-        self._frame_layout.setSpacing(8)
+        self._frame_layout.setContentsMargins(0, 8, 0, 0)
+        self._frame_layout.setSpacing(6)
 
         self._main_layout.addWidget(self._frame)
 
         self._build_header_row()
         self._build_body()
 
+    def set_chrome_style(self, style: str) -> None:
+        """
+        Lay the panel out for *style*, keeping the title aligned with the inset input rows.
+
+        Args:
+            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+        """
+        super().set_chrome_style(style)
+        if self.chrome_style != CHROME_CLASSIC:
+            self._header_row.setContentsMargins(8, 0, 8, 0)
+
     def _build_body(self) -> None:
         top_layout = QHBoxLayout()
+        top_layout.setContentsMargins(8, 0, 8, 0)
         top_layout.setSpacing(6)
 
         self.path_input = QLineEdit()
-        self.path_input.setPlaceholderText("Enter root directory path here...")
-        self.path_input.setFixedHeight(32)
+        self.path_input.setObjectName("TODOSearchPath")
+        self.path_input.setPlaceholderText("Root directory to scan")
+        self.path_input.setFixedHeight(_CONTROL_HEIGHT)
+        self.path_input.addAction(
+            QIcon(resource_path("assets/menus/folder.png")),
+            QLineEdit.ActionPosition.LeadingPosition,
+        )
         self.path_input.returnPressed.connect(self.execute_search)
-        top_layout.addWidget(self.path_input)
+        top_layout.addWidget(self.path_input, 1)
 
         self.scan_btn = QPushButton("Search TODOs")
-        self.scan_btn.setFixedSize(110, 32)
+        self.scan_btn.setObjectName("TODOSearchScanButton")
+        self.scan_btn.setFixedHeight(_CONTROL_HEIGHT)
         self.scan_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.scan_btn.setDefault(True)
         self.scan_btn.clicked.connect(self.execute_search)
         top_layout.addWidget(self.scan_btn)
 
@@ -278,13 +382,20 @@ class TODOSearch(PanelShell):
         self.status_label.setWordWrap(True)
         self._frame_layout.addWidget(self.status_label)
 
-        self.tree = QTreeWidget()
+        self._results_frame = QFrame()
+        self._results_frame.setObjectName("TODOSearchResults")
+        self._results_frame.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        results_layout = QVBoxLayout(self._results_frame)
+        results_layout.setContentsMargins(0, 0, 0, 0)
+        results_layout.setSpacing(0)
+
+        self.tree = TODOTree()
         self.tree.setObjectName(self.TREE_OBJECT_NAME)
         self.tree.setColumnCount(2)
         self.tree.setHeaderHidden(True)
         self.tree.setRootIsDecorated(True)
         self.tree.setAnimated(True)
-        self.tree.setIndentation(14)
+        self.tree.setIndentation(16)
         self.tree.setUniformRowHeights(True)
         self.tree.setFrameShape(QFrame.Shape.NoFrame)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -295,11 +406,13 @@ class TODOSearch(PanelShell):
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.itemActivated.connect(self._on_item_activated)
         self.tree.itemDoubleClicked.connect(self._on_item_activated)
-        self._frame_layout.addWidget(self.tree, 1)
+        results_layout.addWidget(self.tree, 1)
+        self._frame_layout.addWidget(self._results_frame, 1)
 
     def _build_toolbar(self) -> QHBoxLayout:
         """Build the filter row: name filter, file-type filter and tree actions."""
         row = QHBoxLayout()
+        row.setContentsMargins(8, 0, 8, 0)
         row.setSpacing(4)
 
         self.filter_input = QLineEdit()
@@ -307,6 +420,11 @@ class TODOSearch(PanelShell):
         self.filter_input.setPlaceholderText("Filter by name…")
         self.filter_input.setToolTip("Show TODOs whose file name or text contains this text")
         self.filter_input.setClearButtonEnabled(True)
+        self.filter_input.setFixedHeight(_CONTROL_HEIGHT)
+        self.filter_input.addAction(
+            QIcon(resource_path("assets/menus/find.png")),
+            QLineEdit.ActionPosition.LeadingPosition,
+        )
         self._filter_timer = QTimer(self)
         self._filter_timer.setSingleShot(True)
         self._filter_timer.setInterval(_FILTER_DEBOUNCE_MS)
@@ -317,6 +435,7 @@ class TODOSearch(PanelShell):
         self.type_combo = QComboBox()
         self.type_combo.setObjectName("TODOSearchTypeCombo")
         self.type_combo.setToolTip("Show TODOs of one file type only")
+        self.type_combo.setFixedHeight(_CONTROL_HEIGHT)
         self.type_combo.addItem("All Types", ALL_FILE_TYPES)
         self.type_combo.currentIndexChanged.connect(lambda _index: self._render())
         row.addWidget(self.type_combo)
@@ -338,6 +457,7 @@ class TODOSearch(PanelShell):
         )
         for button in (self.refresh_btn, self.expand_btn, self.collapse_btn):
             button.setObjectName("TODOSearchToolButton")
+            button.setFixedSize(QSize(_TOOL_BUTTON_SIZE, _TOOL_BUTTON_SIZE))
             row.addWidget(button)
         return row
 
@@ -544,6 +664,7 @@ class TODOSearch(PanelShell):
                 child.setData(0, _ROLE_PATH, file_path)
                 child.setData(0, _ROLE_LINE, line_num)
                 child.setData(0, _ROLE_KIND, _KIND_TODO)
+                self.tree.style_todo_item(child)
             self.tree.addTopLevelItem(header)
             header.setExpanded(file_path not in collapsed)
 
@@ -564,11 +685,14 @@ class TODOSearch(PanelShell):
                 relative = file_path
         item.setToolTip(0, relative)
         item.setToolTip(1, f"{count} TODO{'s' if count != 1 else ''}")
+        folder = os.path.dirname(relative)
+        item.setData(0, ROLE_SECONDARY, folder)
         item.setData(0, _ROLE_PATH, file_path)
         item.setData(0, _ROLE_KIND, _KIND_FILE)
         font = item.font(0)
         font.setBold(True)
         item.setFont(0, font)
+        self.tree.style_file_item(item)
         return item
 
     def _icon_for(self, file_path: str) -> QIcon:

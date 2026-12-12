@@ -5,16 +5,27 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 
 ## Latest Run
 
-- **Run ID**: 20261205T190037Z-ce5df9c-dirty
-- **Timestamp**: 2026-12-05T19:00:37Z
+- **Run ID**: 20261212T202224Z-2a7e68e-dirty
+- **Timestamp**: 2026-12-12T20:22:24Z
 - **Verdict**: FAILED
-- **Passed**: 185 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261205T190037Z-ce5df9c-dirty/report.md)
+- **Passed**: 246 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261212T202224Z-2a7e68e-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261212T202224Z-2a7e68e-dirty | 2026-12-12T20:22:24Z | FAILED | 246 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T202224Z-2a7e68e-dirty/report.md) |
+| 20261212T200307Z-2a7e68e-dirty | 2026-12-12T20:03:07Z | FAILED | 245 | 2 | 0 | 1 | 0 | [Report](../reports/runs/20261212T200307Z-2a7e68e-dirty/report.md) |
+| 20261212T194204Z-2a7e68e-dirty | 2026-12-12T19:42:04Z | FAILED | 228 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T194204Z-2a7e68e-dirty/report.md) |
+| 20261212T124648Z-2a7e68e-dirty | 2026-12-12T12:46:48Z | FAILED | 228 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T124648Z-2a7e68e-dirty/report.md) |
+| 20261212T120549Z-2a7e68e-dirty | 2026-12-12T12:05:49Z | FAILED | 227 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T120549Z-2a7e68e-dirty/report.md) |
+| 20261212T115504Z-2a7e68e-dirty | 2026-12-12T11:55:04Z | FAILED | 225 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T115504Z-2a7e68e-dirty/report.md) |
+| 20261212T113749Z-2a7e68e-dirty | 2026-12-12T11:37:49Z | FAILED | 223 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T113749Z-2a7e68e-dirty/report.md) |
+| 20261212T105159Z-2a7e68e-dirty | 2026-12-12T10:51:59Z | FAILED | 223 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T105159Z-2a7e68e-dirty/report.md) |
+| 20261212T102240Z-2a7e68e-dirty | 2026-12-12T10:22:40Z | FAILED | 223 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T102240Z-2a7e68e-dirty/report.md) |
+| 20261211T164302Z-2a7e68e-dirty | 2026-12-11T16:43:02Z | FAILED | 198 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261211T164302Z-2a7e68e-dirty/report.md) |
+| 20261211T164019Z-2a7e68e-dirty | 2026-12-11T16:40:19Z | FAILED | 185 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261211T164019Z-2a7e68e-dirty/report.md) |
 | 20261205T190037Z-ce5df9c-dirty | 2026-12-05T19:00:37Z | FAILED | 185 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261205T190037Z-ce5df9c-dirty/report.md) |
 | 20261205T142656Z-ce5df9c-dirty | 2026-12-05T14:26:56Z | FAILED | 185 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261205T142656Z-ce5df9c-dirty/report.md) |
 | 20261205T130201Z-ce5df9c-dirty | 2026-12-05T13:02:01Z | FAILED | 185 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261205T130201Z-ce5df9c-dirty/report.md) |
@@ -73,6 +84,10 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 - **In scope**: `editor/base/user/whats_new.py` — Welcome tab (`test_welcome_page_theme.py`): colours
   taken from the active IDE theme, `apply_theme` re-theming, quick actions, release-notes loading,
   single Welcome tab from the menu; `editor/utils/theme.py` `extract_rule_value`
+- **In scope**: `editor/Ironica/code_editor.py` highlighter API (`test_highlighting_api.py`): module
+  highlighter slot/alpha, character-column ranges, ranges following edits and retheme, span queries, clearing
+- **In scope**: `editor/Ironica/utils/quick_access_widget.py` (`test_quick_access_widget.py`): strip placement
+  in the viewport's top-right corner, resize tracking, icon-only buttons, collapse when no button is visible
 - **In scope**: `editor/analysis/diagnostic_store.py` — dirty/clean merge policy, live revision ordering
 - **In scope**: `editor/utils/git_control/status_service.py` — dirty-state scan requests (mocked boundary)
 - **Out of scope**: Visual syntax highlighting, minimap rendering, ghost-text folding, language providers

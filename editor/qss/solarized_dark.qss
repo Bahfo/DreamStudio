@@ -529,6 +529,35 @@ QMenu::indicator:checked {
     border: 1px solid #268BD2;
 }
 
+/* Breadcrumb folder panel: follows the QMenu context-panel colors above. */
+QFrame#FileBrowserPanel {
+    background-color: #073642;
+    border: 1px solid #0C576A;
+    border-radius: 0px;
+}
+
+QFrame#FileBrowserPanel QTreeView#FileBrowserTree {
+    background-color: #073642;
+    color: #93A1A1;
+    border: none;
+    outline: none;
+    font-size: 12px;
+}
+
+QFrame#FileBrowserPanel QTreeView#FileBrowserTree::item {
+    background: transparent;
+    border: none;
+    min-height: 20px;
+    padding: 1px 4px;
+}
+
+QFrame#FileBrowserPanel QTreeView#FileBrowserTree::item:hover,
+QFrame#FileBrowserPanel QTreeView#FileBrowserTree::item:selected,
+QFrame#FileBrowserPanel QTreeView#FileBrowserTree::item:selected:active {
+    background: #268BD2;
+    color: #FDF6E3;
+}
+
 /* ==========================================================================
    Combo Boxes & Abstract Item Views
    ========================================================================== */
@@ -823,35 +852,113 @@ QFrame#FloatingPanelFrame QWidget#PanelHeader {
     background-color: #0C576A;
 }
 
+/* @todo-panel: begin */
 QFrame#TODOSearchFrame {
     border: none;
 }
 
-QTreeWidget#TODOSearchTree {
-    border: none;
-    background-color: #073642;
+QLineEdit#TODOSearchPath,
+QLineEdit#TODOSearchFilter {
+    background-color: #094959;
     color: #93A1A1;
+    border: 1px solid #586E75;
+    border-radius: 3px;
+    padding: 0px 6px 0px 2px;
 }
 
-QTreeWidget#TODOSearchTree::item {
-    padding: 2px 4px;
+QLineEdit#TODOSearchPath:focus,
+QLineEdit#TODOSearchFilter:focus {
+    border: 1px solid #268BD2;
 }
 
-QTreeWidget#TODOSearchTree::item:hover {
+QComboBox#TODOSearchTypeCombo {
+    background-color: #094959;
+    color: #93A1A1;
+    border: 1px solid #586E75;
+    border-radius: 3px;
+    padding: 0px 8px;
+    min-width: 84px;
+}
+
+QComboBox#TODOSearchTypeCombo:focus {
+    border: 1px solid #268BD2;
+}
+
+QPushButton#TODOSearchScanButton {
+    background-color: #268BD2;
+    color: #FDF6E3;
+    border: 1px solid #2AA198;
+    border-radius: 3px;
+    padding: 0px 14px;
+    font-weight: 600;
+}
+
+QPushButton#TODOSearchScanButton:hover {
+    background-color: #3C97D6;
+}
+
+QPushButton#TODOSearchScanButton:disabled {
+    background-color: #094959;
+    color: #657B83;
+    border: 1px solid #586E75;
+}
+
+QPushButton#TODOSearchToolButton {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    padding: 0px;
+}
+
+QPushButton#TODOSearchToolButton:hover {
     background-color: #094959;
 }
 
-QTreeWidget#TODOSearchTree::item:selected {
-    background-color: #0D4F5E;
-    color: #FDF6E3;
-}
-
 QLabel#TODOSearchStatus {
-    color: #EEE8D5;
+    color: #657B83;
     background: transparent;
     font-size: 11px;
-    padding: 0 2px;
+    padding: 2px 10px 4px 10px;
 }
+
+QFrame#TODOSearchResults {
+    background-color: #073642;
+    border: none;
+    border-top: 1px solid #0C576A;
+}
+
+QTreeWidget#TODOSearchTree {
+    background-color: #073642;
+    color: #93A1A1;
+    border: none;
+    outline: none;
+    show-decoration-selected: 1;
+    qproperty-todoColor: #859900;
+    qproperty-secondaryColor: #657B83;
+}
+
+QTreeWidget#TODOSearchTree::item {
+    min-height: 22px;
+    padding: 0px 4px;
+    border: none;
+}
+
+QTreeWidget#TODOSearchTree::item:hover {
+    background: transparent;
+}
+
+QTreeWidget#TODOSearchTree::item:selected,
+QTreeWidget#TODOSearchTree::branch:selected {
+    background-color: #094959;
+    color: #93A1A1;
+}
+
+QTreeWidget#TODOSearchTree::item:selected:active,
+QTreeWidget#TODOSearchTree::branch:selected:active {
+    background-color: #1F6FA8;
+    color: #FDF6E3;
+}
+/* @todo-panel: end */
 
 /* ==========================================================================
    Sidebar Labels & Headers
@@ -1408,6 +1515,138 @@ QWidget#terminalPanel QPushButton:checked {
     color: #268BD2;
     border: none;
 }
+
+/* @problems-panel: begin */
+QWidget#ProblemsWidget {
+    background-color: #073642;
+}
+
+QFrame#ProblemsHeader {
+    background-color: #073642;
+    border: none;
+    border-bottom: 1px solid #0C576A;
+}
+
+QLabel#ProblemsSummaryLabel {
+    color: #93A1A1;
+    background: transparent;
+}
+
+QLineEdit#ProblemsNameFilter {
+    background-color: #094959;
+    color: #93A1A1;
+    border: 1px solid #586E75;
+    border-radius: 3px;
+    padding: 0px 6px 0px 2px;
+}
+
+QLineEdit#ProblemsNameFilter:focus {
+    border: 1px solid #268BD2;
+}
+
+QFrame#ProblemsSideBar {
+    background-color: #073642;
+    border: none;
+    border-right: 1px solid #0C576A;
+}
+
+QFrame#ProblemsSideSeparator {
+    background-color: #0C576A;
+    border: none;
+}
+
+QSplitter#ProblemsSplitter::handle {
+    background-color: #0C576A;
+}
+
+QStackedWidget#ProblemsStack,
+QWidget#ProblemsEmptyPage {
+    background-color: #073642;
+}
+
+QTreeWidget#ProblemsTree {
+    background-color: #073642;
+    color: #93A1A1;
+    border: none;
+    outline: none;
+    show-decoration-selected: 1;
+    qproperty-secondaryColor: #657B83;
+}
+
+QTreeWidget#ProblemsTree::item {
+    min-height: 22px;
+    padding: 0px 4px;
+    border: none;
+}
+
+QTreeWidget#ProblemsTree::item:hover {
+    background: transparent;
+}
+
+QTreeWidget#ProblemsTree::item:selected,
+QTreeWidget#ProblemsTree::branch:selected {
+    background-color: #094959;
+    color: #93A1A1;
+}
+
+QTreeWidget#ProblemsTree::item:selected:active,
+QTreeWidget#ProblemsTree::branch:selected:active {
+    background-color: #1F6FA8;
+    color: #FDF6E3;
+}
+
+QLabel#ProblemsEmptyLabel {
+    color: #93A1A1;
+    background: transparent;
+    font-size: 13px;
+}
+
+QLabel#ProblemsEmptyDetail {
+    color: #657B83;
+    background: transparent;
+}
+
+QFrame#ProblemsDetails {
+    background-color: #002B36;
+    border: none;
+    qproperty-mutedColor: #657B83;
+}
+
+QPlainTextEdit#ProblemsDetailView {
+    background-color: #002B36;
+    color: #93A1A1;
+    border: none;
+    selection-background-color: #1F6FA8;
+    selection-color: #FDF6E3;
+}
+
+QFrame#ProblemsDetailActions {
+    background-color: #073642;
+    border: none;
+    border-left: 1px solid #0C576A;
+}
+
+/* Problems panel: icon-only severity (header), language (side) and message-pane toggles. */
+QWidget#ProblemsWidget QToolButton[problemsToggle="true"] {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    padding: 3px;
+}
+
+QWidget#ProblemsWidget QToolButton[problemsToggle="true"]:hover {
+    background-color: #094959;
+}
+
+QWidget#ProblemsWidget QToolButton[problemsToggle="true"]:checked {
+    background-color: #094959;
+    border: 1px solid #268BD2;
+}
+
+QWidget#ProblemsWidget QToolButton[problemsSideButton="true"] {
+    padding: 2px;
+}
+/* @problems-panel: end */
 
 QPlainTextEdit#terminalTextEdit {
     background-color: #002B36;

@@ -7,9 +7,10 @@ from editor import *
 
 from editor.promptx import CommandLine, HELP
 from editor.terminal.OutputsWidget.output_widget import OutputWidget
+from editor.terminal.OutputsWidget.outputs_window import OutputsWindow
 from editor.promptx.highlight import PromptXHighlighter
 from assets.fonts.font_strapper import Fonts
-from editor.debugger.problems_widget import ProblemsWidget
+from editor.debugger.problems import ProblemsWidget
 from editor.widgets.QDreamTabEditor import DreamStudioIDETabBar
 from editor.terminal.Emulator.terminal_workspace import TerminalWorkspace
 
@@ -287,6 +288,7 @@ class PromptXTerminalWidget(QWidget):
         self._terminal.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
+        self._terminal.setStyleSheet("font-size: 13px;")
         layout.addWidget(self._terminal)
 
         self._highlighter = PromptXHighlighter(self._terminal.document())
@@ -350,13 +352,6 @@ class PromptXTerminalWidget(QWidget):
             self._show_prompt()
             return
 
-        if stripped.lower() == "quit":
-            self._terminal.insertPlainText(
-                "Use the close button to close the terminal panel.\n"
-            )
-            self._show_prompt()
-            return
-
         self._busy = True
         self._worker = threading.Thread(
             target=self._run_command, args=(cmd,), name="PromptX-Command", daemon=True
@@ -415,6 +410,10 @@ class TerminalPanel(QWidget):
         self.setObjectName("terminalPanel")
         self.setWindowTitle("Terminal Panel")
 
+        self._outputs_window: Optional[OutputsWindow] = None
+        self._outputs_placeholder: Optional[QWidget] = None
+        self._last_docked_tab = TAB_SYSTEM_SHELL
+
         self._setup_ui()
 
     def _setup_ui(self):
@@ -429,6 +428,7 @@ class TerminalPanel(QWidget):
         self.output_tab = OutputWidget(self)
 
         self.system_shell_tab.close_requested.connect(self.close_requested.emit)
+        self.output_tab.spectate_toggled.connect(self._on_spectate_toggled)
 
         self.tabs = {
             TAB_SYSTEM_SHELL: (self.system_shell_tab, "TERMINAL"),
@@ -467,7 +467,13 @@ class TerminalPanel(QWidget):
     def _on_tab_changed(self, index):
         if index < 0 or index >= self.stack.count():
             return
+        if index == TAB_OUTPUT and self.outputs_detached:
+            self._select_tab_silently(self._last_docked_tab)
+            self.show_outputs()
+            return
         self.stack.setCurrentIndex(index)
+        if index != TAB_OUTPUT:
+            self._last_docked_tab = index
 
         if index == TAB_PROMPTX:
             self.promptXShell_tab.focus_input()
@@ -475,7 +481,81 @@ class TerminalPanel(QWidget):
     def switch_tab(self, index):
         if index < 0 or index >= self.tab_bar.count():
             return
+        if index == TAB_OUTPUT and self.outputs_detached:
+            self.show_outputs()
+            return
         self.tab_bar.setCurrentIndex(index)
+
+    def _select_tab_silently(self, index: int) -> None:
+        """Select tab *index* in both the tab bar and the stack without re-entering tab handling."""
+        self.tab_bar.blockSignals(True)
+        self.tab_bar.setCurrentIndex(index)
+        self.tab_bar.blockSignals(False)
+        self.stack.setCurrentIndex(index)
+
+    @property
+    def outputs_detached(self) -> bool:
+        """Return whether the Outputs view currently lives in its own window."""
+        return self._outputs_window is not None and self._outputs_placeholder is not None
+
+    def show_outputs(self, source: Optional[str] = None) -> None:
+        """Reveal the Outputs view: raise its window when detached, else select the OUTPUT tab.
+
+        Args:
+            source: Optional output route to select.
+        """
+        if self.outputs_detached:
+            self._outputs_window.present()
+        else:
+            self.tab_bar.setCurrentIndex(TAB_OUTPUT)
+        if source:
+            self.output_tab.show_source(source)
+
+    def _on_spectate_toggled(self, detached: bool) -> None:
+        if detached:
+            self.detach_outputs()
+        else:
+            self.dock_outputs()
+
+    def detach_outputs(self) -> None:
+        """Move the Outputs view out of the dock into a separate top-level window."""
+        if self.outputs_detached:
+            self._outputs_window.present()
+            return
+
+        was_current = self.tab_bar.currentIndex() == TAB_OUTPUT
+
+        self._outputs_placeholder = QWidget()
+        self.stack.removeWidget(self.output_tab)
+        self.stack.insertWidget(TAB_OUTPUT, self._outputs_placeholder)
+
+        if self._outputs_window is None:
+            self._outputs_window = OutputsWindow(self.window())
+            self._outputs_window.closed.connect(self.dock_outputs)
+        self._outputs_window.set_content(self.output_tab)
+
+        self.tab_bar.setTabToolTip(TAB_OUTPUT, "Outputs are open in a separate window. Click to raise it.")
+        self._select_tab_silently(self._last_docked_tab if was_current else self.tab_bar.currentIndex())
+        self.output_tab.set_detached(True)
+        self._outputs_window.present()
+
+    def dock_outputs(self) -> None:
+        """Return the Outputs view from its window to the OUTPUT tab of the dock."""
+        if not self.outputs_detached:
+            return
+        window, placeholder = self._outputs_window, self._outputs_placeholder
+        self._outputs_placeholder = None
+
+        window.take_content()
+        self.stack.removeWidget(placeholder)
+        placeholder.deleteLater()
+        self.stack.insertWidget(TAB_OUTPUT, self.output_tab)
+        self.stack.setCurrentIndex(self.tab_bar.currentIndex())
+
+        self.tab_bar.setTabToolTip(TAB_OUTPUT, "")
+        self.output_tab.set_detached(False)
+        if window.isVisible():
+            window.hide()
 
     def set_workspace(self, path: str) -> None:
         """Re-point all terminal tabs to the active workspace directory."""
