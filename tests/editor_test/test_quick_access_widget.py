@@ -101,3 +101,85 @@ class TestQuickAccessWidget:
         button.click()
         button.click()
         assert seen == [True, False]
+
+
+class TestQuickAccessTheming:
+    """Theme changes restyle the strip without re-entering the restyle."""
+
+    def test_stylesheet_change_does_not_recurse(self, qapp, editor):
+        strip = editor.quick_access_widget()
+        _add(strip)
+        editor.setStyleSheet("QWidget { color: #101010; }")
+        strip.setStyleSheet(strip.styleSheet() + " ")
+        qapp.processEvents()
+        assert strip.isVisible()
+
+    def test_palette_change_recomputes_colours(self, qapp, editor):
+        from PyQt6.QtGui import QColor, QPalette
+
+        strip = editor.quick_access_widget()
+        _add(strip)
+        light_fill = strip.colors()[0]
+        palette = editor.palette()
+        palette.setColor(QPalette.ColorRole.Base, QColor("#1E1E1E"))
+        editor.setPalette(palette)
+        editor.retheme("dark")
+        qapp.processEvents()
+        assert strip.colors()[0] != light_fill
+        assert QColor(strip.colors()[0]).lightness() < 128
+
+    def test_app_stylesheet_theme_restyles_strip(self, qapp, editor):
+        from PyQt6.QtGui import QColor
+
+        strip = editor.quick_access_widget()
+        _add(strip)
+        before = strip.styleSheet()
+        qapp.setStyleSheet("QWidget { background: #111111; color: #eeeeee; }")
+        try:
+            for _ in range(5):
+                qapp.processEvents()
+            assert QColor(strip.colors()[0]).lightness() < 128
+            assert strip.styleSheet() != before
+        finally:
+            qapp.setStyleSheet("")
+            qapp.processEvents()
+
+
+class TestQuickAccessOrientation:
+    """The strip grows downwards, one button per row."""
+
+    def test_buttons_stack_vertically(self, qapp, editor):
+        strip = editor.quick_access_widget()
+        first = _add(strip, "first")
+        second = _add(strip, "second")
+        qapp.processEvents()
+        assert first.x() == second.x()
+        assert second.y() > first.y()
+        assert strip.width() < 2 * strip.BUTTON_SIZE
+        assert strip.height() >= 2 * strip.BUTTON_SIZE
+
+    def test_strip_stays_in_top_right_when_growing(self, qapp, editor):
+        strip = editor.quick_access_widget()
+        _add(strip, "first")
+        top = strip.geometry().top()
+        right = strip.geometry().right()
+        _add(strip, "second")
+        qapp.processEvents()
+        assert strip.geometry().top() == top
+        assert strip.geometry().right() == right
+
+
+class TestQuickAccessIcons:
+    """Button icons are redrawn in the theme foreground."""
+
+    def test_icon_is_tinted_with_theme_foreground(self, qapp, editor):
+        from PyQt6.QtGui import QColor, QIcon, QPixmap
+
+        source = QPixmap(16, 16)
+        source.fill(QColor("#797979"))
+        strip = editor.quick_access_widget()
+        button = strip.add_button("tint", QIcon(source), "tint")
+        image = button.icon().pixmap(16, 16).toImage()
+        drawn = image.pixelColor(8, 8)
+        assert drawn.name() == strip.icon_color().name()
+        assert drawn.name() != "#797979"

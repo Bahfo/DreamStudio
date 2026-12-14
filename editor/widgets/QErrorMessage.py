@@ -36,7 +36,6 @@ class QErrorMessage(QWidget):
     ICON_GAP = 9
     FOOTER_HEIGHT = 24
 
-    APPEAR_DELAY_MS = 60
     APPEAR_FADE_MS = 140
     APPEAR_RISE_MS = 160
     APPEAR_RISE_PX = 3
@@ -85,6 +84,7 @@ class QErrorMessage(QWidget):
 
         self._fade_in = None
         self._rise_in = None
+        self._appear_generation = 0
         self._fx = QGraphicsOpacityEffect(self)
         self._fx.setOpacity(1.0)
         self.setGraphicsEffect(self._fx)
@@ -290,26 +290,47 @@ class QErrorMessage(QWidget):
     # ------------------------------------------------------------------
 
     def showEvent(self, event):
+        """Start the appear animation from a transparent first frame.
+
+        NOTE: the card must be transparent before its first paint; painting it opaque and then
+        dropping to 0 for the fade made every card flash once before appearing.
+        """
+        self._stop_appear()
+        self._fx.setOpacity(0.0)
         super().showEvent(event)
-        QTimer.singleShot(self.APPEAR_DELAY_MS, self._play_appear)
+        self._appear_generation += 1
+        generation = self._appear_generation
+        QTimer.singleShot(0, lambda: self._play_appear(generation))
 
     def hideEvent(self, event):
+        self._appear_generation += 1
         try:
-            for animation in (self._fade_in, self._rise_in):
-                if animation is not None:
-                    animation.stop()
+            self._stop_appear()
             self._fx.setOpacity(1.0)
         except Exception:
             pass
         super().hideEvent(event)
 
-    def _play_appear(self):
+    def _stop_appear(self) -> None:
+        """Stop a running appear animation, leaving the card where it was meant to land."""
+        rise = self._rise_in
+        for animation in (self._fade_in, self._rise_in):
+            if animation is not None:
+                animation.stop()
+        if rise is not None:
+            target = rise.endValue()
+            if isinstance(target, QPoint):
+                self.move(target)
+        self._fade_in = None
+        self._rise_in = None
+
+    def _play_appear(self, generation: int = None) -> None:
+        """Fade and rise the card in, unless it was hidden or re-shown since this was queued."""
+        if generation is not None and generation != self._appear_generation:
+            return
         if not self.isVisible():
             return
         try:
-            for animation in (self._fade_in, self._rise_in):
-                if animation is not None:
-                    animation.stop()
             target = self.pos()
             offset = -self.APPEAR_RISE_PX if self._arrow_up else self.APPEAR_RISE_PX
             start = target + QPoint(0, offset)
@@ -328,7 +349,7 @@ class QErrorMessage(QWidget):
             self._fade_in.start()
             self._rise_in.start()
         except Exception:
-            pass
+            self._fx.setOpacity(1.0)
 
     # ------------------------------------------------------------------
     # Painting

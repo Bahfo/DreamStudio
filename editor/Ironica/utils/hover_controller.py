@@ -113,6 +113,12 @@ class HoverController(QObject):
         self._cursor_timer.setInterval(_CURSOR_TRACK_MS)
         self._cursor_timer.timeout.connect(self._track_cursor)
 
+        self._diagnostic_card_text = ""
+        self._diagnostic_card_line = -1
+        self._diagnostic_close_timer = QTimer(self)
+        self._diagnostic_close_timer.setInterval(_FLYOUT_CLOSE_MS)
+        self._diagnostic_close_timer.timeout.connect(self._on_diagnostic_close_poll)
+
         self._editor_watchers = {self.editor}
         if self._viewport is not None:
             self._editor_watchers.add(self._viewport)
@@ -358,6 +364,7 @@ class HoverController(QObject):
         self._target_position = -1
         self._token_rect_global = QRect()
         self._hide_unpinned()
+        self.hide_diagnostic_card()
 
     def _track_cursor(self) -> None:
         if self._shutdown:
@@ -447,6 +454,13 @@ class HoverController(QObject):
         if anchor is None:
             return
 
+        # NOTE: a feature card (e.g. the package updater) owns its token outright, even over
+        # diagnostics, so two popups never open on the same module name.
+        claimed = getattr(self.editor, "is_hover_claimed", None)
+        if callable(claimed) and claimed(self._target_line, self._target_col):
+            self.cancel_pending_hover()
+            return
+
         # Problem diagnostics take priority over documentation hover
         try:
             diag_text = self.editor.diagnostic_label_at(
@@ -455,21 +469,90 @@ class HoverController(QObject):
         except Exception:
             diag_text = ""
         if diag_text and diag_text.strip():
-            self._present_hover(
-                text, self._target_line, self._target_col, anchor, None, diag_text
-            )
+            self._show_diagnostic_card(self._target_line, self._target_col, diag_text)
             return
 
+        self.hide_diagnostic_card()
         if self._in_comment_or_string(self._target_line, self._target_col):
             self.cancel_pending_hover()
             return
 
-        claimed = getattr(self.editor, "is_hover_claimed", None)
-        if callable(claimed) and claimed(self._target_line, self._target_col):
-            self.cancel_pending_hover()
-            return
-
         self._request_hover(text, self._target_line, self._target_col)
+
+    def _show_diagnostic_card(self, line: int, col: int, diag_text: str) -> None:
+        """Open the editor's ``QErrorMessage`` card (the Problems click card) for a diagnostic.
+
+        Args:
+            line: 0-based hovered line.
+            col: 0-based hovered column.
+            diag_text: Diagnostic label text at the position.
+        """
+        same_card = self._diagnostic_card_text == diag_text and self._diagnostic_card_line == line
+        if same_card and self.diagnostic_card_visible():
+            self._diagnostic_close_timer.start()
+            return
+        if self.flyout.isVisible() and not self._flyout_is_pinned():
+            try:
+                self.flyout.dismiss(force=True)
+            except Exception:
+                self.flyout.hide()
+        shower = getattr(self.editor, "show_diagnostic_card", None)
+        if not callable(shower) or not shower(line, col, diag_text):
+            self._diagnostic_card_text = ""
+            self._diagnostic_card_line = -1
+            return
+        self._diagnostic_card_text = diag_text
+        self._diagnostic_card_line = line
+        self._diagnostic_close_timer.start()
+
+    def diagnostic_card_visible(self) -> bool:
+        """Return ``True`` while a hover-opened diagnostic card is on screen."""
+        if not self._diagnostic_card_text:
+            return False
+        visible = getattr(self.editor, "error_message_visible", None)
+        try:
+            return bool(callable(visible) and visible())
+        except RuntimeError:
+            return False
+
+    def hide_diagnostic_card(self) -> None:
+        """Close the diagnostic card if this controller opened it on hover."""
+        self._diagnostic_close_timer.stop()
+        if not self._diagnostic_card_text:
+            return
+        self._diagnostic_card_text = ""
+        self._diagnostic_card_line = -1
+        hider = getattr(self.editor, "hide_error_message", None)
+        if callable(hider):
+            try:
+                hider()
+            except RuntimeError:
+                pass
+
+    def _on_diagnostic_close_poll(self) -> None:
+        """Close the hover card once the mouse is neither on it nor on its diagnostic."""
+        if self._shutdown or not self.diagnostic_card_visible():
+            self._diagnostic_close_timer.stop()
+            self._diagnostic_card_text = ""
+            self._diagnostic_card_line = -1
+            return
+        cursor = QCursor.pos()
+        on_card = getattr(self.editor, "error_message_contains", None)
+        if callable(on_card) and on_card(cursor):
+            return
+        if self._viewport is not None:
+            local = self._viewport.mapFromGlobal(cursor)
+            position = None
+            if self._viewport.rect().contains(local):
+                position = self.editor_position_at(local)
+            if position is not None:
+                try:
+                    line, col = self.editor.lineIndexFromPosition(position)
+                    if self.editor.diagnostic_label_at(line, col) == self._diagnostic_card_text:
+                        return
+                except Exception:
+                    pass
+        self.hide_diagnostic_card()
 
     def _in_comment_or_string(self, line: int, col: int) -> bool:
         """Return ``True`` when ``line``/``col`` is inside a comment or string literal.
@@ -539,7 +622,7 @@ class HoverController(QObject):
         anchor = self._position_flyout_anchor(line, col)
         if anchor is None:
             return
-        self._present_hover(text, line, col, anchor, result, "")
+        self._present_hover(text, line, col, anchor, result)
 
     def _present_hover(
         self,
@@ -548,13 +631,12 @@ class HoverController(QObject):
         col: int,
         anchor: QPoint,
         result: object,
-        diag_text: str,
     ) -> None:
-        """Fill and show the flyout for a resolved hover or a diagnostic label."""
-        if diag_text and diag_text.strip():
-            title_markdown = "## Diagnostic"
-            body_markdown = diag_text
-        if not result and not (diag_text and diag_text.strip()):
+        """Fill and show the documentation flyout for a resolved hover.
+
+        Diagnostics never reach the flyout; they open the editor's ``QErrorMessage`` card.
+        """
+        if not result:
             # Only show a fallback for genuine identifiers; suppress the
             # flyout for comments, strings, numbers, operators, etc.
             token = self._get_token_at_position(text, line, col)
@@ -582,8 +664,6 @@ class HoverController(QObject):
                 pass
             title_markdown = f"## {token}"
             body_markdown = "*(no information available)*"
-        elif not result and diag_text and diag_text.strip():
-            pass  # Already set title_markdown and body_markdown above
         else:
             try:
                 title_markdown, body_markdown = result
@@ -921,6 +1001,7 @@ class HoverController(QObject):
         self._hover_timer.stop()
         self._flyout_close_timer.stop()
         self._cursor_timer.stop()
+        self._diagnostic_close_timer.stop()
 
         for watched in tuple(self._editor_watchers):
             try:

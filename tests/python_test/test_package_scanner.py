@@ -146,3 +146,152 @@ class TestQuickAccessToggle:
         button.click()
         assert scanner.is_enabled()
         assert _highlighted(scanner._editor) == ["numpy", "PyQt6.QtCore"]
+
+
+class TestHoverPriority:
+    """On a highlighted import, the update card wins over the diagnostic flyout."""
+
+    def test_diagnostic_on_highlighted_import_shows_no_flyout(self, scanner, monkeypatch):
+        from PyQt6.QtCore import QPoint
+        from PyQt6.QtWidgets import QWidget
+
+        from editor.Ironica.utils.hover_controller import HoverController
+
+        editor = scanner._editor
+        editor.set_diagnostic_labels(
+            [
+                {
+                    "start_line": 1,
+                    "start_col": 7,
+                    "end_line": 1,
+                    "end_col": 12,
+                    "text": 'Import "numpy" could not be resolved',
+                }
+            ]
+        )
+        assert editor.diagnostic_label_at(1, 9)
+        shown = []
+        controller = HoverController(editor=editor, flyout=QWidget(), provider=None)
+        monkeypatch.setattr(controller, "_point_inside_editor", lambda _pos: True)
+        monkeypatch.setattr(controller, "_position_flyout_anchor", lambda _l, _c: QPoint(1, 1))
+        monkeypatch.setattr(controller, "_present_hover", lambda *args: shown.append(args))
+        monkeypatch.setattr(controller, "_show_diagnostic_card", lambda *args: shown.append(args))
+        controller._target_line, controller._target_col = 1, 9
+        controller._on_hover_timeout()
+        controller.shutdown()
+        assert shown == []
+
+    def test_diagnostic_on_plain_import_still_shows(self, scanner, monkeypatch):
+        from PyQt6.QtCore import QPoint
+        from PyQt6.QtWidgets import QWidget
+
+        from editor.Ironica.utils.hover_controller import HoverController
+
+        editor = scanner._editor
+        editor.set_diagnostic_labels(
+            [{"start_line": 0, "start_col": 7, "end_line": 0, "end_col": 9, "text": "unused"}]
+        )
+        shown = []
+        flyout_shown = []
+        controller = HoverController(editor=editor, flyout=QWidget(), provider=None)
+        monkeypatch.setattr(controller, "_point_inside_editor", lambda _pos: True)
+        monkeypatch.setattr(controller, "_position_flyout_anchor", lambda _l, _c: QPoint(1, 1))
+        monkeypatch.setattr(controller, "_present_hover", lambda *args: flyout_shown.append(args))
+        monkeypatch.setattr(controller, "_show_diagnostic_card", lambda *args: shown.append(args))
+        controller._target_line, controller._target_col = 0, 8
+        controller._on_hover_timeout()
+        controller.shutdown()
+        assert shown == [(0, 8, "unused")]
+        assert flyout_shown == []
+
+
+def _pump(qapp, until, timeout: float = 10.0) -> bool:
+    """Process events until *until()* holds or *timeout* passes."""
+    import time
+
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        qapp.processEvents()
+        if until():
+            return True
+        time.sleep(0.01)
+    return until()
+
+
+class TestAfterUpdate:
+    """A finished update refreshes the cache and the highlights on its own."""
+
+    def test_mark_updated_drops_highlight_immediately(self, qapp, scanner, monkeypatch):
+        monkeypatch.setattr(ps.OutdatedCache, "refresh", lambda self, pip, force=False: None)
+        ps.outdated_cache().mark_updated(PIP, "numpy")
+        qapp.processEvents()
+        assert _highlighted(scanner._editor) == ["PyQt6.QtCore"]
+
+    def test_stale_pip_run_does_not_restore_updated_package(self, qapp, scanner, monkeypatch):
+        import time
+
+        monkeypatch.setattr(ps.OutdatedCache, "refresh", lambda self, pip, force=False: None)
+        started_before_update = time.monotonic()
+        ps.outdated_cache().mark_updated(PIP, "numpy")
+        ps.outdated_cache().set_result(PIP, OUTDATED, started_before_update)
+        qapp.processEvents()
+        assert _highlighted(scanner._editor) == ["PyQt6.QtCore"]
+
+    def test_update_now_end_to_end_with_real_processes(self, qapp, scanner, monkeypatch, tmp_path):
+        """A stand-in ``pip`` script is really executed for install and for list --outdated."""
+        state = tmp_path / "installed"
+        fake_pip = tmp_path / "pip"
+        fake_pip.write_text(
+            "#!/bin/sh\n"
+            f'if [ "$1" = "install" ]; then touch "{state}"; exit 0; fi\n'
+            f'if [ -f "{state}" ]; then\n'
+            '  echo \'[{"name": "PyQt6", "version": "6.7.0", "latest_version": "6.8.1"}]\'\n'
+            "else\n"
+            '  echo \'[{"name": "numpy", "version": "1.26.4", "latest_version": "2.1.0"}]\'\n'
+            "fi\n"
+        )
+        fake_pip.chmod(0o755)
+        monkeypatch.setattr(ps, "_notify", lambda *args: None)
+        scanner._pip = str(fake_pip)
+        monkeypatch.setattr(ps, "find_pip", lambda _path: str(fake_pip))
+        cache = ps.outdated_cache()
+        cache.set_result(str(fake_pip), OUTDATED)
+        scanner.scan()
+        assert _highlighted(scanner._editor) == ["numpy", "PyQt6.QtCore"]
+
+        assert scanner.update_package("numpy")
+        assert _pump(qapp, lambda: state.exists() and "numpy" not in scanner.outdated_imports())
+        assert _pump(qapp, lambda: str(fake_pip) not in cache._running)
+        assert _highlighted(scanner._editor) == ["PyQt6.QtCore"]
+        cache._results.pop(str(fake_pip), None)
+
+
+class TestScanCost:
+    """Rescans without changes leave the highlights alone; edits that drop them repaint."""
+
+    def test_unchanged_rescan_does_not_repaint(self, scanner, monkeypatch):
+        calls = []
+        monkeypatch.setattr(scanner._editor, "clear_all_highlights", lambda ind: calls.append(ind))
+        scanner.scan()
+        assert calls == []
+
+    def test_retyped_import_is_highlighted_again(self, scanner):
+        editor = scanner._editor
+        editor.setSelection(1, 7, 1, 12)
+        editor.replaceSelectedText("numpy")
+        scanner.scan()
+        assert _highlighted(editor) == ["numpy", "PyQt6.QtCore"]
+
+    def test_extract_imports_handles_crlf_and_indentation(self):
+        source = "x = 1\r\n    import numpy\r\nif y:\r\n\tfrom a.b import c\r\n"
+        assert ps.extract_imports(source) == [("numpy", 1, 11, 16), ("a", 3, 6, 9)]
+
+
+class TestCardAccent:
+    """The update card is tinted with the same theme colour as the highlight."""
+
+    def test_card_accent_matches_module_highlight(self, scanner):
+        editor = scanner._editor
+        scanner.show_card(editor.highlight_spans(editor.module_highlighter)[0])
+        card = scanner.card()
+        assert card.SEVERITY_ACCENTS["update"] == editor.module_highlight_color().name()

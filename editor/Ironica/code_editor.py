@@ -62,8 +62,8 @@ class CodeEditor(QsciScintilla):
     # NOTE: indicatorDefine(-1) auto-allocates slot 8, which collides with
     # _DIAGNOSTIC_SLOT_RANGE (8-15) driven directly through SendScintilla.
     MODULE_HL_SLOT = 19
-    MODULE_HL_FILL_ALPHA = 70
-    MODULE_HL_OUTLINE_ALPHA = 170
+    MODULE_HL_DARK_ALPHAS = (75, 0)
+    MODULE_HL_LIGHT_ALPHAS = (60, 0)
 
     _SEMANTIC_CHUNK_RANGES = 8000
 
@@ -190,6 +190,7 @@ class CodeEditor(QsciScintilla):
 
         self._color_marker_cache = {}
         self._next_color_marker_id = self.COLOR_MARKER_START
+        self._color_scanned_lines: set[int] = set()
 
         self.textChanged.connect(self.update_visible_color_indicators)
         self._init_color_debouncer()
@@ -268,12 +269,9 @@ class CodeEditor(QsciScintilla):
         self._elf_button: QPushButton | None = None
         self._binary_drag_enabled = True
 
-        self.module_highlighter = self.define_highlighter(
-            self.MODULE_HL_SLOT,
-            self.COLOR_MODULE_HIGHLIGHTER,
-            fill_alpha=self.MODULE_HL_FILL_ALPHA,
-            outline_alpha=self.MODULE_HL_OUTLINE_ALPHA,
-        )
+        self.module_highlighter = self.MODULE_HL_SLOT
+        self._module_hl_color = QColor(self.COLOR_MODULE_HIGHLIGHTER)
+        self._apply_module_highlighter_colors()
         self._module_update_scanner = None
         self._quick_access = QuickAccessWidget(self)
 
@@ -1741,12 +1739,17 @@ class CodeEditor(QsciScintilla):
         self._color_marker_cache[rgba] = marker_id
         return marker_id
 
+    _COLOR_MARKER_MASK = (1 << (COLOR_MARKER_END + 1)) - (1 << COLOR_MARKER_START)
+
     def update_line_color_indicator(self, line_number: int) -> None:
         """Checks a line for a color string and updates its margin marker."""
         info = self._get_color_by_line(line_number)
 
-        for m_id in range(self.COLOR_MARKER_START, self.COLOR_MARKER_END + 1):
-            self.markerDelete(line_number, m_id)
+        present = self.markersAtLine(line_number) & self._COLOR_MARKER_MASK
+        if present:
+            for m_id in range(self.COLOR_MARKER_START, self.COLOR_MARKER_END + 1):
+                if present & (1 << m_id):
+                    self.markerDelete(line_number, m_id)
 
         if info:
             color, _, _, _ = info
@@ -1764,6 +1767,7 @@ class CodeEditor(QsciScintilla):
 
     def _trigger_color_update(self) -> None:
         """Restart the color-margin debounce timer on text change."""
+        self._color_scanned_lines.clear()
         self._color_update_timer.start()
 
     def update_visible_color_indicators(self) -> None:
@@ -1776,8 +1780,14 @@ class CodeEditor(QsciScintilla):
         else:
             last_line = min(self.lines(), first_line + visible_count + 1)
 
+        # NOTE: scanned lines are remembered until the text changes, so scrolling only scans
+        # the lines that newly come into view.
+        scanned = self._color_scanned_lines
         for line in range(first_line, last_line):
+            if line in scanned:
+                continue
             self.update_line_color_indicator(line)
+            scanned.add(line)
 
     def _apply_color_to_line(
         self, line: int, old_str: str, new_color: QColor, start_col: int, end_col: int
@@ -2309,6 +2319,11 @@ class CodeEditor(QsciScintilla):
             self._apply_diagnostic_colors(bg)
         except Exception:
             pass
+        if getattr(self, "module_highlighter", None) is not None:
+            self._apply_module_highlighter_colors(bg)
+        strip = getattr(self, "_quick_access", None)
+        if strip is not None:
+            strip.refresh_theme()
 
         if self._lexer is not None and self.current_lang:
             config = LanguageRegistry.get_config(self.current_lang)
@@ -2406,6 +2421,40 @@ class CodeEditor(QsciScintilla):
             self.setIndicatorOutlineColor(outline, indicator)
         self.setIndicatorDrawUnder(bool(draw_under), indicator)
         return indicator
+
+    def _apply_module_highlighter_colors(self, bg: Optional[QColor] = None) -> None:
+        """Tint the module highlighter with the theme's informational colour.
+
+        The update notice is informational, so it reuses the colour the theme gives ``INFO``
+        diagnostics, drawn as a flat full-height rectangle under the text, without an outline.
+
+        Args:
+            bg: Editor background; defaults to the current theme's.
+        """
+        try:
+            from editor.Ironica.retheme import diagnostic_palette
+
+            color = QColor(diagnostic_palette().get("INFO") or self.COLOR_MODULE_HIGHLIGHTER)
+        except Exception:
+            color = QColor(self.COLOR_MODULE_HIGHLIGHTER)
+        if not color.isValid():
+            color = QColor(self.COLOR_MODULE_HIGHLIGHTER)
+        if bg is None:
+            bg = self.paper()
+        dark = QColor(bg).lightness() < 128
+        fill_alpha, outline_alpha = self.MODULE_HL_DARK_ALPHAS if dark else self.MODULE_HL_LIGHT_ALPHAS
+        self._module_hl_color = QColor(color)
+        self.define_highlighter(
+            self.MODULE_HL_SLOT,
+            color,
+            style=QsciScintilla.IndicatorStyle.FullBoxIndicator,
+            fill_alpha=fill_alpha,
+            outline_alpha=outline_alpha,
+        )
+
+    def module_highlight_color(self) -> QColor:
+        """Return the theme colour currently used by the module highlighter."""
+        return QColor(self._module_hl_color)
 
     def highlight_range(
         self,
@@ -3476,6 +3525,85 @@ class CodeEditor(QsciScintilla):
         prefix = line_text[: max(0, min(column, len(line_text)))]
         return line_start + len(prefix.encode("utf-8"))
 
+    def _line_length(self, line: int) -> int:
+        """Return the character length of *line* without its line break."""
+        return len(self.text(line).rstrip("\r\n"))
+
+    def diagnostic_line_segments(
+        self, start_line: int, start_col: int, end_line: int, end_col: int
+    ) -> list:
+        """Split a diagnostic range into per-line segments that never cross a line break.
+
+        The first line starts at *start_col*, continuation lines start at their first
+        non-blank character, and every line but the last ends at its own text end. A range
+        that ends at column 0 of a line ends at the previous line's break instead.
+
+        Args:
+            start_line: 0-based start line.
+            start_col: 0-based start column.
+            end_line: 0-based end line.
+            end_col: 0-based end column (exclusive).
+
+        Returns:
+            ``(line, start_col, end_col)`` tuples, top to bottom, each non-empty.
+        """
+        last_line = self.lines() - 1
+        if last_line < 0 or start_line > last_line:
+            return []
+        start_line = max(0, int(start_line))
+        start_col = max(0, int(start_col))
+        end_line = min(max(start_line, int(end_line)), last_line)
+        end_col = max(0, int(end_col))
+        if end_line > start_line and end_col == 0:
+            end_line -= 1
+            end_col = self._line_length(end_line)
+        segments = []
+        for line in range(start_line, end_line + 1):
+            text = self.text(line).rstrip("\r\n")
+            length = len(text)
+            if line == start_line:
+                first = start_col
+            else:
+                first = length - len(text.lstrip())
+            last = end_col if line == end_line else length
+            first = min(first, length)
+            last = min(last, length)
+            if last > first:
+                segments.append((line, first, last))
+        if not segments:
+            length = self._line_length(start_line)
+            if length > 0:
+                first = min(start_col, length - 1)
+                segments.append((start_line, first, first + 1))
+        return segments
+
+    def _segment_on_line(self, label: dict, line: int):
+        """Return the ``(start_col, end_col)`` part of *label* that lies on *line*, if any."""
+        try:
+            start_line = int(label.get("start_line", 0))
+            start_col = int(label.get("start_col", 0))
+            end_line = int(label.get("end_line", start_line))
+            end_col = int(label.get("end_col", start_col))
+        except (TypeError, ValueError, AttributeError):
+            return None
+        if not start_line <= line <= end_line:
+            return None
+        for seg_line, first, last in self.diagnostic_line_segments(
+            start_line, start_col, end_line, end_col
+        ):
+            if seg_line == line:
+                return first, last
+        return None
+
+    def _labels_covering(self, line: int, column: int) -> list:
+        """Return the diagnostic labels whose segment on *line* covers *column*."""
+        covering = []
+        for label in self._diagnostic_labels:
+            segment = self._segment_on_line(label, line)
+            if segment is not None and segment[0] <= column <= segment[1]:
+                covering.append(label)
+        return covering
+
     def set_diagnostic_ranges(self, ranges) -> None:
         """Replace every diagnostic indicator with *ranges*."""
         try:
@@ -3514,15 +3642,18 @@ class CodeEditor(QsciScintilla):
                 slot = self._diagnostic_slot(color_hex)
                 self.SendScintilla(QsciScintilla.SCI_SETINDICATORCURRENT, slot)
                 for start_line, start_col, end_line, end_col in entries:
-                    byte_start = self._byte_offset(start_line, start_col)
-                    byte_end = self._byte_offset(end_line, end_col)
-                    if byte_start < 0 or byte_end <= byte_start:
-                        continue
-                    self.SendScintilla(
-                        QsciScintilla.SCI_INDICATORFILLRANGE,
-                        byte_start,
-                        byte_end - byte_start,
-                    )
+                    for line, first, last in self.diagnostic_line_segments(
+                        start_line, start_col, end_line, end_col
+                    ):
+                        byte_start = self._byte_offset(line, first)
+                        byte_end = self._byte_offset(line, last)
+                        if byte_start < 0 or byte_end <= byte_start:
+                            continue
+                        self.SendScintilla(
+                            QsciScintilla.SCI_INDICATORFILLRANGE,
+                            byte_start,
+                            byte_end - byte_start,
+                        )
             self._diagnostic_labels = [
                 {
                     "start_line": start_line,
@@ -3572,20 +3703,98 @@ class CodeEditor(QsciScintilla):
         self._diagnostic_labels = list(labels or [])
 
     def diagnostic_label_at(self, line: int, column: int) -> str:
-        """Return hover text for diagnostics covering *line*/*column*."""
+        """Return hover text for diagnostics covering *line*/*column*.
+
+        Only the per-line segments of each diagnostic count, so a position never resolves to a
+        problem through a line break.
+        """
         messages = []
-        for label in self._diagnostic_labels:
-            start_line = int(label.get("start_line", 0))
-            start_col = int(label.get("start_col", 0))
-            end_line = int(label.get("end_line", start_line))
-            end_col = int(label.get("end_col", start_col))
-            after_start = (line, column) >= (start_line, start_col)
-            before_end = (line, column) <= (end_line, end_col)
-            if after_start and before_end:
-                text = str(label.get("text") or "").strip()
-                if text:
-                    messages.append(text)
+        for label in self._labels_covering(line, column):
+            text = str(label.get("text") or "").strip()
+            if text:
+                messages.append(text)
         return "\n\n".join(messages)
+
+    _CARD_SEVERITY_RANK = ("error", "warning", "check", "typo", "info")
+
+    def diagnostic_labels_at(self, line: int, column: int) -> list:
+        """Return the diagnostic labels covering *line*/*column*, most severe first.
+
+        Args:
+            line: 0-based line.
+            column: 0-based column.
+
+        Returns:
+            The covering label dictionaries.
+        """
+        covering = self._labels_covering(line, column)
+
+        def rank(label: dict) -> int:
+            key = str(label.get("severity") or "error").lower()
+            ranks = self._CARD_SEVERITY_RANK
+            return ranks.index(key) if key in ranks else 0
+
+        return sorted(covering, key=rank)
+
+    def show_diagnostic_card(self, line: int, column: int, text: str = "") -> bool:
+        """Show the :class:`QErrorMessage` card for the diagnostic under *line*/*column*.
+
+        This is the same card the Problems panel opens on click, carrying the diagnostic's
+        severity, rule code and source. It points at the diagnostic's segment on the hovered
+        line, so a multi-line problem opens its card where the mouse is.
+
+        Args:
+            line: 0-based hovered line.
+            column: 0-based hovered column.
+            text: Message to use when no structured label covers the position.
+
+        Returns:
+            ``True`` when the card was shown.
+        """
+        labels = self.diagnostic_labels_at(line, column)
+        if not labels:
+            if not str(text or "").strip():
+                return False
+            return self.show_error_message(line, column, text=text, severity="error")
+        primary = labels[0]
+        messages = []
+        for label in labels:
+            message = str(label.get("message") or label.get("text") or "").strip()
+            if message and message not in messages:
+                messages.append(message)
+        if not messages:
+            return False
+        first, last = self._segment_on_line(primary, line) or (column, column + 1)
+        return self.show_error_message(
+            line,
+            first,
+            line,
+            last,
+            "\n\n".join(messages),
+            severity=str(primary.get("severity") or "error"),
+            code=str(primary.get("code") or ""),
+            source=str(primary.get("source") or ""),
+            scroll=False,
+        )
+
+    def error_message_contains(self, global_pos: QPoint) -> bool:
+        """Return ``True`` when *global_pos* lies on the visible error-message card.
+
+        Args:
+            global_pos: Screen position to test.
+
+        Returns:
+            Whether the card is visible and under *global_pos*.
+        """
+        popup = getattr(self, "_error_message", None)
+        try:
+            return bool(
+                popup is not None
+                and popup.isVisible()
+                and popup.rect().contains(popup.mapFromGlobal(global_pos))
+            )
+        except RuntimeError:
+            return False
 
     _INDIC_TEXTFORE = getattr(QsciScintilla, "INDIC_TEXTFORE", 17)
 
@@ -3678,8 +3887,12 @@ class CodeEditor(QsciScintilla):
         severity: str = None,
         code: str = "",
         source: str = "",
+        scroll: bool = True,
     ) -> bool:
         """Show the :class:`QErrorMessage` diagnostic card under the given token.
+
+        A multi-line range is split at its line breaks and the card points at the first segment
+        on screen, so it never anchors to the range's last line or to a line out of view.
 
         Args:
             line: 0-based start line of the token.
@@ -3690,6 +3903,7 @@ class CodeEditor(QsciScintilla):
             severity: Severity tint of the card (keeps the current one when ``None``).
             code: Rule code shown in the card footer.
             source: Diagnostic source shown in the card footer.
+            scroll: Bring the start line into view first; hover passes ``False``.
 
         Returns:
             ``True`` when the card was shown.
@@ -3707,6 +3921,14 @@ class CodeEditor(QsciScintilla):
                 return False
             if line >= self.lines():
                 return False
+            if scroll:
+                try:
+                    self.ensureLineVisible(line)
+                except Exception:
+                    pass
+            anchor_line, anchor_col, anchor_end = self._visible_anchor_segment(
+                line, column, end_line, end_column
+            )
 
             popup = self._error_popup_widget()
             popup.set_theme_color(self.palette().color(QPalette.ColorRole.Base))
@@ -3717,9 +3939,43 @@ class CodeEditor(QsciScintilla):
                 popup.set_details(code, source)
             popup.adjustSize()
 
-            return self.place_token_popup(popup, line, column, end_line, end_column)
+            return self.place_token_popup(
+                popup, anchor_line, anchor_col, anchor_line, anchor_end, scroll=False
+            )
         except Exception:
             return False
+
+    def _visible_anchor_segment(
+        self, line: int, column: int, end_line: int, end_column: int
+    ) -> tuple:
+        """Return the ``(line, start_col, end_col)`` segment of a range the card should point at.
+
+        This is the first per-line segment on screen, or the range's first segment when none is.
+
+        Args:
+            line: 0-based start line.
+            column: 0-based start column.
+            end_line: 0-based end line.
+            end_column: 0-based end column.
+
+        Returns:
+            The anchor segment, never crossing a line break.
+        """
+        segments = self.diagnostic_line_segments(line, column, end_line, end_column)
+        if not segments:
+            return line, column, column + 1
+        try:
+            top = int(self.SendScintilla(QsciScintilla.SCI_GETFIRSTVISIBLELINE))
+            on_screen = max(1, int(self.SendScintilla(QsciScintilla.SCI_LINESONSCREEN)))
+            to_doc = QsciScintilla.SCI_DOCLINEFROMVISIBLE
+            first_doc = int(self.SendScintilla(to_doc, top))
+            last_doc = int(self.SendScintilla(to_doc, top + on_screen - 1))
+        except Exception:
+            return segments[0]
+        for segment in segments:
+            if first_doc <= segment[0] <= last_doc:
+                return segment
+        return segments[0]
 
     def place_token_popup(
         self,
@@ -3728,6 +3984,7 @@ class CodeEditor(QsciScintilla):
         column: int,
         end_line: int,
         end_column: int,
+        scroll: bool = True,
     ) -> bool:
         """Place and show a pointer card (``QErrorMessage`` look) under or above a token.
 
@@ -3740,16 +3997,18 @@ class CodeEditor(QsciScintilla):
             column: 0-based start column of the token.
             end_line: 0-based end line of the token.
             end_column: 0-based end column of the token.
+            scroll: Bring the token's lines into view first.
 
         Returns:
             ``True`` when the card was shown.
         """
         try:
-            try:
-                self.ensureLineVisible(line)
-                self.ensureLineVisible(end_line)
-            except Exception:
-                pass
+            if scroll:
+                try:
+                    self.ensureLineVisible(line)
+                    self.ensureLineVisible(end_line)
+                except Exception:
+                    pass
             position = self.positionFromLineIndex(line, column)
             if position is None or position < 0:
                 return False

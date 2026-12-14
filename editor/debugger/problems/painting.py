@@ -172,6 +172,10 @@ class ProblemsPaintingMixin:
                             "end_line": end_line,
                             "end_col": end_col,
                             "text": _hover_text(problem),
+                            "message": problem.message or "",
+                            "severity": getattr(problem.severity, "value", problem.severity),
+                            "code": problem.code or "",
+                            "source": problem.source or "",
                         }
                     )
                 labeller(labels)

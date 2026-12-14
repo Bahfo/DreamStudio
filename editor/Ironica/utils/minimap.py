@@ -9,6 +9,7 @@ from editor import *
 from editor.Ironica.utils.diagnostics_ruler import DiagnosticsRuler
 from assets.fonts.font_strapper import Fonts
 from editor.Ironica.supportive.file_browser import FileBrowser
+from editor.utils.resource_path import resource_path
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ class VirtualMinimap(QWidget):
         self._padding: int = 2
 
         self._line_cache: dict[int, str] = {}
+        self._bar_cache: dict[int, Optional[tuple[int, str]]] = {}
         self._line_width_cache: dict[int, float] = {}
         self._last_font_key: Optional[str] = None
 
@@ -140,6 +142,7 @@ class VirtualMinimap(QWidget):
         """Clear the line text cache (called on text change)."""
         self._line_cache.clear()
         self._line_width_cache.clear()
+        self._bar_cache.clear()
 
     def _calculate_visible_range(self) -> None:
         """Determine which source lines are visible in the minimap viewport."""
@@ -171,9 +174,7 @@ class VirtualMinimap(QWidget):
         else:
             self._first_visible_source = 0
 
-        self._first_visible_source = max(
-            0, min(self._first_visible_source, total_source_lines - 1)
-        )
+        self._first_visible_source = max(0, min(self._first_visible_source, total_source_lines - 1))
         self._visible_line_count = min(lines_per_viewport, total_source_lines)
 
     def _update_overlay(self) -> None:
@@ -204,9 +205,7 @@ class VirtualMinimap(QWidget):
 
         option = QStyleOption()
         option.initFrom(self)
-        self.style().drawPrimitive(
-            QStyle.PrimitiveElement.PE_Widget, option, painter, self
-        )
+        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, option, painter, self)
 
         total = self._source_line_count()
         if total == 0 or self._visible_line_count == 0:
@@ -218,36 +217,24 @@ class VirtualMinimap(QWidget):
         x_offset = 4
         max_w = self.width() - x_offset - 2
 
-        for i in range(self._visible_line_count):
-            src_line = self._first_visible_source + i
-            if src_line >= total:
-                break
-
-            y = int(self._padding + i * line_h)
-            text = self._source_line_text(src_line)
-
-            if not text.strip():
+        # NOTE: one drawRects call per colour instead of one fillRect per line keeps a
+        # scroll-step repaint cheap; bar shapes are cached per line until the text changes.
+        buckets: dict[str, list[QRect]] = {}
+        bar_height = int(line_h)
+        last = min(total, self._first_visible_source + self._visible_line_count)
+        for src_line in range(self._first_visible_source, last):
+            bar = self._line_bar(src_line)
+            if bar is None:
                 continue
+            length, colour_name = bar
+            y = int(self._padding + (src_line - self._first_visible_source) * line_h)
+            width = int(min(length * char_w, max_w))
+            buckets.setdefault(colour_name, []).append(QRect(x_offset, y, width, bar_height))
 
-            stripped = text.rstrip()
-            pixel_w = min(len(stripped) * char_w, max_w)
-
-            colour = self._line_default_color
-            first_char = stripped.lstrip()[:1] if stripped else ""
-            if first_char in ("#",):
-                colour = self._line_comment_color
-            elif first_char in ('"', "'", "f"):
-                colour = self._line_string_color
-            elif first_char.isupper():
-                colour = self._line_class_color
-            elif stripped.startswith(("def ", "async ")):
-                colour = self._line_function_color
-            elif stripped.startswith(("import ", "from ")):
-                colour = self._line_import_color
-            elif first_char.isdigit() or first_char == "-":
-                colour = self._line_number_color
-
-            painter.fillRect(x_offset, y, int(pixel_w), int(line_h), colour)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for colour_name, rects in buckets.items():
+            painter.setBrush(getattr(self, colour_name))
+            painter.drawRects(rects)
 
         painter.fillRect(
             0,
@@ -258,6 +245,38 @@ class VirtualMinimap(QWidget):
         )
 
         painter.end()
+
+    def _line_bar(self, line: int) -> Optional[tuple[int, str]]:
+        """Return the cached ``(length, colour attribute)`` bar of source *line*.
+
+        Args:
+            line: 0-based source line.
+
+        Returns:
+            ``None`` for a blank line.
+        """
+        if line in self._bar_cache:
+            return self._bar_cache[line]
+        stripped = self._source_line_text(line).rstrip()
+        bar = None
+        if stripped.strip():
+            first_char = stripped.lstrip()[:1]
+            colour = "_line_default_color"
+            if first_char == "#":
+                colour = "_line_comment_color"
+            elif first_char in ('"', "'", "f"):
+                colour = "_line_string_color"
+            elif first_char.isupper():
+                colour = "_line_class_color"
+            elif stripped.startswith(("def ", "async ")):
+                colour = "_line_function_color"
+            elif stripped.startswith(("import ", "from ")):
+                colour = "_line_import_color"
+            elif first_char.isdigit() or first_char == "-":
+                colour = "_line_number_color"
+            bar = (len(stripped), colour)
+        self._bar_cache[line] = bar
+        return bar
 
     def _on_source_scroll(self) -> None:
         """Debounced handler for source editor scroll changes."""
@@ -378,9 +397,7 @@ class MiniMapHostWidget(QWidget):
         main_layout.setSpacing(0)
 
         # File browser widget
-        self._file_browser = FileBrowser(
-            self, opened_file=getattr(editor, "current_file_path", "") or ""
-        )
+        self._file_browser = FileBrowser(self, opened_file=getattr(editor, "current_file_path", "") or "")
         main_layout.addWidget(self._file_browser)
 
         # Connect to file path changes
@@ -399,9 +416,7 @@ class MiniMapHostWidget(QWidget):
 
         self._minimap_container = QWidget(self)
         self._minimap_container.setObjectName("MinimapPanel")
-        self._minimap_container.setAttribute(
-            Qt.WidgetAttribute.WA_StyledBackground, True
-        )
+        self._minimap_container.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         minimap_layout = QVBoxLayout(self._minimap_container)
         minimap_layout.setContentsMargins(0, 0, 0, 0)
         minimap_layout.setSpacing(0)
@@ -409,9 +424,7 @@ class MiniMapHostWidget(QWidget):
         self._btn_up = QToolButton(self._minimap_container)
         self._btn_up.setArrowType(Qt.ArrowType.UpArrow)
         self._btn_up.setAutoRepeat(True)
-        self._btn_up.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
+        self._btn_up.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._btn_up.setStyleSheet(
             "QToolButton { border: none; background: transparent; padding: 4px; }"
             "QToolButton:hover { background: rgba(128, 128, 128, 0.2); }"
@@ -423,9 +436,7 @@ class MiniMapHostWidget(QWidget):
         self._btn_down = QToolButton(self._minimap_container)
         self._btn_down.setArrowType(Qt.ArrowType.DownArrow)
         self._btn_down.setAutoRepeat(True)
-        self._btn_down.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
+        self._btn_down.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._btn_down.setStyleSheet(
             "QToolButton { border: none; background: transparent; padding: 4px; }"
             "QToolButton:hover { background: rgba(128, 128, 128, 0.2); }"
@@ -454,6 +465,51 @@ class MiniMapHostWidget(QWidget):
         self._ruler.line_hovered.connect(self._on_ruler_line_hovered)
 
         self._minimap.update()
+        self._register_minimap_button()
+
+    MINIMAP_BUTTON_KEY = "minimap"
+
+    def _register_minimap_button(self) -> None:
+        """Put the show/hide toggle into the editor's quick-access strip."""
+        getter = getattr(self._editor, "quick_access_widget", None)
+        strip = getter() if callable(getter) else None
+        if strip is None:
+            return
+        strip.add_button(
+            self.MINIMAP_BUTTON_KEY,
+            QIcon(resource_path("assets/editor/minimap.png")),
+            "Hide Minimap",
+            on_clicked=self._on_minimap_button_clicked,
+            checkable=True,
+        )
+        self._sync_minimap_button()
+
+    def _minimap_button(self) -> Optional[QToolButton]:
+        """Return the strip's minimap toggle, if the editor has a strip."""
+        getter = getattr(self._editor, "quick_access_widget", None)
+        strip = getter() if callable(getter) else None
+        return strip.button(self.MINIMAP_BUTTON_KEY) if strip is not None else None
+
+    def _sync_minimap_button(self) -> None:
+        """Mirror the minimap's visibility in the toggle's checked state and tooltip."""
+        button = self._minimap_button()
+        if button is None:
+            return
+        button.blockSignals(True)
+        button.setChecked(self._minimap_visible)
+        button.blockSignals(False)
+        button.setToolTip("Hide Minimap" if self._minimap_visible else "Show Minimap")
+
+    def _on_minimap_button_clicked(self, _checked: bool = False) -> None:
+        """Toggle the minimap for every tab of the owning tab editor, or just this host."""
+        owner = self.parentWidget()
+        while owner is not None and not hasattr(type(owner), "_toggle_minimap"):
+            owner = owner.parentWidget()
+        if owner is not None:
+            owner._toggle_minimap()
+        else:
+            self.toggle_minimap()
+        self._sync_minimap_button()
 
     def _on_ruler_line_hovered(self, line: int) -> None:
         """Forward a ruler hover to the editor as a highlight or a clear."""
@@ -501,6 +557,7 @@ class MiniMapHostWidget(QWidget):
         self._minimap_container.setFixedWidth(self._minimap_width if visible else 0)
         if visible:
             self._minimap.update()
+        self._sync_minimap_button()
 
     def toggle_minimap(self) -> None:
         """Flip minimap visibility."""
@@ -510,9 +567,7 @@ class MiniMapHostWidget(QWidget):
         return getattr(self._editor, name)
 
 
-def attach_minimap(
-    editor, parent: Optional[QWidget] = None, minimap_width: int = 110
-) -> MiniMapHostWidget:
+def attach_minimap(editor, parent: Optional[QWidget] = None, minimap_width: int = 110) -> MiniMapHostWidget:
     """Create and return a ``MiniMapHostWidget`` wrapping *editor*."""
     return MiniMapHostWidget(editor, parent=parent, minimap_width=minimap_width)
 

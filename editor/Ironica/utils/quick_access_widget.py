@@ -2,7 +2,7 @@
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
 Quick-access strip pinned to the top-right corner of the code editor: a small, permanent card of
-icon buttons that features register into (in the spirit of IntelliJ's inspection widget).
+icon buttons that features register into.
 """
 
 from __future__ import annotations
@@ -43,7 +43,11 @@ class QuickAccessWidget(QFrame):
         super().__init__(editor)
         self._editor = editor
         self._buttons: dict[str, QToolButton] = {}
+        self._source_icons: dict[str, QIcon] = {}
         self._hidden_keys: set[str] = set()
+        self._colors: Optional[tuple[str, str, str]] = None
+        self._restyling = False
+        self._restyle_pending = False
 
         self.setObjectName("QuickAccessWidget")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
@@ -51,11 +55,12 @@ class QuickAccessWidget(QFrame):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.ArrowCursor)
 
-        layout = QHBoxLayout(self)
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(self.PADDING, self.PADDING, self.PADDING, self.PADDING)
         layout.setSpacing(self.SPACING)
         self._layout = layout
 
+        self._apply_button_style()
         editor.installEventFilter(self)
         viewport = self._viewport()
         if viewport is not None:
@@ -92,7 +97,8 @@ class QuickAccessWidget(QFrame):
             return existing
         button = QToolButton(self)
         button.setObjectName(f"QuickAccessButton_{key}")
-        button.setIcon(icon)
+        self._source_icons[key] = QIcon(icon)
+        button.setIcon(self._tinted_icon(icon))
         button.setIconSize(QSize(self.ICON_SIZE, self.ICON_SIZE))
         button.setFixedSize(self.BUTTON_SIZE, self.BUTTON_SIZE)
         button.setToolTip(tooltip)
@@ -105,7 +111,6 @@ class QuickAccessWidget(QFrame):
             button.clicked.connect(on_clicked)
         self._layout.addWidget(button)
         self._buttons[key] = button
-        self._apply_button_style()
         self._refresh()
         return button
 
@@ -205,36 +210,90 @@ class QuickAccessWidget(QFrame):
         Returns:
             Hex colour names (the hover colour carries an alpha channel).
         """
+        if self._colors is not None:
+            return self._colors
         surface = self._surface_color()
         lift = QColor("#ffffff") if surface.lightness() < 128 else QColor("#000000")
         fill = self._mix(surface, lift, 0.06)
         border = self._mix(surface, lift, 0.20)
         hover = QColor(lift)
-        hover.setAlpha(36)
-        return fill.name(), border.name(), hover.name(QColor.NameFormat.HexArgb)
+        hover.setAlpha(40)
+        self._colors = (fill.name(), border.name(), hover.name(QColor.NameFormat.HexArgb))
+        return self._colors
 
     def _apply_button_style(self) -> None:
         """Style the buttons as flat icons with a soft hover and checked tint."""
         _fill, _border, hover = self.colors()
         hover_color = QColor(hover)
         checked = QColor(hover_color)
-        checked.setAlpha(min(255, hover_color.alpha() * 2))
+        checked.setAlpha(max(1, int(hover_color.alpha() * 0.6)))
         rgba = "rgba({}, {}, {}, {})"
-        self.setStyleSheet(
-            "QToolButton { border: none; border-radius: 3px; background: transparent;"
-            " padding: 0px; }"
-            "QToolButton:hover { background: "
-            + rgba.format(hover_color.red(), hover_color.green(), hover_color.blue(), hover_color.alpha())
-            + "; }"
-            "QToolButton:checked { background: "
-            + rgba.format(checked.red(), checked.green(), checked.blue(), checked.alpha())
-            + "; }"
-        )
+        self._restyling = True
+        try:
+            self._set_style(
+                "QToolButton { border: none; border-radius: 3px; background: transparent;"
+                " padding: 0px; }"
+                "QToolButton:hover { background: "
+                + rgba.format(hover_color.red(), hover_color.green(), hover_color.blue(), hover_color.alpha())
+                + "; }"
+                "QToolButton:checked { background: "
+                + rgba.format(checked.red(), checked.green(), checked.blue(), checked.alpha())
+                + "; }"
+            )
+        finally:
+            self._restyling = False
+
+    def _set_style(self, sheet: str) -> None:
+        """Apply *sheet* only when it differs, since every setStyleSheet() re-polishes."""
+        if sheet != self.styleSheet():
+            self.setStyleSheet(sheet)
+
+    def refresh_theme(self) -> None:
+        """Re-derive the card and button colours from the editor's current surface."""
+        self._restyle_pending = False
+        self._colors = None
+        self._apply_button_style()
+        for key, button in self._buttons.items():
+            button.setIcon(self._tinted_icon(self._source_icons[key]))
+        self.update()
+
+    def icon_color(self) -> QColor:
+        """Return the theme foreground the button icons are drawn in."""
+        surface = self._surface_color()
+        lift = QColor("#ffffff") if surface.lightness() < 128 else QColor("#000000")
+        return self._mix(lift, surface, 0.30)
+
+    def _tinted_icon(self, icon: QIcon) -> QIcon:
+        """Redraw *icon*'s shape in :meth:`icon_color` so it stays crisp on every theme."""
+        if icon.isNull():
+            return QIcon(icon)
+        scale = max(1.0, self.devicePixelRatioF())
+        edge = int(round(self.ICON_SIZE * scale * 2))
+        source = icon.pixmap(edge, edge)
+        if source.isNull():
+            return QIcon(icon)
+        tinted = QPixmap(source.size())
+        tinted.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(tinted)
+        painter.drawPixmap(0, 0, source)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+        painter.fillRect(tinted.rect(), self.icon_color())
+        painter.end()
+        return QIcon(tinted)
 
     def changeEvent(self, event: QEvent) -> None:
-        """Re-derive the button style when the palette changes with the theme."""
-        if event.type() == QEvent.Type.PaletteChange:
-            self._apply_button_style()
+        """Follow theme changes (palette or style sheet) of the editor."""
+        kind = event.type()
+        # NOTE: setStyleSheet() itself sends StyleChange, so the restyle is deferred and never
+        # re-entered; an unchanged sheet is not applied again, which ends the cycle.
+        if (
+            kind in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange)
+            and not self._restyling
+            and not self._restyle_pending
+        ):
+            self._colors = None
+            self._restyle_pending = True
+            QTimer.singleShot(0, self.refresh_theme)
         super().changeEvent(event)
 
     def paintEvent(self, event) -> None:

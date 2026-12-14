@@ -74,6 +74,18 @@ class QUpdateMessage(QErrorMessage):
         self.set_message(f"A new version of {self.package} is available.")
         self.set_details(f"{self.installed_version} → {self.latest_version}", "")
 
+    def set_accent(self, color) -> None:
+        """
+        Tint the card (icon footer title and primary button) with *color*.
+
+        Args:
+            color: Accent colour, normally the editor's module highlight colour.
+        """
+        accent = self._as_color(color).name()
+        self.SEVERITY_ACCENTS = {**type(self).SEVERITY_ACCENTS, "update": accent}
+        self._apply_button_style()
+        self.update()
+
     def update_button(self) -> QPushButton:
         """Return the "Update Now" button."""
         return self._update_button

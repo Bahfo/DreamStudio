@@ -104,16 +104,6 @@ class DreamTabbedEditor(QDreamTabEditor):
         self._corner_layout.addWidget(self._preview_button)
 
         self._minimap_visible = True
-        self._minimap_toggle = QPushButton()
-        self._minimap_toggle.setIcon(QIcon(resource_path("assets/editor/minimap.png")))
-        self._minimap_toggle.setIconSize(QSize(20, 20))
-        self._minimap_toggle.setFixedSize(24, 24)
-        self._minimap_toggle.setCheckable(True)
-        self._minimap_toggle.setChecked(True)
-        self._minimap_toggle.setToolTip("Hide Minimap")
-        self._minimap_toggle.clicked.connect(self._toggle_minimap)
-        self._minimap_toggle.setVisible(False)
-        self._corner_layout.addWidget(self._minimap_toggle)
 
         self.setCornerWidget(self._corner_container, Qt.Corner.TopRightCorner)
 
@@ -137,12 +127,8 @@ class DreamTabbedEditor(QDreamTabEditor):
         self._apply_tab_style(color)
 
     def _toggle_minimap(self) -> None:
+        """Show or hide the minimap in every editor tab (each editor's strip button follows)."""
         self._minimap_visible = not self._minimap_visible
-
-        self._minimap_toggle.setChecked(self._minimap_visible)
-        self._minimap_toggle.setToolTip(
-            "Hide Minimap" if self._minimap_visible else "Show Minimap"
-        )
 
         for i in range(self.count()):
             w = self.widget(i)
@@ -166,16 +152,6 @@ class DreamTabbedEditor(QDreamTabEditor):
     def _on_editor_tab_changed(self, index: int) -> None:
         """Update the status bar and route analysis focus on tab change."""
         self.return_file_info()
-        # Only show minimap toggle when the current tab holds a CodeEditor
-        code_editor = None
-        if self.count() > 0 and index >= 0:
-            widget = self.widget(index)
-            code_editor = self._unwrap_code_editor(widget)
-        should_show = code_editor is not None
-        if self._minimap_toggle.isVisible() != should_show:
-            self._minimap_toggle.setVisible(should_show)
-            QTimer.singleShot(0, self.updateGeometry)
-
         for i in range(self.count()):
             widget = self.widget(i)
             code = self._unwrap_code_editor(widget)
@@ -402,6 +378,7 @@ class DreamTabbedEditor(QDreamTabEditor):
             if not ok:
                 raise OSError("Failed to load binary file")
             new_editor = MiniMapHostWidget(code_editor, parent=self)
+            new_editor.set_minimap_visible(self._minimap_visible)
         except Exception as exc:
             logger.warning("Failed to load binary %s: %s", file_path, exc)
             try:
@@ -498,9 +475,9 @@ class DreamTabbedEditor(QDreamTabEditor):
                 code_editor.load_from_file(file_path)
                 if is_composer_file(file_path):
                     new_editor = UIComposer(code_editor, parent=self)
-                    new_editor.set_minimap_visible(self._minimap_visible)
                 else:
                     new_editor = MiniMapHostWidget(code_editor, parent=self)
+                new_editor.set_minimap_visible(self._minimap_visible)
                 file_name = self.tab_title_for(file_path)
             except (UnicodeDecodeError, OSError, ValueError) as exc:
                 logger.warning("Failed to load %s: %s", file_path, exc)
@@ -511,6 +488,7 @@ class DreamTabbedEditor(QDreamTabEditor):
             code_editor.setText(content)
             code_editor.clear_dirty()
             new_editor = MiniMapHostWidget(code_editor, parent=self)
+            new_editor.set_minimap_visible(self._minimap_visible)
 
         if code_editor is not None:
             status = getattr(self._parent, "status_bar", None)

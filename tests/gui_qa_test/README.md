@@ -34,16 +34,23 @@ Live end-to-end quality-assurance walk of the real DreamStudio window: every wid
 
 ## Latest Run
 
-- **Run ID**: 20261212T113748Z-2a7e68e-dirty
-- **Timestamp**: 2026-12-12T11:37:48Z
+- **Run ID**: 20261213T195803Z-a31518a-dirty
+- **Timestamp**: 2026-12-13T19:58:03Z
 - **Verdict**: FAILED
-- **Passed**: 743 | **Failed**: 11 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261212T113748Z-2a7e68e-dirty/report.md)
+- **Passed**: 748 | **Failed**: 11 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261213T195803Z-a31518a-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261213T195803Z-a31518a-dirty | 2026-12-13T19:58:03Z | FAILED | 748 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261213T195803Z-a31518a-dirty/report.md) |
+| 20261212T214310Z-a31518a-dirty | 2026-12-12T21:43:10Z | FAILED | 743 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261212T214310Z-a31518a-dirty/report.md) |
+| 20261212T213723Z-a31518a-dirty | 2026-12-12T21:37:23Z | INTERRUPTED | 0 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261212T213723Z-a31518a-dirty/report.md) |
+| 20261212T213004Z-a31518a-dirty | 2026-12-12T21:30:04Z | INTERRUPTED | 0 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261212T213004Z-a31518a-dirty/report.md) |
+| 20261212T210855Z-a31518a-dirty | 2026-12-12T21:08:55Z | FAILED | 743 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261212T210855Z-a31518a-dirty/report.md) |
+| 20261212T210732Z-a31518a-dirty | 2026-12-12T21:07:32Z | INTERRUPTED | 0 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261212T210732Z-a31518a-dirty/report.md) |
+| 20261212T205458Z-a31518a-dirty | 2026-12-12T20:54:58Z | INFRASTRUCTURE ERROR | 80 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261212T205458Z-a31518a-dirty/report.md) |
 | 20261212T113748Z-2a7e68e-dirty | 2026-12-12T11:37:48Z | FAILED | 743 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261212T113748Z-2a7e68e-dirty/report.md) |
 | 20261212T105407Z-2a7e68e-dirty | 2026-12-12T10:54:07Z | FAILED | 682 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261212T105407Z-2a7e68e-dirty/report.md) |
 | 20261205T190147Z-ce5df9c-dirty | 2026-12-05T19:01:47Z | FAILED | 669 | 11 | 0 | 1 | 0 | [Report](../reports/runs/20261205T190147Z-ce5df9c-dirty/report.md) |

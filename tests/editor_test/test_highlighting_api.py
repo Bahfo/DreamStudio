@@ -50,13 +50,32 @@ class TestModuleHighlighter:
             editor.OCCURRENCE_HL_SLOT,
         )
 
-    def test_module_highlighter_fill_is_translucent(self, editor):
+    @pytest.mark.parametrize("theme", ["dark", "light", "monokai", "solarized_light"])
+    def test_module_highlighter_follows_theme_info_colour(self, editor, theme):
+        from PyQt6.Qsci import QsciScintilla
+        from PyQt6.QtGui import QColor
+
+        from editor.Ironica.retheme import diagnostic_palette
+
+        editor.retheme(theme)
+        slot = editor.module_highlighter
+        expected = QColor(diagnostic_palette(theme)["INFO"])
+        assert editor.module_highlight_color().name() == expected.name()
+        fore = editor.SendScintilla(QsciScintilla.SCI_INDICGETFORE, slot)
+        assert fore == editor._scintilla_rgb(expected.name())
+        dark = editor.paper().lightness() < 128
+        fill, outline = editor.MODULE_HL_DARK_ALPHAS if dark else editor.MODULE_HL_LIGHT_ALPHAS
+        assert editor.SendScintilla(QsciScintilla.SCI_INDICGETALPHA, slot) == fill
+        assert editor.SendScintilla(QsciScintilla.SCI_INDICGETOUTLINEALPHA, slot) == outline
+
+    def test_module_highlighter_is_flat_rectangle_under_text(self, editor):
         from PyQt6.Qsci import QsciScintilla
 
         slot = editor.module_highlighter
-        assert editor.SendScintilla(QsciScintilla.SCI_INDICGETALPHA, slot) == 70
-        assert editor.SendScintilla(QsciScintilla.SCI_INDICGETOUTLINEALPHA, slot) == 170
+        assert editor.SendScintilla(QsciScintilla.SCI_INDICGETSTYLE, slot) == QsciScintilla.INDIC_FULLBOX
+        assert editor.SendScintilla(QsciScintilla.SCI_INDICGETOUTLINEALPHA, slot) == 0
         assert editor.SendScintilla(QsciScintilla.SCI_INDICGETUNDER, slot) == 1
+        assert editor.SendScintilla(QsciScintilla.SCI_INDICGETALPHA, slot) < 128
 
 
 class TestHighlightRange:

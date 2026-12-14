@@ -5,16 +5,20 @@ Tests for code navigation: EditorAPI delegation, the CodeEditor go-to-definition
 
 ## Latest Run
 
-- **Run ID**: 20261212T202337Z-2a7e68e-dirty
-- **Timestamp**: 2026-12-12T20:23:37Z
+- **Run ID**: 20261212T214048Z-a31518a-dirty
+- **Timestamp**: 2026-12-12T21:40:48Z
 - **Verdict**: FAILED
 - **Passed**: 28 | **Failed**: 3 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261212T202337Z-2a7e68e-dirty/report.md)
+- [Report](../reports/runs/20261212T214048Z-a31518a-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261212T214048Z-a31518a-dirty | 2026-12-12T21:40:48Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261212T214048Z-a31518a-dirty/report.md) |
+| 20261212T213520Z-a31518a-dirty | 2026-12-12T21:35:20Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261212T213520Z-a31518a-dirty/report.md) |
+| 20261212T212757Z-a31518a-dirty | 2026-12-12T21:27:57Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261212T212757Z-a31518a-dirty/report.md) |
+| 20261212T205231Z-a31518a-dirty | 2026-12-12T20:52:31Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261212T205231Z-a31518a-dirty/report.md) |
 | 20261212T202337Z-2a7e68e-dirty | 2026-12-12T20:23:37Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261212T202337Z-2a7e68e-dirty/report.md) |
 | 20261212T200443Z-2a7e68e-dirty | 2026-12-12T20:04:43Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261212T200443Z-2a7e68e-dirty/report.md) |
 | 20261205T190136Z-ce5df9c-dirty | 2026-12-05T19:01:37Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261205T190136Z-ce5df9c-dirty/report.md) |

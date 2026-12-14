@@ -11,24 +11,30 @@ from editor.utils.notifications.notification_manager import (
     Notification,
     NotificationType,
 )
-
-NOTIFICATION_COLORS = {
-    NotificationType.WARNING: "#F59E0B",
-    NotificationType.ERROR: "#EF4444",
-    NotificationType.SUCCESS: "#10B981",
-    NotificationType.INFO: "#3B82F6",
-}
+from editor.utils.notifications.notification_style import (
+    balloon_colors,
+    mix,
+    severity_icon,
+)
 
 
 class NotificationCard(QFrame):
-    """A card widget representing a single notification."""
+    """
+    A list entry for one notification: severity icon, bold title, time, message and source,
+    separated from its neighbours by a theme-derived divider.
+    """
 
     close_clicked = pyqtSignal(int)
+
+    ICON_SIZE = 16
+    ICON_GAP = 8
 
     def __init__(self, notification: Notification, parent=None):
         """Initialize the notification card."""
         super().__init__(parent)
         self._notification = notification
+        self._restyling = False
+        self._restyle_pending = False
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -37,19 +43,23 @@ class NotificationCard(QFrame):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
-        border_color = NOTIFICATION_COLORS.get(
-            self._notification.notification_type, "#3B82F6"
-        )
-        self.setStyleSheet(
-            f"QFrame#NotificationCard {{ border-left: 4px solid {border_color}; }}"
-        )
+        self.apply_theme()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 10, 12, 10)
         layout.setSpacing(4)
 
         header_layout = QHBoxLayout()
-        header_layout.setSpacing(8)
+        header_layout.setSpacing(self.ICON_GAP)
+
+        icon_label = QLabel()
+        icon_label.setObjectName("NotificationIcon")
+        icon_label.setFixedSize(self.ICON_SIZE, self.ICON_SIZE)
+        icon_label.setStyleSheet("background: transparent; border: none;")
+        pixmap = severity_icon(self._notification.notification_type).pixmap(self.ICON_SIZE, self.ICON_SIZE)
+        if not pixmap.isNull():
+            icon_label.setPixmap(pixmap)
+        header_layout.addWidget(icon_label)
 
         title_text = QLabel(self._notification.title)
         title_text.setObjectName("NotificationTitle")
@@ -66,20 +76,19 @@ class NotificationCard(QFrame):
             time_label.setObjectName("NotificationTimestamp")
             header_layout.addWidget(time_label)
 
-        close_btn = QPushButton("x")
+        close_btn = QPushButton("\u2715")
         close_btn.setObjectName("NotificationCloseBtn")
         close_btn.setFixedSize(18, 18)
+        close_btn.setStyleSheet("padding: 0px; min-width: 0px; min-height: 0px;")
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setToolTip("Dismiss")
-        close_btn.clicked.connect(
-            lambda: self.close_clicked.emit(self._notification.id)
-        )
+        close_btn.clicked.connect(lambda: self.close_clicked.emit(self._notification.id))
         header_layout.addWidget(close_btn)
 
         layout.addLayout(header_layout)
 
         msg_layout = QHBoxLayout()
-        msg_layout.setContentsMargins(0, 0, 0, 0)
+        msg_layout.setContentsMargins(self.ICON_SIZE + self.ICON_GAP, 0, 0, 0)
 
         inner_vbox = QVBoxLayout()
         inner_vbox.setSpacing(4)
@@ -96,6 +105,52 @@ class NotificationCard(QFrame):
 
         msg_layout.addLayout(inner_vbox)
         layout.addLayout(msg_layout)
+
+    def notification(self) -> Notification:
+        """Return the notification this card shows."""
+        return self._notification
+
+    def apply_theme(self) -> None:
+        """Re-derive the divider and the error tint from the panel's current theme."""
+        self._restyle_pending = False
+        # NOTE: the surface comes from the parent, because an error card's own tinted
+        # background would otherwise feed back into its next restyle.
+        host = self.parentWidget()
+        if host is None:
+            return
+        surface = QColor(host.palette().color(QPalette.ColorRole.Window))
+        colors = balloon_colors(surface, self._notification.notification_type)
+        divider = mix(surface, QColor(colors["border"]), 0.7).name()
+        rule = f"border: none; border-bottom: 1px solid {divider};"
+        if self._notification.notification_type == NotificationType.ERROR:
+            rule += f" background-color: {colors['fill']};"
+        sheet = f"QFrame#NotificationCard {{ {rule} }}"
+        if self._notification.notification_type == NotificationType.ERROR:
+            hover = mix(QColor(colors["fill"]), QColor(colors["title"]), 0.06).name()
+            sheet += f" QFrame#NotificationCard:hover {{ background-color: {hover}; }}"
+        if sheet == self.styleSheet():
+            return
+        self._restyling = True
+        try:
+            self.setStyleSheet(sheet)
+        finally:
+            self._restyling = False
+
+    def showEvent(self, event) -> None:
+        """Style the card against the theme of the panel it was placed in."""
+        self.apply_theme()
+        super().showEvent(event)
+
+    def changeEvent(self, event: QEvent) -> None:
+        """Follow theme switches of the panel."""
+        if (
+            event.type() in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange)
+            and not self._restyling
+            and not self._restyle_pending
+        ):
+            self._restyle_pending = True
+            QTimer.singleShot(0, self.apply_theme)
+        super().changeEvent(event)
 
 
 class NotificationsPanel(PanelShell):
@@ -115,15 +170,9 @@ class NotificationsPanel(PanelShell):
         super().__init__(parent)
         self.setMinimumWidth(235)
 
-        self._notification_manager.notification_added.connect(
-            self._on_notification_added
-        )
-        self._notification_manager.notification_removed.connect(
-            self._on_notification_removed
-        )
-        self._notification_manager.notifications_cleared.connect(
-            self._on_notifications_cleared
-        )
+        self._notification_manager.notification_added.connect(self._on_notification_added)
+        self._notification_manager.notification_removed.connect(self._on_notification_removed)
+        self._notification_manager.notifications_cleared.connect(self._on_notifications_cleared)
 
     def _build_body(self) -> None:
         """Construct the panel body."""

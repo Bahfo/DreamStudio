@@ -5,16 +5,22 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 
 ## Latest Run
 
-- **Run ID**: 20261212T202224Z-2a7e68e-dirty
-- **Timestamp**: 2026-12-12T20:22:24Z
+- **Run ID**: 20261213T212100Z-a31518a-dirty
+- **Timestamp**: 2026-12-13T21:21:01Z
 - **Verdict**: FAILED
-- **Passed**: 246 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261212T202224Z-2a7e68e-dirty/report.md)
+- **Passed**: 282 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261213T212100Z-a31518a-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261213T212100Z-a31518a-dirty | 2026-12-13T21:21:01Z | FAILED | 282 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261213T212100Z-a31518a-dirty/report.md) |
+| 20261213T194444Z-a31518a-dirty | 2026-12-13T19:44:44Z | FAILED | 282 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261213T194444Z-a31518a-dirty/report.md) |
+| 20261212T213954Z-a31518a-dirty | 2026-12-12T21:39:54Z | FAILED | 282 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T213954Z-a31518a-dirty/report.md) |
+| 20261212T213426Z-a31518a-dirty | 2026-12-12T21:34:26Z | FAILED | 273 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T213426Z-a31518a-dirty/report.md) |
+| 20261212T212703Z-a31518a-dirty | 2026-12-12T21:27:03Z | FAILED | 260 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T212703Z-a31518a-dirty/report.md) |
+| 20261212T205120Z-a31518a-dirty | 2026-12-12T20:51:20Z | FAILED | 253 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T205120Z-a31518a-dirty/report.md) |
 | 20261212T202224Z-2a7e68e-dirty | 2026-12-12T20:22:24Z | FAILED | 246 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T202224Z-2a7e68e-dirty/report.md) |
 | 20261212T200307Z-2a7e68e-dirty | 2026-12-12T20:03:07Z | FAILED | 245 | 2 | 0 | 1 | 0 | [Report](../reports/runs/20261212T200307Z-2a7e68e-dirty/report.md) |
 | 20261212T194204Z-2a7e68e-dirty | 2026-12-12T19:42:04Z | FAILED | 228 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261212T194204Z-2a7e68e-dirty/report.md) |
@@ -88,6 +94,13 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
   highlighter slot/alpha, character-column ranges, ranges following edits and retheme, span queries, clearing
 - **In scope**: `editor/Ironica/utils/quick_access_widget.py` (`test_quick_access_widget.py`): strip placement
   in the viewport's top-right corner, resize tracking, icon-only buttons, collapse when no button is visible
+- **In scope**: scroll path (`test_scroll_performance.py`): colour-swatch lines scanned once until the text
+  changes (swatches still added/removed), minimap per-line bar cache and batched painting
+- **In scope**: `editor/utils/toast_manager/toast_manager.py`, `editor/utils/notifications/` (`test_notification_theme.py`):
+  theme-derived toast/card colours, theme diagnostic severity colours, non-compounding error tint, theme switch,
+  toast sizing at its fixed width, hover pausing auto-dismiss
+- **In scope**: minimap toggle in the editor's quick-access strip (`test_minimap_quick_access.py`): no tab-corner
+  toggle, one click toggles every tab, buttons stay in sync, new tabs inherit the hidden state
 - **In scope**: `editor/analysis/diagnostic_store.py` — dirty/clean merge policy, live revision ordering
 - **In scope**: `editor/utils/git_control/status_service.py` — dirty-state scan requests (mocked boundary)
 - **Out of scope**: Visual syntax highlighting, minimap rendering, ghost-text folding, language providers

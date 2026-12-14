@@ -137,7 +137,7 @@ class TestHoverOnlyForCode:
     def test_diagnostics_still_show_inside_comments(
         self, qapp, qa_window, sample_tree, monkeypatch
     ):
-        """A diagnostic (e.g. a typo) inside a comment still gets its hover card."""
+        """A diagnostic (e.g. a typo) inside a comment still gets its error card, not the flyout."""
         from editor.Ironica.code_editor import CodeEditor
 
         monkeypatch.setattr(
@@ -145,7 +145,15 @@ class TestHoverOnlyForCode:
         )
         editor = _open(qapp, qa_window, sample_tree, "hover_probe.py", PY_SOURCE)
         provider = _StubProvider()
-        assert _hover(qapp, editor, monkeypatch, 5, "helper", provider)
+        controller = editor._hover_controller
+        controller.provider = provider
+        monkeypatch.setattr(controller, "_point_inside_editor", lambda _pos: True)
+        controller._target_line = 5
+        controller._target_col = editor.text(5).index("helper") + 1
+        controller._on_hover_timeout()
+        assert editor.error_message_visible()
+        assert editor.error_message_text() == "spelling: helpr"
+        assert not editor._hover_flyout.isVisible()
         assert provider.requests == []
 
 

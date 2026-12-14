@@ -34,8 +34,10 @@ CLOSE_POLL_MS = 200
 _TOOLTIP_ON = "Outdated-package highlights: on for this file (click to turn off)"
 _TOOLTIP_OFF = "Outdated-package highlights: off for this file (click to turn on)"
 
-_IMPORT_LINE = re.compile(r"^(\s*)import\s+(.+)$")
-_FROM_LINE = re.compile(r"^(\s*)from\s+([A-Za-z_][\w.]*)\s+import\b")
+_IMPORT_STATEMENT = re.compile(
+    r"^[ \t]*(?:from[ \t]+([A-Za-z_][\w.]*)[ \t]+import\b|import[ \t]+([^\r\n]+))",
+    re.MULTILINE,
+)
 _NAME = re.compile(r"[A-Za-z_][\w.]*")
 
 IMPORT_CACHE: dict[str, set[str]] = {}
@@ -69,28 +71,23 @@ def extract_imports(source: str) -> list[tuple[str, int, int, int]]:
         module name as written.
     """
     found: list[tuple[str, int, int, int]] = []
-    for line, text in enumerate(source.splitlines()):
-        match = _FROM_LINE.match(text)
-        if match:
-            name = match.group(2)
-            found.append((name.split(".")[0], line, match.start(2), match.end(2)))
+    line = 0
+    line_start = 0
+    for match in _IMPORT_STATEMENT.finditer(source):
+        line += source.count("\n", line_start, match.start())
+        line_start = source.rfind("\n", 0, match.start()) + 1
+        if match.group(1):
+            name = match.group(1)
+            start = match.start(1) - line_start
+            found.append((name.split(".")[0], line, start, start + len(name)))
             continue
-        match = _IMPORT_LINE.match(text)
-        if not match:
-            continue
-        offset = match.start(2)
+        offset = match.start(2) - line_start
         for part in match.group(2).split("#")[0].split(","):
             name_match = _NAME.search(part)
             if name_match:
+                name = name_match.group(0)
                 start = offset + name_match.start()
-                found.append(
-                    (
-                        name_match.group(0).split(".")[0],
-                        line,
-                        start,
-                        start + len(name_match.group(0)),
-                    )
-                )
+                found.append((name.split(".")[0], line, start, start + len(name)))
             offset += len(part) + 1
     return found
 
@@ -100,9 +97,14 @@ def file_key(file_path: Optional[str]) -> Optional[str]:
     return os.path.normcase(os.path.abspath(file_path)) if file_path else None
 
 
+_PIP_BY_DIR: dict[Optional[str], Optional[str]] = {}
+
+
 def find_pip(file_path: Optional[str]) -> Optional[str]:
     """
     Return the ``pip`` of the file's project virtualenv, else the ``pip`` on ``PATH``.
+
+    The lookup walks the folders above the file, so it is cached per folder.
 
     Args:
         file_path: Edited file.
@@ -113,14 +115,20 @@ def find_pip(file_path: Optional[str]) -> Optional[str]:
     from editor.Ironica.plugins.python.jedi_adapter import find_project_interpreter
 
     file_dir = os.path.dirname(os.path.abspath(file_path)) if file_path else None
+    if file_dir in _PIP_BY_DIR:
+        return _PIP_BY_DIR[file_dir]
+    pip = None
     interpreter = find_project_interpreter(file_dir, None)
     if interpreter:
         bin_dir = os.path.dirname(interpreter)
         for name in ("pip", "pip3", "pip.exe", "pip3.exe"):
             candidate = os.path.join(bin_dir, name)
             if os.path.isfile(candidate):
-                return candidate
-    return shutil.which("pip3") or shutil.which("pip")
+                pip = candidate
+                break
+    pip = pip or shutil.which("pip3") or shutil.which("pip")
+    _PIP_BY_DIR[file_dir] = pip
+    return pip
 
 
 class OutdatedCache(QObject):
@@ -138,6 +146,7 @@ class OutdatedCache(QObject):
         super().__init__()
         self._results: dict[str, tuple[float, dict[str, tuple[str, str, str]]]] = {}
         self._running: dict[str, QProcess] = {}
+        self._updated_at: dict[str, dict[str, float]] = {}
 
     def outdated(self, pip: str) -> Optional[dict[str, tuple[str, str, str]]]:
         """
@@ -155,14 +164,17 @@ class OutdatedCache(QObject):
             self.refresh(pip)
         return entry[1] if entry is not None else None
 
-    def set_result(self, pip: str, packages: list[dict]) -> None:
+    def set_result(self, pip: str, packages: list[dict], started_at: Optional[float] = None) -> None:
         """
         Store a parsed ``pip list --outdated --format=json`` result and notify the scanners.
 
         Args:
             pip: pip executable the result belongs to.
             packages: Entries with ``name``, ``version`` and ``latest_version``.
+            started_at: When the ``pip`` run began; packages updated after that are left out,
+                because the run still saw their old version.
         """
+        updated = self._updated_at.get(pip, {})
         result = {
             normalize(item["name"]): (
                 item["name"],
@@ -170,20 +182,45 @@ class OutdatedCache(QObject):
                 item["latest_version"],
             )
             for item in packages
-            if item.get("name") and item.get("version") and item.get("latest_version")
+            if item.get("name")
+            and item.get("version")
+            and item.get("latest_version")
+            and not (started_at is not None and updated.get(normalize(item["name"]), -1.0) >= started_at)
         }
         self._results[pip] = (time.monotonic(), result)
         self.refreshed.emit(pip)
 
-    def invalidate(self, pip: str) -> None:
-        """Forget *pip*'s result and fetch it again."""
-        self._results.pop(pip, None)
-        self.refresh(pip)
+    def mark_updated(self, pip: str, package: str) -> None:
+        """
+        Record that *package* was just upgraded: drop it from the cached result at once (so its
+        highlights go away immediately) and re-check the environment in the background.
 
-    def refresh(self, pip: str) -> None:
-        """Run ``pip list --outdated`` for *pip* unless a run is already in progress."""
+        Args:
+            pip: pip executable that ran the upgrade.
+            package: Upgraded package name.
+        """
+        key = normalize(package)
+        self._updated_at.setdefault(pip, {})[key] = time.monotonic()
+        entry = self._results.get(pip)
+        if entry is not None:
+            remaining = {name: info for name, info in entry[1].items() if name != key}
+            self._results[pip] = (entry[0], remaining)
+            self.refreshed.emit(pip)
+        self.refresh(pip, force=True)
+
+    def refresh(self, pip: str, force: bool = False) -> None:
+        """
+        Run ``pip list --outdated`` for *pip* unless a run is already in progress.
+
+        Args:
+            pip: pip executable.
+            force: Start another run after the one in progress, whose view may be outdated.
+        """
         if pip in self._running:
+            if force:
+                self._running[pip].setProperty("rerun", True)
             return
+        started_at = time.monotonic()
         process = QProcess(self)
         process.setProgram(pip)
         process.setArguments(["list", "--outdated", "--format=json", "--disable-pip-version-check"])
@@ -197,15 +234,22 @@ class OutdatedCache(QObject):
                 packages = json.loads(output.strip().splitlines()[-1]) if exit_code == 0 else []
             except (ValueError, IndexError):
                 packages = []
+            rerun = bool(process.property("rerun"))
             if exit_code != 0:
                 logger.debug("pip list --outdated failed (%s) for %s", exit_code, pip)
-            self.set_result(pip, packages)
+                if pip not in self._results:
+                    self.set_result(pip, [])
+            else:
+                self.set_result(pip, packages, started_at)
+            if rerun:
+                self.refresh(pip)
 
         def failed(_error) -> None:
             if process.state() == QProcess.ProcessState.NotRunning:
                 self._running.pop(pip, None)
                 process.deleteLater()
-                self.set_result(pip, [])
+                if pip not in self._results:
+                    self.set_result(pip, [])
 
         process.finished.connect(finished)
         process.errorOccurred.connect(failed)
@@ -213,6 +257,15 @@ class OutdatedCache(QObject):
 
 
 _CACHE: Optional[OutdatedCache] = None
+_ICON: Optional[QIcon] = None
+
+
+def _button_icon() -> QIcon:
+    """Return the quick-access button icon, loaded once per process."""
+    global _ICON
+    if _ICON is None:
+        _ICON = QIcon(resource_path(ICON_ASSET))
+    return _ICON
 
 
 def outdated_cache() -> OutdatedCache:
@@ -245,6 +298,7 @@ class PackageScanner(QObject):
         self._file_path = file_path
         self._pip: Optional[str] = None
         self._outdated: dict[str, tuple[str, str, str]] = {}
+        self._painted: list = []
         self._card = None
         self._card_span: Optional[tuple[int, int]] = None
         self._local_disabled = False
@@ -265,7 +319,7 @@ class PackageScanner(QObject):
         strip = editor.quick_access_widget()
         strip.add_button(
             QUICK_ACCESS_KEY,
-            QIcon(resource_path(ICON_ASSET)),
+            _button_icon(),
             _TOOLTIP_ON,
             on_clicked=self.set_enabled,
             checkable=True,
@@ -349,15 +403,30 @@ class PackageScanner(QObject):
         outdated = outdated_cache().outdated(self._pip)
         if outdated is None:
             return
-        self._clear()
-        indicator = self._editor.module_highlighter
+        wanted = []
         for name, line, start, end in imports:
             entry = outdated.get(normalize(name))
-            if entry is None or DISMISSED.get((key, normalize(name))) == entry[2]:
-                continue
-            self._editor.highlight_range(line, start, line, end, indicator)
-            self._outdated[name] = entry
+            if entry is not None and DISMISSED.get((key, normalize(name))) != entry[2]:
+                wanted.append((name, line, start, end, entry))
+        if wanted != self._painted or not self._highlights_intact(wanted):
+            self._clear()
+            indicator = self._editor.module_highlighter
+            for name, line, start, end, entry in wanted:
+                self._editor.highlight_range(line, start, line, end, indicator)
+                self._outdated[name] = entry
+            self._painted = wanted
         self.scan_finished.emit()
+
+    def _highlights_intact(self, wanted: list) -> bool:
+        """Return ``True`` when every wanted import still carries its highlight (an edit
+        that retypes a name drops the indicator even though the scan result is unchanged)."""
+        indicator = self._editor.module_highlighter
+        for _name, line, start, end, _entry in wanted:
+            position = self._editor.positionFromLineIndex(line, start)
+            span = self._editor.highlight_span_at(position, indicator)
+            if span is None or span[1] != self._editor.positionFromLineIndex(line, end):
+                return False
+        return True
 
     def outdated_imports(self) -> dict[str, tuple[str, str, str]]:
         """Return ``{import name: (package, installed, latest)}`` currently highlighted."""
@@ -366,6 +435,7 @@ class PackageScanner(QObject):
     def _clear(self) -> None:
         """Remove every outdated-import highlight."""
         self._outdated.clear()
+        self._painted = []
         self._editor.clear_all_highlights(self._editor.module_highlighter)
 
     # ------------------------------------------------------------------
@@ -448,6 +518,7 @@ class PackageScanner(QObject):
             self._card.update_requested.connect(self.update_package)
             self._card.dismiss_requested.connect(self.dismiss)
         self._card.set_theme_color(self._editor.palette().color(QPalette.ColorRole.Base))
+        self._card.set_accent(self._editor.module_highlight_color())
         self._card.set_update(*entry)
         self._card.adjustSize()
         self._editor._dismiss_hover_flyout(force=False)
@@ -525,10 +596,11 @@ class PackageScanner(QObject):
             process.deleteLater()
             if exit_code == 0:
                 _notify("success", "Package updated", f"{package} was updated.")
+                outdated_cache().mark_updated(pip, package)
             else:
                 tail = "\n".join(output.splitlines()[-6:]) or "pip did not report a reason."
                 _notify("error", "Package update failed", f"{package}: {tail}")
-            outdated_cache().invalidate(pip)
+                outdated_cache().refresh(pip, force=True)
 
         process.finished.connect(finished)
         _notify("info", "Updating package", f"Updating {package}…")

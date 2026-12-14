@@ -158,12 +158,17 @@ class TestDiagnosticsStayImmediate:
     """Diagnostic labels need no lookup and still show synchronously."""
 
     def test_diagnostic_label_shows_without_the_provider(self, qapp, hover, monkeypatch):
-        """A problem under the mouse is shown at once, without a worker round-trip."""
+        """A problem under the mouse opens the error card at once, never the flyout."""
         controller, provider, flyout, editor = hover
         monkeypatch.setattr(editor, "diagnostic_label_at", lambda _l, _c: "E1: bad")
+        cards = []
+        monkeypatch.setattr(
+            editor, "show_diagnostic_card", lambda *args: cards.append(args) or True
+        )
         _aim(controller, 1, 8)
 
         controller._on_hover_timeout()
 
-        assert flyout.shown == [("## Diagnostic", "E1: bad")]
+        assert cards == [(1, 8, "E1: bad")]
+        assert flyout.shown == []
         assert provider.calls == []
