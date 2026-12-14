@@ -44,6 +44,10 @@ IMPORT_CACHE: dict[str, set[str]] = {}
 DISABLED_FILES: set[str] = set()
 DISMISSED: dict[tuple[str, str], str] = {}
 
+_PROCESS_STOP_MS = 2000
+_PROCESSES: set[QProcess] = set()
+_QUIT_HOOK = {"installed": False, "quitting": False}
+
 
 def normalize(name: str) -> str:
     """
@@ -131,6 +135,81 @@ def find_pip(file_path: Optional[str]) -> Optional[str]:
     return pip
 
 
+def _track_process(process: QProcess) -> QProcess:
+    """
+    Register a pip process so :func:`stop_processes` can stop it before the app tears it down.
+
+    Args:
+        process: The process about to be started.
+
+    Returns:
+        *process*, for chaining.
+    """
+    _PROCESSES.add(process)
+    if not _QUIT_HOOK["installed"]:
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(stop_processes)
+            _QUIT_HOOK["installed"] = True
+    return process
+
+
+def _release_process(process: QProcess) -> None:
+    """
+    Forget a finished pip process and schedule its deletion.
+
+    Args:
+        process: A process whose run is over.
+    """
+    _PROCESSES.discard(process)
+    try:
+        process.deleteLater()
+    except RuntimeError:
+        pass
+
+
+def _read_output(process: QProcess, merged: bool = False) -> Optional[str]:
+    """
+    Read what *process* printed, or ``None`` when its C++ object is already gone.
+
+    Args:
+        process: The finished process.
+        merged: Read the merged channel instead of standard output only.
+
+    Returns:
+        The decoded output, or ``None`` when the process was destroyed.
+    """
+    try:
+        data = process.readAll() if merged else process.readAllStandardOutput()
+    except RuntimeError:
+        return None
+    return bytes(data).decode("utf-8", "replace")
+
+
+def stop_processes() -> None:
+    """
+    Stop every running pip process before the application tears them down (``aboutToQuit`` hook).
+
+    The callbacks are disconnected first so that killing a process never reaches code that reads it
+    or starts a new run.
+    """
+    _QUIT_HOOK["quitting"] = True
+    for process in list(_PROCESSES):
+        _PROCESSES.discard(process)
+        try:
+            for signal in (process.finished, process.errorOccurred):
+                try:
+                    signal.disconnect()
+                except TypeError:
+                    pass
+            if process.state() != QProcess.ProcessState.NotRunning:
+                process.kill()
+                if not process.waitForFinished(_PROCESS_STOP_MS):
+                    logger.warning("pip process %s did not stop in time", process.program())
+        except RuntimeError:
+            continue
+
+
 class OutdatedCache(QObject):
     """
     Process-wide cache of ``pip list --outdated`` results, one entry per pip executable.
@@ -216,25 +295,30 @@ class OutdatedCache(QObject):
             pip: pip executable.
             force: Start another run after the one in progress, whose view may be outdated.
         """
+        if _QUIT_HOOK["quitting"]:
+            return
         if pip in self._running:
             if force:
                 self._running[pip].setProperty("rerun", True)
             return
         started_at = time.monotonic()
-        process = QProcess(self)
+        process = _track_process(QProcess(self))
         process.setProgram(pip)
         process.setArguments(["list", "--outdated", "--format=json", "--disable-pip-version-check"])
         self._running[pip] = process
 
         def finished(exit_code: int, _status) -> None:
             self._running.pop(pip, None)
-            output = bytes(process.readAllStandardOutput()).decode("utf-8", "replace")
-            process.deleteLater()
+            output = _read_output(process)
+            if output is None:
+                _PROCESSES.discard(process)
+                return
+            rerun = bool(process.property("rerun"))
+            _release_process(process)
             try:
                 packages = json.loads(output.strip().splitlines()[-1]) if exit_code == 0 else []
             except (ValueError, IndexError):
                 packages = []
-            rerun = bool(process.property("rerun"))
             if exit_code != 0:
                 logger.debug("pip list --outdated failed (%s) for %s", exit_code, pip)
                 if pip not in self._results:
@@ -245,9 +329,15 @@ class OutdatedCache(QObject):
                 self.refresh(pip)
 
         def failed(_error) -> None:
-            if process.state() == QProcess.ProcessState.NotRunning:
+            try:
+                stopped = process.state() == QProcess.ProcessState.NotRunning
+            except RuntimeError:
                 self._running.pop(pip, None)
-                process.deleteLater()
+                _PROCESSES.discard(process)
+                return
+            if stopped:
+                self._running.pop(pip, None)
+                _release_process(process)
                 if pip not in self._results:
                     self.set_result(pip, [])
 
@@ -588,12 +678,16 @@ class PackageScanner(QObject):
         if not pip:
             _notify("error", "Package update failed", f"No pip found to update {package}.")
             return False
-        process = QProcess(QApplication.instance())
+        process = _track_process(QProcess(QApplication.instance()))
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
 
         def finished(exit_code: int, _status) -> None:
-            output = bytes(process.readAll()).decode("utf-8", "replace").strip()
-            process.deleteLater()
+            output = _read_output(process, merged=True)
+            if output is None:
+                _PROCESSES.discard(process)
+                return
+            output = output.strip()
+            _release_process(process)
             if exit_code == 0:
                 _notify("success", "Package updated", f"{package} was updated.")
                 outdated_cache().mark_updated(pip, package)
@@ -602,7 +696,13 @@ class PackageScanner(QObject):
                 _notify("error", "Package update failed", f"{package}: {tail}")
                 outdated_cache().refresh(pip, force=True)
 
+        def failed(error) -> None:
+            if error == QProcess.ProcessError.FailedToStart:
+                _release_process(process)
+                _notify("error", "Package update failed", f"{package}: pip could not be started.")
+
         process.finished.connect(finished)
+        process.errorOccurred.connect(failed)
         _notify("info", "Updating package", f"Updating {package}…")
         process.start(pip, ["install", "--upgrade", "--disable-pip-version-check", package])
         return True

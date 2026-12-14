@@ -8,6 +8,7 @@ dist/
 build/
 .vscode/
 .idea/
+crash.log
 
 editor/analysis/build
 config.json

@@ -45,7 +45,7 @@ class DreamStudioIconProvider(QFileIconProvider):
         "pyz": "pyc.png",
         "py": "python.png",
         "qss": "qss.png",
-        "sh": "bash.png",
+        "sh": "shell.png",
         "svg": "svg.png",
         "sql": "data.png",
         "ts": "typescript.png",
@@ -68,6 +68,8 @@ class DreamStudioIconProvider(QFileIconProvider):
         "cmakelists.txt": "make.png",
         "dockerfile": "docker.png",
         ".dockerignore": "docker.png",
+        "security": "security.png",
+        "readme": "readme.png",
     }
 
     _FOLDER_NAME_ICON = {

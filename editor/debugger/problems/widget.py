@@ -109,6 +109,9 @@ class ProblemsWidget(
         self._dirty_signal_editors: List = []
         self._setup_ui()
         self.clear()
+        app = QCoreApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.stop_scanning)
 
     def _setup_ui(self) -> None:
         """Build the header bar, the side tool strip and the tree | message split."""
@@ -418,6 +421,6 @@ class ProblemsWidget(
         self._tree.collapseAll()
 
     def closeEvent(self, event) -> None:
-        """Drain scanner workers before the widget is destroyed."""
+        """Drain scanner workers when the panel is closed as a top-level window."""
         self.stop_scanning()
         super().closeEvent(event)

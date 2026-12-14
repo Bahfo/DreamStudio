@@ -155,11 +155,23 @@ def index_python_files(
     known: Optional[dict] = None,
     seen: Optional[set] = None,
     project_root: Optional[str] = None,
+    cancelled: Optional[Callable[[], bool]] = None,
 ) -> tuple[List[tuple], int]:
     """List analyzable Python files under *root*, "major" files first.
 
     When *project_root* is given (or inferred from *root*), the walk is
     confined to that directory so vendored/third-party trees are skipped.
+
+    Args:
+        root: Directory to index.
+        known: ``path -> (mtime, size)`` stamps; unchanged files are omitted.
+        seen: Optional set filled with every visited Python path.
+        project_root: Directory that confines the walk.
+        cancelled: Polled once per directory; when it returns ``True`` the walk stops early and
+            the partial result is returned.
+
+    Returns:
+        ``([(path, mtime, size), ...], skipped_count)``.
     """
     entries: List[tuple] = []
     skipped = 0
@@ -169,6 +181,8 @@ def index_python_files(
     walk_root = project_root or root
     try:
         for dirpath, dirs, files in os.walk(walk_root, followlinks=False):
+            if cancelled is not None and cancelled():
+                break
             dirs[:] = [
                 directory
                 for directory in dirs

@@ -240,3 +240,51 @@
 - **Console**: `tests/reports/runs/20261213T212100Z-a31518a-dirty/console.log`
 - **Summary**: `tests/reports/runs/20261213T212100Z-a31518a-dirty/summary.json`
 
+## 20261214T215913Z-7696795-dirty
+
+- **Timestamp**: 2026-12-14T21:59:13Z
+- **Suites**: editor
+- **Git**: 7696795 (dirty)
+- **Duration**: 89s
+- **Verdict**: FAILED
+- **Passed**: 289 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261214T215913Z-7696795-dirty/report.md`
+- **Console**: `tests/reports/runs/20261214T215913Z-7696795-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261214T215913Z-7696795-dirty/summary.json`
+
+## 20261214T220042Z-7696795-dirty
+
+- **Timestamp**: 2026-12-14T22:00:42Z
+- **Suites**: python
+- **Git**: 7696795 (dirty)
+- **Duration**: 5s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 0 | **Failed**: 0 | **Errors**: 8 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261214T220042Z-7696795-dirty/report.md`
+- **Console**: `tests/reports/runs/20261214T220042Z-7696795-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261214T220042Z-7696795-dirty/summary.json`
+
+## 20261214T220056Z-7696795-dirty
+
+- **Timestamp**: 2026-12-14T22:00:56Z
+- **Suites**: gui_qa
+- **Git**: 7696795 (dirty)
+- **Duration**: 1770s
+- **Verdict**: FAILED
+- **Passed**: 758 | **Failed**: 11 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261214T220056Z-7696795-dirty/report.md`
+- **Console**: `tests/reports/runs/20261214T220056Z-7696795-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261214T220056Z-7696795-dirty/summary.json`
+
+## 20261214T223327Z-7696795-dirty
+
+- **Timestamp**: 2026-12-14T22:33:27Z
+- **Suites**: python
+- **Git**: 7696795 (dirty)
+- **Duration**: 3s
+- **Verdict**: INFRASTRUCTURE ERROR
+- **Passed**: 0 | **Failed**: 0 | **Errors**: 8 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261214T223327Z-7696795-dirty/report.md`
+- **Console**: `tests/reports/runs/20261214T223327Z-7696795-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261214T223327Z-7696795-dirty/summary.json`
+

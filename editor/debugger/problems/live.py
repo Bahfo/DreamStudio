@@ -9,7 +9,7 @@ from editor import *
 from editor.analysis.diagnostic_store import path_key
 from editor.debugger.problems.classify import _python_suffixes
 from editor.debugger.problems.constants import _LIVE_DEBOUNCE_MS
-from editor.debugger.problems.workers import _LiveParseThread
+from editor.debugger.problems.workers import _LiveParseThread, track_worker
 
 
 class ProblemsLiveMixin:
@@ -208,14 +208,16 @@ class ProblemsLiveMixin:
             revision = self._store.note_buffer_change(path)
             run_semantic = not self._semantic_busy
             self._semantic_busy = run_semantic
-            thread = _LiveParseThread(
-                path,
-                text,
-                self._live_gen,
-                self._scan_root,
-                revision,
-                semantic=run_semantic,
-                parent=self,
+            thread = track_worker(
+                _LiveParseThread(
+                    path,
+                    text,
+                    self._live_gen,
+                    self._scan_root,
+                    revision,
+                    semantic=run_semantic,
+                ),
+                self,
             )
             thread.live_done.connect(self._on_live_done)
             self._live_thread = thread

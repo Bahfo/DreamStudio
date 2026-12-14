@@ -15,7 +15,13 @@ from editor.debugger.problems.constants import (
     _LAZY_WATCH_INTERVAL_MS,
     _SCAN_DEBOUNCE_MS,
 )
-from editor.debugger.problems.workers import _BatchThread, _IndexThread, _WorkspaceProviderThread
+from editor.debugger.problems.workers import (
+    _BatchThread,
+    _IndexThread,
+    _WorkspaceProviderThread,
+    stop_workers,
+    track_worker,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,19 +70,13 @@ class ProblemsScanningMixin:
         self._schedule_batch(0)
 
     def stop_scanning(self) -> None:
-        """Stop every timer and drain worker threads (safe shutdown)."""
+        """Stop every timer, interrupt this panel's workers and wait until they finish."""
         self._stop_timers()
-        for thread in (
-            self._index_thread,
-            self._batch_thread,
-            self._live_thread,
-            self._provider_thread,
-        ):
-            try:
-                if thread is not None and thread.isRunning():
-                    thread.wait(2000)
-            except Exception:
-                pass
+        self._pending_index = None
+        stop_workers(self)
+        self._scan_busy = False
+        self._live_busy = False
+        self._semantic_busy = False
         if self._indexing_active:
             self._indexing_active = False
             self.indexing_finished.emit()
@@ -154,7 +154,7 @@ class ProblemsScanningMixin:
         self._pending_index = None
         self._index_incremental = bool(incremental)
         known = self._file_stamps if incremental else None
-        thread = _IndexThread(root, known, gen, parent=self)
+        thread = track_worker(_IndexThread(root, known, gen), self)
         thread.indexed.connect(self._on_indexed)
         self._index_thread = thread
         thread.start()
@@ -244,8 +244,8 @@ class ProblemsScanningMixin:
             self._queued_paths.discard(path)
         gen = self._scan_gen
         self._scan_busy = True
-        thread = _BatchThread(
-            [path for path, _m, _s in batch], gen, self._scan_root, parent=self
+        thread = track_worker(
+            _BatchThread([path for path, _m, _s in batch], gen, self._scan_root), self
         )
         thread.batch_done.connect(self._on_batch_done)
         self._batch_thread = thread
@@ -349,7 +349,7 @@ class ProblemsScanningMixin:
                 return
         except RuntimeError:
             pass
-        thread = _WorkspaceProviderThread(root, self._scan_gen, parent=self)
+        thread = track_worker(_WorkspaceProviderThread(root, self._scan_gen), self)
         thread.provider_done.connect(self._on_provider_done)
         self._provider_thread = thread
         self._provider_gen = self._scan_gen
