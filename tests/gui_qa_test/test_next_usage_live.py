@@ -65,13 +65,13 @@ class TestNextUsageLive:
         editor = _editor_with(qapp, window, Path(sample_tree) / "main.py", "single = 1\n")
         editor.setCursorPosition(0, 2)
         manager = get_notification_manager()
-        before = len(manager.get_all_notifications())
+        seen = {id(note) for note in manager.get_all_notifications()}
 
         window.set_goto_next_usage()
         pump(qapp, 50)
 
         assert editor.getCursorPosition() == (0, 2)
         assert not editor.hasSelectedText()
-        notes = manager.get_all_notifications()[before:]
-        assert any(note.title == "Go to Next Usage" for note in notes)
+        new = [n for n in manager.get_all_notifications() if id(n) not in seen]
+        assert any(note.title == "Go to Next Usage" for note in new)
         assert_alive(qapp, window)

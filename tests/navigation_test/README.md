@@ -5,16 +5,18 @@ Tests for code navigation: EditorAPI delegation, the CodeEditor go-to-definition
 
 ## Latest Run
 
-- **Run ID**: 20261215T211706Z-50de6ed-dirty
-- **Timestamp**: 2026-12-15T21:17:06Z
+- **Run ID**: 20261215T214727Z-caf04b5-dirty
+- **Timestamp**: 2026-12-15T21:47:27Z
 - **Verdict**: PASSED
-- **Passed**: 39 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261215T211706Z-50de6ed-dirty/report.md)
+- **Passed**: 46 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- [Report](../reports/runs/20261215T214727Z-caf04b5-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261215T214727Z-caf04b5-dirty | 2026-12-15T21:47:27Z | PASSED | 46 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261215T214727Z-caf04b5-dirty/report.md) |
+| 20261215T212849Z-caf04b5-dirty | 2026-12-15T21:28:49Z | PASSED | 39 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261215T212849Z-caf04b5-dirty/report.md) |
 | 20261215T211706Z-50de6ed-dirty | 2026-12-15T21:17:06Z | PASSED | 39 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261215T211706Z-50de6ed-dirty/report.md) |
 | 20261215T205658Z-50de6ed-dirty | 2026-12-15T20:56:58Z | PASSED | 39 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261215T205658Z-50de6ed-dirty/report.md) |
 | 20261215T173246Z-dfe222d-dirty | 2026-12-15T17:32:46Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261215T173246Z-dfe222d-dirty/report.md) |

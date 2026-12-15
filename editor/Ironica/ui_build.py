@@ -159,6 +159,3 @@ class UtilsContainer(QWidget):
         splitter = workspace._main_vertical_splitter
         self.setVisible(False)
         splitter.setSizes([1, 0])
-
-    def _hide_problems_widget(self) -> None:
-        pass

@@ -8,6 +8,8 @@ from editor.widgets.QOptionsMenu import ToolbarMenuButton
 from editor.widgets.QToolButton import ToolbarButton
 from editor.widgets.QSeparator import Separator
 
+logger = logging.getLogger(__name__)
+
 
 class OptionsMenu(QFrame):
     BAR_POLICIES = {
@@ -59,11 +61,33 @@ class OptionsMenu(QFrame):
 
         if json_file and os.path.exists(json_file):
             self._build_bar(json_file)
+        else:
+            self._report_missing_config(json_file)
         self._build_overflow_button()
-        # TODO: Add a guard method of json is not found
 
         self.debug_frame = DebugControlFrame(self.master)
         self.debug_frame.hide()
+
+    def _report_missing_config(self, json_file) -> None:
+        """Log and notify that the bar's JSON layout is missing, so the empty bar is explained.
+
+        Args:
+            json_file: Configured path, or None when no layout was given.
+        """
+        detail = f"'{json_file}' was not found" if json_file else "no layout file was given"
+        logger.warning("Options bar (%s): %s; showing an empty bar.", self.bar_type, detail)
+        try:
+            from editor.utils.notifications.notification_manager import (
+                get_notification_manager,
+            )
+
+            get_notification_manager().add_warning(
+                "Toolbar Layout Missing",
+                f"The {self.bar_type} toolbar is empty because {detail}.",
+                "Options Bar",
+            )
+        except Exception:
+            logger.debug("Could not report the missing options bar layout", exc_info=True)
 
     def _validate_config(self, menu_data: list) -> None:
         """Validates the entire JSON structure against the selected bar_type

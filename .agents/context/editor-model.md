@@ -254,7 +254,7 @@ class EditorAPI:
 | Folding | `expand_current`, `expand_all`, `collapse_current`, `smart_collapse`, `collapse_includes` |
 | File | `load_file`, `save`, `set_language` |
 
-`goto_usage` selects the next whole-word, case-sensitive occurrence of the identifier under the cursor in the same buffer (wrapping); `goto_reference` / `find_usages` ask the provider for references; `goto_implementation_file` opens the provider's companion file (`get_alternate_file`, resolved off the GUI thread by `editor/Ironica/utils/alternate_file.py`); `set_language` applies a registered language via `CodeEditor.apply_visual_language`.
+`goto_usage` selects the next whole-word, case-sensitive occurrence of the identifier under the cursor in the same buffer (wrapping); `goto_reference` / `find_usages` ask the provider for references (all four navigation commands go through `CodeEditor._execute_navigation`; an empty result raises a warning naming the symbol, sourced from the buffer's language); `goto_implementation_file` opens the provider's companion file (`get_alternate_file`, resolved off the GUI thread by `editor/Ironica/utils/alternate_file.py`); `set_language` applies a registered language via `CodeEditor.apply_visual_language`.
 
 **Rule:** menu commands call `EditorAPI`, never `CodeEditor` directly. `CodeEditor` is the widget; `EditorAPI` is the contract.
 

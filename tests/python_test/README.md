@@ -5,16 +5,18 @@ Comprehensive coverage for the Python language plugin: domain models, interfaces
 
 ## Latest Run
 
-- **Run ID**: 20261215T173243Z-dfe222d-dirty
-- **Timestamp**: 2026-12-15T17:32:43Z
+- **Run ID**: 20261215T214752Z-caf04b5-dirty
+- **Timestamp**: 2026-12-15T21:47:52Z
 - **Verdict**: INFRASTRUCTURE ERROR
 - **Passed**: 0 | **Failed**: 0 | **Errors**: 8 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261215T173243Z-dfe222d-dirty/report.md)
+- [Report](../reports/runs/20261215T214752Z-caf04b5-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261215T214752Z-caf04b5-dirty | 2026-12-15T21:47:52Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261215T214752Z-caf04b5-dirty/report.md) |
+| 20261215T212905Z-caf04b5-dirty | 2026-12-15T21:29:05Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261215T212905Z-caf04b5-dirty/report.md) |
 | 20261215T173243Z-dfe222d-dirty | 2026-12-15T17:32:43Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261215T173243Z-dfe222d-dirty/report.md) |
 | 20261214T223327Z-7696795-dirty | 2026-12-14T22:33:27Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261214T223327Z-7696795-dirty/report.md) |
 | 20261214T220042Z-7696795-dirty | 2026-12-14T22:00:42Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261214T220042Z-7696795-dirty/report.md) |

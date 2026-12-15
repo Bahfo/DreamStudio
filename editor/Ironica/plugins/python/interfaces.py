@@ -38,3 +38,10 @@ class IJediAdapter(ABC):
         Optional: adapters that do not implement it provide no signature help.
         """
         return None
+
+    def get_references(self, context: PythonContext) -> List[DefinitionLocation]:
+        """Return every reference to the symbol at the cursor, its definition included.
+
+        Optional: adapters that do not implement it provide no references.
+        """
+        return []

@@ -144,7 +144,7 @@ class TestMenusShowCatalogueKeys:
         menu = RightClickMenu(editor)
         assert menu._actions["go_to_implementation"].shortcut() == QKeySequence("Ctrl+F12")
         assert menu._actions["find_and_replace"].shortcut() == QKeySequence("Ctrl+H")
-        assert menu._actions["go_to_usage"].shortcut().isEmpty()
+        assert menu._actions["go_to_usage"].shortcut() == QKeySequence("Ctrl+Alt+U")
         menu.deleteLater()
 
 

@@ -23,6 +23,9 @@ from .interfaces import IJediAdapter
 
 logger = logging.getLogger("DreamStudio.PythonSupport.JediAdapter")
 
+#: Upper bound on returned references, so a ubiquitous name cannot flood the picker.
+_MAX_REFERENCES = 500
+
 
 _OPENERS = {"(": ")", "[": "]", "{": "}"}
 
@@ -408,6 +411,59 @@ class JediAdapter(IJediAdapter):
         except Exception as e:
             logger.error("Jedi goto definition trace failed: %s", str(e), exc_info=True)
             return None
+
+    @_serialized
+    def get_references(self, context: PythonContext) -> List[DefinitionLocation]:
+        """Return every usage of the symbol at the cursor across the project.
+
+        Builtins and stdlib stubs are excluded, duplicates are dropped, and the list is ordered
+        with the current file first, then by path and position. At most ``_MAX_REFERENCES``
+        results are returned.
+
+        Args:
+            context: Buffer snapshot with a 1-based line and 0-based column.
+
+        Returns:
+            The references as 1-based-line locations; empty when the cursor is not on a name.
+        """
+        script = self._get_script(context)
+        if not script:
+            return []
+        try:
+            names = script.get_references(
+                line=context.line, column=context.column, include_builtins=False
+            )
+        except Exception as exc:
+            logger.warning("Jedi references failed: %s", exc)
+            return []
+
+        current = os.path.abspath(context.file_path) if context.file_path else None
+        seen: set = set()
+        locations: List[DefinitionLocation] = []
+        for name in names:
+            module_path = str(name.module_path) if name.module_path else current
+            if not module_path or name.line is None:
+                continue
+            key = (module_path, name.line, name.column)
+            if key in seen:
+                continue
+            seen.add(key)
+            try:
+                context_line = name.get_line_code().strip()
+            except Exception:
+                context_line = None
+            locations.append(
+                DefinitionLocation(
+                    file_path=module_path,
+                    line=int(name.line),
+                    column=int(name.column or 0),
+                    context_line=context_line,
+                )
+            )
+        locations.sort(
+            key=lambda loc: (loc.file_path != current, loc.file_path, loc.line, loc.column)
+        )
+        return locations[:_MAX_REFERENCES]
 
     @_serialized
     def get_signatures(self, context: PythonContext):

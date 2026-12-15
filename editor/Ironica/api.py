@@ -8,6 +8,12 @@ import re
 from editor import *
 
 from editor.Ironica.utils.folding import FoldRegion, FoldManager
+from editor.utils.shortcuts.editor_commands import (
+    add_line_comment,
+    indent_lines,
+    outdent_lines,
+    remove_line_comment,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,24 +64,22 @@ class EditorAPI:
             self._editor.removeSelectedText()
 
     def duplicate_line(self) -> None:
-        """Duplicate the line containing the cursor."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
+        """Duplicate the cursor line below itself and move the cursor onto the copy.
+
+        Scintilla copies the line with the document's own end-of-line characters, so the last
+        line and CRLF files are handled correctly.
+        """
+        if not _editable(self._editor):
             return
-        line, _ = self._editor.getCursorPosition()
-        text = self._editor.text(line)
-        self._editor.insertAt(f"{text}\n", line + 1, 0)
+        line, col = self._editor.getCursorPosition()
+        self._editor.SendScintilla(QsciScintilla.SCI_LINEDUPLICATE)
+        self._editor.setCursorPosition(line + 1, col)
 
     def duplicate_selection(self) -> None:
-        """Duplicate the current selection on the line below it."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
+        """Insert a copy of the selection directly after it; the original stays selected."""
+        if not _editable(self._editor) or not self._editor.hasSelectedText():
             return
-        if not self._editor.hasSelectedText():
-            return
-        text = self._editor.selectedText()
-        _, _, line_to, _ = self._editor.getSelection()
-        self._editor.beginUndoAction()
-        self._editor.insertAt(text + "\n", line_to + 1, 0)
-        self._editor.endUndoAction()
+        self._editor.SendScintilla(QsciScintilla.SCI_SELECTIONDUPLICATE)
 
     def select_all(self) -> None:
         """Select all text in the editor."""
@@ -93,14 +97,23 @@ class EditorAPI:
         self._editor.setSelection(line, 0, line, len(line_text))
 
     def expand_selection(self) -> None:
-        """Expand the selection to the surrounding word boundaries."""
-        line, col = self._editor.getCursorPosition()
-        line_text = self._editor.text(line)
-        start = line_text.rfind(" ", 0, col) + 1
-        end = line_text.find(" ", col)
-        if end == -1:
-            end = len(line_text)
-        self._editor.setSelection(line, start, line, end)
+        """Grow the selection one syntactic step on the cursor line.
+
+        The steps are: identifier, dotted name, a string's or bracket's contents, the string or
+        bracket itself, the call or subscript it belongs to (repeating outwards), the line's code
+        without indentation, the whole line. A selection spanning several lines is left unchanged.
+        """
+        if self._editor.hasSelectedText():
+            line, start, line_to, end = self._editor.getSelection()
+            if line != line_to:
+                return
+        else:
+            line, start = self._editor.getCursorPosition()
+            end = start
+        text = self._editor.text(line).rstrip("\r\n")
+        grown = _expand_range(text, start, end)
+        if grown is not None:
+            self._editor.setSelection(line, grown[0], line, grown[1])
 
     def move_up(self) -> None:
         """Move the cursor one line up, preserving column."""
@@ -236,95 +249,63 @@ class EditorAPI:
             self._editor.redo()
 
     def indent(self) -> None:
-        """Indent the selection or insert a tab of spaces."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return
-        if self._editor.hasSelectedText():
-            self._editor.SendScintilla(QsciScintilla.SCI_TAB)
-        else:
-            line, col = self._editor.getCursorPosition()
-            self._editor.insert("    ")
-            self._editor.setCursorPosition(line, col + 4)
+        """Indent the selected lines, or the cursor line, by one level.
+
+        The indentation width and tabs-versus-spaces follow the editor's settings.
+        """
+        indent_lines(self._editor)
 
     def unindent(self) -> None:
-        """Unindent the current selection."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return
-        if self._editor.hasSelectedText():
-            self._editor.SendScintilla(QsciScintilla.SCI_BACKTAB)
+        """Outdent the selected lines, or the cursor line, by one level."""
+        outdent_lines(self._editor)
 
     def comment(self) -> None:
-        """Comment out every selected line with a ``#`` prefix."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return
-        if not self._editor.hasSelectedText():
-            return
-        self._editor.beginUndoAction()
-        line_from, _, line_to, _ = self._editor.getSelection()
-        for i in range(line_from, line_to + 1):
-            self._editor.insertAt("# ", i, 0)
-        self._editor.endUndoAction()
+        """Comment the selected lines (or the cursor line) with the language's markers."""
+        add_line_comment(self._editor)
 
     def uncomment(self) -> None:
-        """Remove a leading ``# `` from every selected line."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return
-        if not self._editor.hasSelectedText():
-            return
-        self._editor.beginUndoAction()
-        line_from, _, line_to, _ = self._editor.getSelection()
-        for i in range(line_from, line_to + 1):
-            text = self._editor.text(i)
-            if text.lstrip().startswith("# "):
-                indent = len(text) - len(text.lstrip())
-                self._editor.setSelection(i, indent, i, indent + 2)
-                self._editor.removeSelectedText()
-        self._editor.endUndoAction()
+        """Uncomment the selected lines (or the cursor line) using the language's markers."""
+        remove_line_comment(self._editor)
 
     def comment_line(self) -> None:
-        """Comment out the line under the cursor (no selection required)."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return
-        line, _ = self._editor.getCursorPosition()
-        line_text = self._editor.text(line)
-        length = len(line_text.rstrip("\n"))
-        self._editor.beginUndoAction()
-        self._editor.setSelection(line, 0, line, length)
-        self._editor.insertAt("# ", line, 0)
-        self._editor.endUndoAction()
-        self._editor.setCursorPosition(line, length + 2)
+        """Comment the cursor line with the language's markers, keeping the cursor column."""
+        self._on_cursor_line(add_line_comment)
 
     def uncomment_line(self) -> None:
-        """Remove a leading ``# `` from the line under the cursor."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return
-        line, _ = self._editor.getCursorPosition()
-        line_text = self._editor.text(line)
-        stripped = line_text.lstrip()
-        if not stripped.startswith("# "):
-            return
-        indent = len(line_text) - len(stripped)
-        self._editor.beginUndoAction()
-        self._editor.setSelection(line, indent, line, indent + 2)
-        self._editor.removeSelectedText()
-        self._editor.endUndoAction()
-        self._editor.setCursorPosition(line, max(0, len(stripped) - 2))
+        """Uncomment the cursor line using the language's markers."""
+        self._on_cursor_line(remove_line_comment)
+
+    def _on_cursor_line(self, command) -> None:
+        """Run a line *command* on the cursor line only, ignoring any selection.
+
+        Args:
+            command: An ``editor_commands`` function taking the editor.
+        """
+        if self._editor.hasSelectedText():
+            line, col = self._editor.getCursorPosition()
+            self._editor.setCursorPosition(line, col)
+        command(self._editor)
 
     def uppercase(self) -> None:
-        """Convert the selection to upper case."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return
-        if self._editor.hasSelectedText():
-            text = self._editor.selectedText()
-            self._editor.replaceSelectedText(text.upper())
+        """Convert the selection to upper case, keeping it selected."""
+        self._transform_selection(str.upper)
 
     def lowercase(self) -> None:
-        """Convert the selection to lower case."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
+        """Convert the selection to lower case, keeping it selected."""
+        self._transform_selection(str.lower)
+
+    def _transform_selection(self, transform) -> None:
+        """Replace the selection with ``transform(selection)`` and reselect the result.
+
+        Args:
+            transform: Text transformation; the result may differ in length (``ß`` -> ``SS``).
+        """
+        if not _editable(self._editor) or not self._editor.hasSelectedText():
             return
-        if self._editor.hasSelectedText():
-            text = self._editor.selectedText()
-            self._editor.replaceSelectedText(text.lower())
+        line_from, index_from, _line_to, _index_to = self._editor.getSelection()
+        self._editor.replaceSelectedText(transform(self._editor.selectedText()))
+        line_end, index_end = self._editor.getCursorPosition()
+        self._editor.setSelection(line_from, index_from, line_end, index_end)
 
     def load_file(self, file_path: str) -> None:
         """Load a file into the editor."""
@@ -379,58 +360,102 @@ class EditorAPI:
         if self._editor.current_file_path:
             self._editor.load_from_file(self._editor.current_file_path)
 
-    def find(self, text: str) -> bool:
-        """Find the first occurrence of *text* from the current position."""
+    def find(self, text: str, case_sensitive: bool = True, whole_word: bool = False) -> bool:
+        """Select the next occurrence of *text* after the cursor, without wrapping.
+
+        Args:
+            text: Literal text to find.
+            case_sensitive: Whether letter case must match.
+            whole_word: Whether the match must be a whole word.
+
+        Returns:
+            Whether an occurrence was found and selected.
+        """
         if not text:
             return False
-        return self._editor.findFirst(text, False, False, False, False)
+        return self._editor.findFirst(text, False, case_sensitive, whole_word, False)
 
-    def replace(self, find_text: str, replace_text: str) -> bool:
-        """Find and replace the first occurrence of *find_text*."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return False
-        if not find_text:
-            return False
-        found = self._editor.findFirst(find_text, False, False, False, False)
-        if found:
-            self._editor.replace(replace_text)
-            return True
-        return False
+    def replace(
+        self,
+        find_text: str,
+        replace_text: str,
+        case_sensitive: bool = True,
+        whole_word: bool = False,
+    ) -> bool:
+        """Replace the next occurrence of *find_text* after the cursor.
 
-    def replace_all(self, find_text: str, replace_text: str) -> int:
-        """Replace every occurrence of *find_text* with *replace_text*."""
-        if getattr(self._editor, "isReadOnly", lambda: False)():
-            return 0
-        if not find_text:
-            return 0
-        if find_text == replace_text:
+        Args:
+            find_text: Literal text to find.
+            replace_text: Replacement text.
+            case_sensitive: Whether letter case must match.
+            whole_word: Whether the match must be a whole word.
+
+        Returns:
+            Whether an occurrence was replaced.
+        """
+        if not _editable(self._editor) or not find_text:
+            return False
+        if not self._editor.findFirst(find_text, False, case_sensitive, whole_word, False):
+            return False
+        self._editor.replace(replace_text)
+        return True
+
+    def replace_all(
+        self,
+        find_text: str,
+        replace_text: str,
+        case_sensitive: bool = True,
+        whole_word: bool = False,
+    ) -> int:
+        """Replace every occurrence of *find_text* as a single undo step.
+
+        The search runs once from the top of the buffer, so a replacement that contains the
+        search text is never matched again.
+
+        Args:
+            find_text: Literal text to find.
+            replace_text: Replacement text.
+            case_sensitive: Whether letter case must match.
+            whole_word: Whether matches must be whole words.
+
+        Returns:
+            The number of replacements made.
+        """
+        if not _editable(self._editor) or not find_text or find_text == replace_text:
             return 0
 
         count = 0
-        safety_limit = max(self._editor.lines() * 2000, 50000)
-        self._editor.setCursorPosition(0, 0)
-
-        while count < safety_limit:
-            if not self._editor.findFirst(find_text, False, False, False, False):
-                break
-            match_pos = self._editor.SendScintilla(QsciScintilla.SCI_GETCURRENTPOS)
-            self._editor.replace(replace_text)
-            count += 1
-            after_pos = self._editor.SendScintilla(QsciScintilla.SCI_GETCURRENTPOS)
-            if after_pos <= match_pos:
-                self._editor.SendScintilla(QsciScintilla.SCI_CHARRIGHT)
-
-        if count >= safety_limit:
-            logger.warning(
-                "replace_all: safety limit (%d) reached for find_text=%r",
-                safety_limit,
-                find_text,
+        line, index = self._editor.getCursorPosition()
+        self._editor.beginUndoAction()
+        try:
+            found = self._editor.findFirst(
+                find_text, False, case_sensitive, whole_word, False, True, 0, 0, False
             )
+            while found:
+                self._editor.replace(replace_text)
+                count += 1
+                found = self._editor.findNext()
+        finally:
+            self._editor.endUndoAction()
+        if count == 0:
+            self._editor.setCursorPosition(line, index)
         return count
 
-    def show_find_widget(self) -> None:
-        """Placeholder for future find-widget integration."""
-        pass
+    def show_find_widget(self) -> bool:
+        """Open the window's Find/Replace panel, seeded with a single-line selection.
+
+        Returns:
+            Whether the panel was shown (False when the editor is not in a DreamStudio window).
+        """
+        ensure = getattr(self._editor.window(), "_ensure_search_widget", None)
+        if ensure is None:
+            return False
+        panel = ensure()
+        selected = self._editor.selectedText() if self._editor.hasSelectedText() else ""
+        if selected and "\n" not in selected and "\r" not in selected:
+            panel.search_input.setText(selected)
+        panel._show()
+        return True
 
     def zoom_in(self) -> None:
         """Increase the editor zoom level."""
@@ -631,3 +656,88 @@ def _identifier_at(text: str, col: int) -> Optional[tuple[str, int]]:
                 return None
             return match.group(), match.start()
     return None
+
+
+def _editable(editor) -> bool:
+    """Return whether *editor* accepts edits.
+
+    Args:
+        editor: The wrapped editor widget.
+
+    Returns:
+        False for read-only editors.
+    """
+    return not getattr(editor, "isReadOnly", lambda: False)()
+
+
+_OPENERS = {"(": ")", "[": "]", "{": "}"}
+_QUOTES = "\"'`"
+
+
+def _pair_ranges(text: str) -> list[tuple[int, int]]:
+    """Return the ``(start, end)`` spans of every quoted string and bracket pair on a line.
+
+    Each span runs from the opening character to just past the closing one. Brackets inside
+    strings are ignored, and unbalanced characters produce no span.
+
+    Args:
+        text: One line of source.
+
+    Returns:
+        The spans, in no particular order.
+    """
+    spans: list[tuple[int, int]] = []
+    stack: list[tuple[str, int]] = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char in _QUOTES:
+            close = index + 1
+            while close < len(text) and text[close] != char:
+                close += 2 if text[close] == "\\" else 1
+            if close < len(text):
+                spans.append((index, close + 1))
+                index = close + 1
+            else:
+                index += 1
+            continue
+        if char in _OPENERS:
+            stack.append((char, index))
+        elif char in _OPENERS.values():
+            if stack and _OPENERS[stack[-1][0]] == char:
+                spans.append((stack.pop()[1], index + 1))
+            else:
+                stack.clear()
+        index += 1
+    return spans
+
+
+def _expand_range(text: str, start: int, end: int) -> Optional[tuple[int, int]]:
+    """Return the smallest syntactic range on *text* that strictly contains ``[start, end)``.
+
+    Args:
+        text: The line without its end-of-line characters.
+        start: Selection start column.
+        end: Selection end column (equal to *start* for a bare cursor).
+
+    Returns:
+        The grown ``(start, end)``, or None when the whole line is already selected.
+    """
+    candidates: list[tuple[int, int]] = []
+    for pattern in (r"\w+", r"\w+(?:\.\w+)+"):
+        candidates += [match.span() for match in re.finditer(pattern, text)]
+    for open_at, close_at in _pair_ranges(text):
+        candidates += [(open_at + 1, close_at - 1), (open_at, close_at)]
+        callee = re.search(r"\w+(?:\.\w+)*$", text[:open_at])
+        if callee is not None and text[open_at] in _OPENERS:
+            candidates.append((callee.start(), close_at))
+    indent = len(text) - len(text.lstrip())
+    candidates += [(indent, len(text.rstrip())), (0, len(text))]
+
+    best = None
+    for low, high in candidates:
+        contains = low <= start and end <= high
+        larger = (high - low) > (end - start)
+        if contains and larger and (best is None or high - low < best[1] - best[0]):
+            best = (low, high)
+    return best

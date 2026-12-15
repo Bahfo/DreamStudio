@@ -299,7 +299,9 @@ solution_start_window.prompt_cancelled ─▶ QEventLoop.quit
 | Terminal PTY reads | `PtyReader` (`terminal/Emulator/emulator.py:277`) | daemon thread → Qt signal |
 | Git status scan | `_ScanWorker` (`git_control/status_service.py:26`) | worker |
 | Source-control changed-file reload | `_ChangedFilesWorker` (`git_control/source_control.py:15`) | daemon thread → queued panel signal |
-| **C++ navigation (go-to-definition, references)** | **synchronous clang parse** | **GUI thread (blocking)** |
+| C++ navigation (definition, declaration, implementation, references) | `NavigationManager` (`plugins/cpp/navigation/service.py`) | `DreamStudio-CppNavigation` thread → `navigation_ready` |
+| References for providers without a navigation manager (Python/Jedi) | `CodeEditor._navigate_in_background` (`code_editor.py`) | daemon thread per request → `_navigation_resolved` (newest request wins) |
+| Python definition / declaration / implementation | `CodeEditor._execute_navigation` | GUI thread (Jedi `goto`, cached) |
 
 ---
 

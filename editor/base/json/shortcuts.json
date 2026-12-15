@@ -493,7 +493,7 @@
       "action": "set_find_usages",
       "requires": ["provider"],
       "menu_actions": ["set_find_usages"],
-      "context_menu": ["find_references"]
+      "context_menu": ["find_references", "find_usages"]
     },
     {
       "id": "navigation.nextUsage",
@@ -505,7 +505,8 @@
       "target": "window",
       "action": "set_goto_next_usage",
       "requires": ["editor"],
-      "menu_actions": ["set_goto_next_usage"]
+      "menu_actions": ["set_goto_next_usage"],
+      "context_menu": ["go_to_usage"]
     },
     {
       "id": "navigation.goToSymbol",

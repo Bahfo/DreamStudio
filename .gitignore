@@ -9,6 +9,7 @@ build/
 .vscode/
 .idea/
 crash.log
+ide.log
 
 editor/analysis/build
 config.json

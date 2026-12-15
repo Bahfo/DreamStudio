@@ -1,6 +1,7 @@
 from editor import *
 from editor.utils.shortcuts.manager import apply_action_shortcut
 from editor.utils.shortcuts.registry import get_shortcut_registry
+from editor.utils.shortcuts.editor_commands import add_line_comment, remove_line_comment
 
 class RightClickMenu(QMenu):
     """A custom menu dedicated for Ironica with right-aligned shortcuts and custom width."""
@@ -151,21 +152,21 @@ class RightClickMenu(QMenu):
         can_undo = editor.isUndoAvailable()
         can_redo = editor.isRedoAvailable()
         has_clipboard = bool(QApplication.clipboard().text())
-        has_provider = editor.current_provider is not None
-        has_nav_provider = has_provider and (
-            hasattr(editor.current_provider, "get_definition_location") or
-            hasattr(editor.current_provider, "get_declaration_location") or
-            hasattr(editor.current_provider, "get_implementation_location") or
-            hasattr(editor.current_provider, "get_references")
-        )
+        provider = editor.current_provider
+        has_provider = provider is not None
+
+        def supports(capability: str) -> bool:
+            """Return whether the provider declares *capability* (as the menu bar checks)."""
+            return has_provider and bool(getattr(provider, capability, lambda: False)())
+
         has_file = bool(editor.current_file_path)
         has_folds = hasattr(editor, "_fold_manager") and editor._fold_manager is not None
         is_readonly = editor.isReadOnly() if hasattr(editor, "isReadOnly") else False
 
-        self._set_enabled("go_to_definition", has_nav_provider)
-        self._set_enabled("go_to_declaration", has_nav_provider)
-        self._set_enabled("go_to_implementation", has_nav_provider)
-        self._set_enabled("find_references", has_nav_provider)
+        self._set_enabled("go_to_definition", has_provider)
+        self._set_enabled("go_to_declaration", supports("supports_declaration"))
+        self._set_enabled("go_to_implementation", supports("supports_implementation"))
+        self._set_enabled("find_references", supports("supports_references"))
         self._set_enabled("undo", can_undo and not is_readonly)
         self._set_enabled("redo", can_redo and not is_readonly)
         self._set_enabled("cut", has_selection and not is_readonly)
@@ -178,11 +179,11 @@ class RightClickMenu(QMenu):
         self._set_enabled("collapse_all_folds", has_folds)
         self._set_enabled("expand_current_fold", has_folds)
         self._set_enabled("collapse_current_fold", has_folds)
-        self._set_enabled("comment", has_selection and not is_readonly)
-        self._set_enabled("uncomment", has_selection and not is_readonly)
+        self._set_enabled("comment", not is_readonly)
+        self._set_enabled("uncomment", not is_readonly)
         self._set_enabled("format_code", not is_readonly)
-        self._set_enabled("go_to_usage", False)
-        self._set_enabled("find_usages", False)
+        self._set_enabled("go_to_usage", bool(editor.text().strip()))
+        self._set_enabled("find_usages", supports("supports_references"))
         self._set_enabled("add_file_to_chat", False)
         self._set_enabled("ask_ai", False)
         for submenu in self._submenus.values():
@@ -218,7 +219,21 @@ class RightClickMenu(QMenu):
             editor.execute_find_references()
 
     def go_to_usage(self):
-        pass
+        """Select the next usage of the identifier under the cursor in this file."""
+        editor = self._editor()
+        if editor is None:
+            return
+        from editor.Ironica.api import EditorAPI
+
+        if EditorAPI(editor).goto_usage():
+            return
+        from editor.utils.notifications.notification_manager import get_notification_manager
+
+        get_notification_manager().add_info(
+            "Go to Usage",
+            "The cursor is not on an identifier that is used elsewhere in this file.",
+            "Editor",
+        )
 
 
     def undo_action(self):
@@ -274,7 +289,10 @@ class RightClickMenu(QMenu):
             win._toggle_search_widget()
 
     def find_usages(self):
-        pass
+        """Ask the language provider for every reference to the symbol under the cursor."""
+        editor = self._editor()
+        if editor:
+            editor.execute_find_references()
 
     def rename_current_file(self):
         editor = self._editor()
@@ -337,37 +355,12 @@ class RightClickMenu(QMenu):
             editor.format_current_file()
 
     def comment_current_line(self):
-        editor = self._editor()
-        if editor is None:
-            return
-        if hasattr(editor, "isReadOnly") and editor.isReadOnly():
-            return
-        line, _ = editor.getCursorPosition()
-        line_text = editor.text(line)
-        length = len(line_text.rstrip("\n"))
-        editor.beginUndoAction()
-        editor.setSelection(line, 0, line, length)
-        editor.insertAt("# ", line, 0)
-        editor.endUndoAction()
-        editor.setCursorPosition(line, length + 2)
+        """Comment the selected lines, or the cursor line, with the language's markers."""
+        add_line_comment(self._editor())
 
     def uncomment_current_line(self):
-        editor = self._editor()
-        if editor is None:
-            return
-        if hasattr(editor, "isReadOnly") and editor.isReadOnly():
-            return
-        line, _ = editor.getCursorPosition()
-        line_text = editor.text(line)
-        stripped = line_text.lstrip()
-        if not stripped.startswith("# "):
-            return
-        indent = len(line_text) - len(stripped)
-        editor.beginUndoAction()
-        editor.setSelection(line, indent, line, indent + 2)
-        editor.removeSelectedText()
-        editor.endUndoAction()
-        editor.setCursorPosition(line, max(0, len(stripped) - 2))
+        """Uncomment the selected lines, or the cursor line, using the language's markers."""
+        remove_line_comment(self._editor())
 
 
     def add_file_to_chat(self):

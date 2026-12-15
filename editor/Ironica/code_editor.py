@@ -43,6 +43,7 @@ class CodeEditor(QsciScintilla):
     analysis_finished = pyqtSignal()
     diagnostic_ticks_changed = pyqtSignal(list)
     file_path_changed = pyqtSignal(str)
+    _navigation_resolved = pyqtSignal(int, str, object, int, str, str)
 
     _INDENTATION_SPACING = 4
 
@@ -51,6 +52,20 @@ class CodeEditor(QsciScintilla):
         "declaration": "Go to Declaration",
         "implementation": "Go to Implementation",
         "reference": "Find References",
+    }
+    _NAVIGATION_RESOLVERS = {
+        "definition": "get_definition_location",
+        "declaration": "get_declaration_location",
+        "implementation": "get_implementation_location",
+        "reference": "get_references",
+    }
+    #: Kinds searched project-wide; without an async manager they run on a worker thread.
+    _BACKGROUND_NAVIGATION = frozenset({"reference"})
+    _NAVIGATION_MISSES = {
+        "definition": "No definition found for {symbol}.",
+        "declaration": "No declaration found for {symbol}.",
+        "implementation": "No implementation found for {symbol}.",
+        "reference": "No references found for {symbol}.",
     }
 
     BRACKET_HL_SLOT = 16
@@ -145,6 +160,7 @@ class CodeEditor(QsciScintilla):
         self._bracket_hl_ranges: list = []
 
         self.file_path_changed.connect(self._watch_file_on_disk)
+        self._navigation_resolved.connect(self._on_background_navigation)
 
         self._hovered_breakpoint_line = None
 
@@ -1874,6 +1890,9 @@ class CodeEditor(QsciScintilla):
             return False
         if getattr(manager, "provider", None) is not provider:
             return False
+        if not hasattr(self, "_navigation_symbols"):
+            self._navigation_symbols = {}
+        self._navigation_symbols[action] = self._symbol_at(line, col)
         try:
             return bool(manager.request(action, self.text(), line, col, file_path))
         except Exception as exc:
@@ -1908,150 +1927,37 @@ class CodeEditor(QsciScintilla):
         file_path: str,
     ) -> None:
         """Handle completed async navigation results from the worker thread."""
-        if not targets:
-            if action != "reference":
-                label = self._NAVIGATION_LABELS.get(action, "Navigation")
-                self._show_navigation_failure(label, file_path)
-            return
-        self._navigate_to_targets(targets, line, file_path, kind=action)
+        symbol = getattr(self, "_navigation_symbols", {}).pop(action, None)
+        self._finish_navigation(action, targets, line, symbol, file_path)
 
     def execute_goto_definition(self, line: int = None, col: int = None) -> None:
         """Resolve the symbol under the cursor and navigate to its definition."""
-        self._dismiss_hover_flyout(force=True)
-        try:
-            controller = getattr(self, "_hover_controller", None)
-            if controller is not None:
-                controller.cancel_pending_hover()
-        except Exception:
-            pass
-
-        if not self.current_provider:
-            return
-
-        try:
-            if line is None or col is None:
-                line, col = self.getCursorPosition()
-            file_path = getattr(self, "current_file_path", None) or None
-            try:
-                from editor.utils.workspace import get_workspace_dir
-
-                project_root = get_workspace_dir(self) or None
-            except Exception:
-                project_root = None
-
-            if self._request_async_navigation("definition", line, col, file_path):
-                return
-
-            targets = []
-            try:
-                targets = self.current_provider.get_definition_location(
-                    self.text(), line, col, file_path, project_root
-                )
-            except TypeError:
-                targets = self.current_provider.get_definition_location(
-                    self.text(), line, col
-                )
-
-            if not targets:
-                self._show_navigation_failure("Go to Definition", file_path)
-                return
-
-            self._navigate_to_targets(targets, line, file_path, kind="definition")
-        except Exception as exc:
-            logger.debug("Go-to-definition failed: %s", exc)
+        self._execute_navigation("definition", line, col)
 
     def execute_goto_declaration(self, line: int = None, col: int = None) -> None:
         """Resolve the symbol under the cursor and navigate to its declaration."""
-        self._dismiss_hover_flyout(force=True)
-        try:
-            controller = getattr(self, "_hover_controller", None)
-            if controller is not None:
-                controller.cancel_pending_hover()
-        except Exception:
-            pass
-
-        if not self.current_provider:
-            return
-
-        try:
-            if line is None or col is None:
-                line, col = self.getCursorPosition()
-            file_path = getattr(self, "current_file_path", None) or None
-            try:
-                from editor.utils.workspace import get_workspace_dir
-
-                project_root = get_workspace_dir(self) or None
-            except Exception:
-                project_root = None
-
-            if self._request_async_navigation("declaration", line, col, file_path):
-                return
-
-            targets = []
-            try:
-                targets = self.current_provider.get_declaration_location(
-                    self.text(), line, col, file_path, project_root
-                )
-            except TypeError:
-                targets = self.current_provider.get_declaration_location(
-                    self.text(), line, col
-                )
-
-            if not targets:
-                self._show_navigation_failure("Go to Declaration", file_path)
-                return
-
-            self._navigate_to_targets(targets, line, file_path, kind="declaration")
-        except Exception as exc:
-            logger.debug("Go-to-declaration failed: %s", exc)
+        self._execute_navigation("declaration", line, col)
 
     def execute_goto_implementation(self, line: int = None, col: int = None) -> None:
         """Resolve the symbol under the cursor and navigate to its implementation(s)."""
-        self._dismiss_hover_flyout(force=True)
-        try:
-            controller = getattr(self, "_hover_controller", None)
-            if controller is not None:
-                controller.cancel_pending_hover()
-        except Exception:
-            pass
-
-        if not self.current_provider:
-            return
-
-        try:
-            if line is None or col is None:
-                line, col = self.getCursorPosition()
-            file_path = getattr(self, "current_file_path", None) or None
-            try:
-                from editor.utils.workspace import get_workspace_dir
-
-                project_root = get_workspace_dir(self) or None
-            except Exception:
-                project_root = None
-
-            if self._request_async_navigation("implementation", line, col, file_path):
-                return
-
-            targets = []
-            try:
-                targets = self.current_provider.get_implementation_location(
-                    self.text(), line, col, file_path, project_root
-                )
-            except TypeError:
-                targets = self.current_provider.get_implementation_location(
-                    self.text(), line, col
-                )
-
-            if not targets:
-                self._show_navigation_failure("Go to Implementation", file_path)
-                return
-
-            self._navigate_to_targets(targets, line, file_path, kind="implementation")
-        except Exception as exc:
-            logger.debug("Go-to-implementation failed: %s", exc)
+        self._execute_navigation("implementation", line, col)
 
     def execute_find_references(self, line: int = None, col: int = None) -> None:
         """Find all references to the symbol under the cursor."""
+        self._execute_navigation("reference", line, col)
+
+    def _execute_navigation(self, action: str, line: int | None, col: int | None) -> None:
+        """Resolve *action* for the symbol at *line*/*col* and navigate to the result.
+
+        The provider's async navigation manager is used when it has one. Otherwise kinds in
+        ``_BACKGROUND_NAVIGATION`` (project-wide searches) run on a worker thread and the rest
+        are resolved inline. An empty result is reported with ``_show_navigation_failure``.
+
+        Args:
+            action: ``definition``, ``declaration``, ``implementation`` or ``reference``.
+            line: 0-based line, or None for the cursor position.
+            col: 0-based column, or None for the cursor position.
+        """
         self._dismiss_hover_flyout(force=True)
         try:
             controller = getattr(self, "_hover_controller", None)
@@ -2060,7 +1966,8 @@ class CodeEditor(QsciScintilla):
         except Exception:
             pass
 
-        if not self.current_provider:
+        provider = self.current_provider
+        if not provider:
             return
 
         try:
@@ -2074,23 +1981,137 @@ class CodeEditor(QsciScintilla):
             except Exception:
                 project_root = None
 
-            if self._request_async_navigation("reference", line, col, file_path):
+            if self._request_async_navigation(action, line, col, file_path):
                 return
-
-            targets = []
-            try:
-                targets = self.current_provider.get_references(
-                    self.text(), line, col, file_path, project_root
+            symbol = self._symbol_at(line, col)
+            if action in self._BACKGROUND_NAVIGATION:
+                self._navigate_in_background(
+                    provider, action, line, col, symbol, file_path, project_root
                 )
-            except TypeError:
-                targets = self.current_provider.get_references(self.text(), line, col)
-
-            if not targets:
                 return
-
-            self._navigate_to_targets(targets, line, file_path, kind="reference")
+            targets = self._resolve_navigation(
+                provider, action, self.text(), line, col, file_path, project_root
+            )
+            self._finish_navigation(action, targets, line, symbol, file_path)
         except Exception as exc:
-            logger.debug("Find-references failed: %s", exc)
+            logger.debug("%s failed: %s", self._NAVIGATION_LABELS.get(action, action), exc)
+
+    @classmethod
+    def _resolve_navigation(
+        cls,
+        provider,
+        action: str,
+        text: str,
+        line: int,
+        col: int,
+        file_path: str | None,
+        project_root: str | None,
+    ) -> list:
+        """Ask *provider* for the *action* targets, falling back to the legacy signature.
+
+        Args:
+            provider: The language provider.
+            action: Navigation kind.
+            text: Buffer snapshot.
+            line: 0-based line.
+            col: 0-based column.
+            file_path: Path of the buffer, when saved.
+            project_root: Workspace root, when known.
+
+        Returns:
+            The provider's targets (any supported shape), or an empty list.
+        """
+        resolver = getattr(provider, cls._NAVIGATION_RESOLVERS[action])
+        try:
+            targets = resolver(text, line, col, file_path, project_root)
+        except TypeError:
+            targets = resolver(text, line, col)
+        return targets or []
+
+    def _finish_navigation(
+        self,
+        action: str,
+        targets,
+        line: int,
+        symbol: str | None,
+        file_path: str | None,
+    ) -> None:
+        """Open the targets of a finished request, or report that there are none.
+
+        Args:
+            action: Navigation kind.
+            targets: Provider targets.
+            line: Line the request started from.
+            symbol: Identifier the request was made for.
+            file_path: File the request started from.
+        """
+        if not targets:
+            self._show_navigation_failure(action, symbol)
+            return
+        self._navigate_to_targets(targets, line, file_path, kind=action)
+
+    def _navigate_in_background(
+        self,
+        provider,
+        action: str,
+        line: int,
+        col: int,
+        symbol: str,
+        file_path: str | None,
+        project_root: str | None,
+    ) -> None:
+        """Resolve *action* on a worker thread; only the newest request is applied.
+
+        Args:
+            provider: The language provider (thread-safe for navigation calls).
+            action: Navigation kind.
+            line: 0-based line.
+            col: 0-based column.
+            symbol: Identifier at the position.
+            file_path: Path of the buffer, when saved.
+            project_root: Workspace root, when known.
+        """
+        self._navigation_generation = getattr(self, "_navigation_generation", 0) + 1
+        generation = self._navigation_generation
+        text = self.text()
+        resolve = self._resolve_navigation
+        signal = self._navigation_resolved
+
+        def work() -> None:
+            try:
+                targets = resolve(provider, action, text, line, col, file_path, project_root)
+            except Exception:
+                logger.debug("Background %s lookup failed", action, exc_info=True)
+                targets = []
+            try:
+                signal.emit(generation, action, targets, line, symbol, file_path or "")
+            except RuntimeError:
+                logger.debug("Editor closed before the %s lookup finished", action)
+
+        threading.Thread(target=work, name="DreamStudio-Navigation", daemon=True).start()
+
+    def _on_background_navigation(
+        self,
+        generation: int,
+        action: str,
+        targets: object,
+        line: int,
+        symbol: str,
+        file_path: str,
+    ) -> None:
+        """Apply a background lookup on the GUI thread unless a newer one superseded it.
+
+        Args:
+            generation: Request generation.
+            action: Navigation kind.
+            targets: Provider targets.
+            line: Line the request started from.
+            symbol: Identifier the request was made for.
+            file_path: File the request started from, or an empty string.
+        """
+        if generation != getattr(self, "_navigation_generation", 0):
+            return
+        self._finish_navigation(action, targets, line, symbol, file_path or None)
 
     def execute_goto_implementation_file(self) -> bool:
         """Open the companion file of this buffer (C/C++ header <-> source) off the GUI thread.
@@ -2283,24 +2304,47 @@ class CodeEditor(QsciScintilla):
         except Exception as exc:
             logger.debug("Navigation to result failed: %s", exc)
 
-    def _show_navigation_failure(self, action_name: str, file_path: str | None) -> None:
-        """Show a user-friendly notification when navigation fails."""
+    def _symbol_at(self, line: int, col: int) -> str:
+        """Return the identifier at *line*/*col*, or an empty string.
+
+        Args:
+            line: 0-based line.
+            col: 0-based column.
+
+        Returns:
+            The word Scintilla sees at that position.
+        """
+        try:
+            return self.wordAtLineIndex(line, col) or ""
+        except Exception:
+            return ""
+
+    def _show_navigation_failure(self, action: str, symbol: str | None = None) -> None:
+        """Tell the user that a navigation request found nothing.
+
+        The notification names the symbol and comes from the active language, e.g.
+        ``No definition found for 'greet'.`` from ``Python``.
+
+        Args:
+            action: Navigation kind: ``definition``, ``declaration``, ``implementation`` or
+                ``reference``.
+            symbol: Identifier the request was made for, when known.
+        """
         try:
             from editor.utils.notifications.notification_manager import (
                 get_notification_manager,
             )
 
-            if file_path:
-                message = f"Could not find {action_name.lower()} target."
-            else:
-                message = f"Could not find {action_name.lower()} target."
+            title = self._NAVIGATION_LABELS.get(action, "Navigation")
+            template = self._NAVIGATION_MISSES.get(action, "Nothing found for {symbol}.")
+            subject = f"'{symbol}'" if symbol else "the symbol under the cursor"
+            lang = getattr(self, "current_lang", None)
+            source = LanguageRegistry.get_display_name(lang) if lang else "Navigation"
             get_notification_manager().add_warning(
-                f"{action_name} Failed",
-                message,
-                source="CppNavigation",
+                title, template.format(symbol=subject), source=source
             )
         except Exception:
-            pass
+            logger.debug("Could not show the %s navigation notice", action, exc_info=True)
 
     def apply_visual_language(self, lang: str) -> None:
         """Preview *lang* highlighting without touching disk or session state."""

@@ -384,6 +384,34 @@ class PythonLanguageProvider(BaseLanguageProvider):
         self._cache.set(context, "definition", result)
         return result
 
+    def get_references(
+        self,
+        text: str,
+        line: int,
+        col: int,
+        file_path: Optional[str] = None,
+        project_root: Optional[str] = None,
+    ) -> list:
+        """Return ``(file_path, line, col)`` for every usage of the symbol under the cursor.
+
+        Args:
+            text: Buffer text.
+            line: 0-based caret line.
+            col: 0-based caret column.
+            file_path: Path of the buffer, when saved.
+            project_root: Workspace root bounding the search.
+
+        Returns:
+            0-based locations, current file first; empty off a name.
+        """
+        if not text:
+            return []
+        context = self._build_context(text, line, col, file_path, project_root)
+        return [
+            (str(location.file_path), max(0, location.line - 1), location.column)
+            for location in self._adapter.get_references(context)
+        ]
+
     def get_completions(
         self,
         text: str,
