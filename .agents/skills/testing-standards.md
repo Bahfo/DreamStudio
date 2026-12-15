@@ -107,11 +107,10 @@ tests/
   removal of the previous `tests/` tree and is **not** a baseline for this framework.
 - Current baseline (2026-10-25, run `20261025T165632Z-7c47925-dirty`):
   106 tests — 98 passed, 7 failed, 1 skipped.
-- The 7 failures are deliberate contract-gap evidence:
-  - `EditorAPI` is missing documented `goto_usage`, `goto_reference`,
-    `find_usages`, `goto_implementation_file`, and `set_language`.
-  - `EditorAPI.goto_declaration()` / `goto_implementation()` incorrectly reuse
-    the go-to-definition handler instead of their distinct `CodeEditor` handlers.
+- The 7 failures were deliberate contract-gap evidence; all were closed by 2026-12-15 by
+  implementing the documented `EditorAPI` methods (`goto_usage`, `goto_reference`,
+  `find_usages`, `goto_implementation_file`, `set_language`) and giving
+  `goto_declaration()` / `goto_implementation()` their own `CodeEditor` handlers.
 - Do not weaken assertions to "fix" pre-existing failures. If the count changes,
   record the delta in the run history and update this baseline only with evidence.
 

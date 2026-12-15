@@ -504,3 +504,99 @@
 - **Console**: `tests/reports/runs/20261215T173411Z-dfe222d-dirty/console.log`
 - **Summary**: `tests/reports/runs/20261215T173411Z-dfe222d-dirty/summary.json`
 
+## 20261215T205602Z-50de6ed-dirty
+
+- **Timestamp**: 2026-12-15T20:56:02Z
+- **Suites**: editor
+- **Git**: 50de6ed (dirty)
+- **Duration**: 56s
+- **Verdict**: PASSED
+- **Passed**: 337 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261215T205602Z-50de6ed-dirty/report.md`
+- **Console**: `tests/reports/runs/20261215T205602Z-50de6ed-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261215T205602Z-50de6ed-dirty/summary.json`
+
+## 20261215T205658Z-50de6ed-dirty
+
+- **Timestamp**: 2026-12-15T20:56:58Z
+- **Suites**: navigation
+- **Git**: 50de6ed (dirty)
+- **Duration**: 3s
+- **Verdict**: PASSED
+- **Passed**: 39 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261215T205658Z-50de6ed-dirty/report.md`
+- **Console**: `tests/reports/runs/20261215T205658Z-50de6ed-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261215T205658Z-50de6ed-dirty/summary.json`
+
+## 20261215T205701Z-50de6ed-dirty
+
+- **Timestamp**: 2026-12-15T20:57:01Z
+- **Suites**: cpp
+- **Git**: 50de6ed (dirty)
+- **Duration**: 10s
+- **Verdict**: PASSED
+- **Passed**: 147 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261215T205701Z-50de6ed-dirty/report.md`
+- **Console**: `tests/reports/runs/20261215T205701Z-50de6ed-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261215T205701Z-50de6ed-dirty/summary.json`
+
+## 20261215T205713Z-50de6ed-dirty
+
+- **Timestamp**: 2026-12-15T20:57:13Z
+- **Suites**: terminal
+- **Git**: 50de6ed (dirty)
+- **Duration**: 34s
+- **Verdict**: PASSED
+- **Passed**: 180 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261215T205713Z-50de6ed-dirty/report.md`
+- **Console**: `tests/reports/runs/20261215T205713Z-50de6ed-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261215T205713Z-50de6ed-dirty/summary.json`
+
+## 20261215T205748Z-50de6ed-dirty
+
+- **Timestamp**: 2026-12-15T20:57:48Z
+- **Suites**: shortcuts
+- **Git**: 50de6ed (dirty)
+- **Duration**: 6s
+- **Verdict**: PASSED
+- **Passed**: 48 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261215T205748Z-50de6ed-dirty/report.md`
+- **Console**: `tests/reports/runs/20261215T205748Z-50de6ed-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261215T205748Z-50de6ed-dirty/summary.json`
+
+## 20261215T205754Z-50de6ed-dirty
+
+- **Timestamp**: 2026-12-15T20:57:54Z
+- **Suites**: gui_qa
+- **Git**: 50de6ed (dirty)
+- **Duration**: 1001s
+- **Verdict**: FAILED
+- **Passed**: 774 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261215T205754Z-50de6ed-dirty/report.md`
+- **Console**: `tests/reports/runs/20261215T205754Z-50de6ed-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261215T205754Z-50de6ed-dirty/summary.json`
+
+## 20261215T211653Z-50de6ed-dirty
+
+- **Timestamp**: 2026-12-15T21:16:53Z
+- **Suites**: shortcuts
+- **Git**: 50de6ed (dirty)
+- **Duration**: 12s
+- **Verdict**: PASSED
+- **Passed**: 48 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261215T211653Z-50de6ed-dirty/report.md`
+- **Console**: `tests/reports/runs/20261215T211653Z-50de6ed-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261215T211653Z-50de6ed-dirty/summary.json`
+
+## 20261215T211706Z-50de6ed-dirty
+
+- **Timestamp**: 2026-12-15T21:17:06Z
+- **Suites**: navigation
+- **Git**: 50de6ed (dirty)
+- **Duration**: 4s
+- **Verdict**: PASSED
+- **Passed**: 39 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- **Report**: `tests/reports/runs/20261215T211706Z-50de6ed-dirty/report.md`
+- **Console**: `tests/reports/runs/20261215T211706Z-50de6ed-dirty/console.log`
+- **Summary**: `tests/reports/runs/20261215T211706Z-50de6ed-dirty/summary.json`
+

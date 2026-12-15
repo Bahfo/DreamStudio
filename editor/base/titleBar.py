@@ -100,6 +100,7 @@ class DreamStudioTitleBar(QWidget):
         "set_goto_declaration": "provider_declaration",
         "set_goto_implementation": "provider_implementation",
         "set_find_usages": "provider_references",
+        "set_goto_next_usage": "editor",
         "set_goto_symbol": "editor",
         "set_switch_header_source": "provider_alternate_file",
         "set_add_copyright": "editable",

@@ -18,6 +18,9 @@ from editor.terminal.Emulator.terminal_display import TerminalDisplay
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
+# Width of the terminal the FastFetch capture was recorded in; its layout is 135 columns wide.
+FASTFETCH_COLUMNS = 135
+
 
 def _read_fixture(name: str) -> str:
     """Return the content of a recorded PTY capture.
@@ -128,12 +131,16 @@ class TestFastFetchRendering:
     """FastFetch paints its layout with absolute cursor positioning."""
 
     def test_fastfetch_capture_renders(self, qapp):
-        """The recorded FastFetch session has to render without raising."""
-        td = _make_display(qapp)
+        """The recorded FastFetch session renders at its recorded width without raising."""
+        td = _make_display(qapp, columns=FASTFETCH_COLUMNS)
         td.feed(_read_fixture("fastfetch_session.bin"))
 
-        screen_text = "\n".join(_row_text(td, row) for row in range(td._screen.lines))
-        assert "Memory" in screen_text
+        rows = [_row_text(td, row) for row in range(td._screen.lines)]
+        memory = next((row for row in rows if "Memory:" in row), None)
+        assert memory is not None, "the Memory line is not on screen"
+        assert memory.index("│") == 44, "the box's left border is misplaced"
+        assert memory.rstrip().endswith("│"), "the box's right border is misplaced"
+        assert len(memory.rstrip()) == FASTFETCH_COLUMNS
         assert not td._screen.alternate_screen
         td.deleteLater()
 

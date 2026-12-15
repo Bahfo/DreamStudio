@@ -5,16 +5,17 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 
 ## Latest Run
 
-- **Run ID**: 20261215T173136Z-dfe222d-dirty
-- **Timestamp**: 2026-12-15T17:31:36Z
-- **Verdict**: FAILED
-- **Passed**: 332 | **Failed**: 1 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261215T173136Z-dfe222d-dirty/report.md)
+- **Run ID**: 20261215T205602Z-50de6ed-dirty
+- **Timestamp**: 2026-12-15T20:56:02Z
+- **Verdict**: PASSED
+- **Passed**: 337 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261215T205602Z-50de6ed-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261215T205602Z-50de6ed-dirty | 2026-12-15T20:56:02Z | PASSED | 337 | 0 | 0 | 1 | 0 | [Report](../reports/runs/20261215T205602Z-50de6ed-dirty/report.md) |
 | 20261215T173136Z-dfe222d-dirty | 2026-12-15T17:31:36Z | FAILED | 332 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261215T173136Z-dfe222d-dirty/report.md) |
 | 20261215T170724Z-dfe222d-dirty-2 | 2026-12-15T17:07:24Z | FAILED | 297 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261215T170724Z-dfe222d-dirty-2/report.md) |
 | 20261214T215913Z-7696795-dirty | 2026-12-14T21:59:13Z | FAILED | 289 | 1 | 0 | 1 | 0 | [Report](../reports/runs/20261214T215913Z-7696795-dirty/report.md) |
@@ -108,7 +109,7 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 - **In scope**: `editor/utils/git_control/status_service.py` — dirty-state scan requests (mocked boundary)
 - **Out of scope**: Visual syntax highlighting, minimap rendering, ghost-text folding, language providers
 - **Known limitations**: Qt/Scintilla runs on the offscreen platform; no pixel/screenshot assertions
-- **Known failure**: `EditorAPI.set_language()` is documented in `editor-model.md` but absent from the facade
+- **Contract gap closed (2026-12-15)**: `EditorAPI.set_language()` applies a registered language through `CodeEditor.apply_visual_language` and rejects unknown identifiers
 - **Manual verification needed**: Minimap rendering, syntax highlighting visuals, theme appearance
 
 ## Failure Reproduction

@@ -681,6 +681,17 @@
             ]
         },
         {
+            "id": "goto-next-usage",
+            "title": "Go to Next Usage",
+            "category": "code",
+            "action": "set_goto_next_usage",
+            "keywords": [
+                "occurrence",
+                "next",
+                "symbol"
+            ]
+        },
+        {
             "id": "fold-all",
             "title": "Collapse All Regions",
             "category": "code",

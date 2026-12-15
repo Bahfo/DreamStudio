@@ -3,6 +3,8 @@
 Public API for the DreamStudio text editor.
 """
 
+import re
+
 from editor import *
 
 from editor.Ironica.utils.folding import FoldRegion, FoldManager
@@ -174,6 +176,51 @@ class EditorAPI:
         if hasattr(self._editor, "execute_find_references"):
             self._editor.execute_find_references(line, col)
 
+    def goto_reference(self, line: int = None, col: int = None) -> None:
+        """Navigate to the references of the symbol under the cursor.
+
+        One reference is opened directly; several are offered in the navigation picker.
+
+        Args:
+            line: 0-based line of the symbol, or None for the cursor line.
+            col: 0-based column of the symbol, or None for the cursor column.
+        """
+        if hasattr(self._editor, "execute_find_references"):
+            self._editor.execute_find_references(line, col)
+
+    def goto_usage(self, line: int = None, col: int = None) -> bool:
+        """Select the next usage of the identifier under the cursor in this file, wrapping around.
+
+        Matching is case-sensitive and whole-word, so ``count`` does not match ``counter``.
+
+        Args:
+            line: 0-based line of the identifier, or None for the cursor line.
+            col: 0-based column of the identifier, or None for the cursor column.
+
+        Returns:
+            Whether another usage was found and selected.
+        """
+        if line is None or col is None:
+            line, col = self._editor.getCursorPosition()
+        word = _identifier_at(self._editor.text(line), col)
+        if word is None:
+            return False
+        name, start = word
+        pattern = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)")
+        total = self._editor.lines()
+        for step in range(total + 1):
+            current = (line + step) % total
+            text = self._editor.text(current)
+            for match in pattern.finditer(text):
+                if step == 0 and match.start() <= start:
+                    continue
+                if step == total and match.start() >= start:
+                    break
+                self._editor.setSelection(current, match.start(), current, match.end())
+                self._editor.ensureLineVisible(current)
+                return True
+        return False
+
     def undo(self) -> None:
         """Undo the last editing action, if available."""
         if getattr(self._editor, "isReadOnly", lambda: False)():
@@ -284,6 +331,36 @@ class EditorAPI:
         if not file_path or not isinstance(file_path, str):
             raise ValueError("load_file requires a non-empty file path string")
         self._editor.load_from_file(file_path)
+
+    def set_language(self, lang: str) -> bool:
+        """Switch the buffer's language (highlighting, folding and provider features).
+
+        The file on disk is untouched, so this also works on read-only buffers.
+
+        Args:
+            lang: Registered language identifier, e.g. ``"python"`` or ``"cpp"``.
+
+        Returns:
+            Whether *lang* is registered and was applied.
+        """
+        from editor.Ironica.language_engine import LanguageRegistry
+
+        if not lang or not isinstance(lang, str) or not LanguageRegistry.is_registered(lang):
+            logger.warning("set_language: unknown language %r", lang)
+            return False
+        if not hasattr(self._editor, "apply_visual_language"):
+            return False
+        self._editor.apply_visual_language(lang)
+        return True
+
+    def goto_implementation_file(self) -> bool:
+        """Open the companion file of this buffer (C/C++ header <-> source).
+
+        Returns:
+            Whether a lookup was started; the companion opens asynchronously.
+        """
+        handler = getattr(self._editor, "execute_goto_implementation_file", None)
+        return bool(handler()) if handler is not None else False
 
     def save(self) -> bool:
         """Save the editor buffer to its current file path."""
@@ -536,3 +613,21 @@ class EditorAPI:
         region = fm.get_region_at_line(line)
         if region is not None:
             fm.collapse_region(region)
+
+
+def _identifier_at(text: str, col: int) -> Optional[tuple[str, int]]:
+    """Return the identifier touching *col* in *text* and its start column.
+
+    Args:
+        text: One line of the buffer.
+        col: 0-based column; the caret may sit just after the identifier.
+
+    Returns:
+        ``(identifier, start_column)``, or None when the caret is not on an identifier.
+    """
+    for match in re.finditer(r"\w+", text):
+        if match.start() <= col <= match.end():
+            if match.group()[0].isdigit():
+                return None
+            return match.group(), match.start()
+    return None

@@ -496,6 +496,18 @@
       "context_menu": ["find_references"]
     },
     {
+      "id": "navigation.nextUsage",
+      "category": "navigation",
+      "command": "Go to Next Usage",
+      "keys": ["Ctrl+Alt+U"],
+      "scope": "editor",
+      "binding": "dispatch",
+      "target": "window",
+      "action": "set_goto_next_usage",
+      "requires": ["editor"],
+      "menu_actions": ["set_goto_next_usage"]
+    },
+    {
       "id": "navigation.goToSymbol",
       "category": "navigation",
       "command": "Go to Symbol in File (Outline)",

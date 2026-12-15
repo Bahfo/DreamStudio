@@ -5,16 +5,18 @@ Tests for code navigation: EditorAPI delegation, the CodeEditor go-to-definition
 
 ## Latest Run
 
-- **Run ID**: 20261215T173246Z-dfe222d-dirty
-- **Timestamp**: 2026-12-15T17:32:46Z
-- **Verdict**: FAILED
-- **Passed**: 28 | **Failed**: 3 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261215T173246Z-dfe222d-dirty/report.md)
+- **Run ID**: 20261215T211706Z-50de6ed-dirty
+- **Timestamp**: 2026-12-15T21:17:06Z
+- **Verdict**: PASSED
+- **Passed**: 39 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- [Report](../reports/runs/20261215T211706Z-50de6ed-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261215T211706Z-50de6ed-dirty | 2026-12-15T21:17:06Z | PASSED | 39 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261215T211706Z-50de6ed-dirty/report.md) |
+| 20261215T205658Z-50de6ed-dirty | 2026-12-15T20:56:58Z | PASSED | 39 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261215T205658Z-50de6ed-dirty/report.md) |
 | 20261215T173246Z-dfe222d-dirty | 2026-12-15T17:32:46Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261215T173246Z-dfe222d-dirty/report.md) |
 | 20261215T171047Z-dfe222d-dirty | 2026-12-15T17:10:47Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261215T171047Z-dfe222d-dirty/report.md) |
 | 20261212T214048Z-a31518a-dirty | 2026-12-12T21:40:48Z | FAILED | 28 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261212T214048Z-a31518a-dirty/report.md) |
@@ -64,7 +66,7 @@ Tests for code navigation: EditorAPI delegation, the CodeEditor go-to-definition
 - **In scope**: `editor/utils/file_properties/outline.py` — outline parser registration and symbol kinds
 - **Out of scope**: Live Jedi/libclang/CMake provider accuracy and cross-file indexing (optional dependencies)
 - **Out of scope**: Hover tooltips, out-of-process analysis
-- **Known failures (contract gaps)**: `goto_declaration()` and `goto_implementation()` reuse the definition handler; `goto_usage`, `goto_reference`, `find_usages`, and `goto_implementation_file` are documented but absent
+- **Contract gaps closed (2026-12-15)**: `goto_declaration()` / `goto_implementation()` use their own handlers; `goto_usage` (next whole-word usage in the file, wrapping), `goto_reference`, `find_usages` and `goto_implementation_file` (header/source companion) are implemented and covered by behaviour tests
 - **Known limitation**: Tests use mocks at the provider/tab-container boundary; no real language server is launched
 - **Manual verification needed**: Cross-file navigation accuracy and hover tooltip rendering
 

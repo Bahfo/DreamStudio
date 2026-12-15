@@ -185,7 +185,7 @@ class TestAlternateFileLookup:
         """A resolved companion is handed to the handler on the GUI thread."""
         import threading
 
-        from editor.api.alternate_file import AlternateFileLookup
+        from editor.Ironica.utils.alternate_file import AlternateFileLookup
         from editor.Ironica.plugins.cpp.provider import CppProvider
 
         header = _touch(tmp_path, "unit.h")
@@ -205,7 +205,7 @@ class TestAlternateFileLookup:
 
     def test_superseded_request_is_dropped(self, qapp, tmp_path: Path) -> None:
         """Only the newest request's handler runs."""
-        from editor.api.alternate_file import AlternateFileLookup
+        from editor.Ironica.utils.alternate_file import AlternateFileLookup
         from editor.Ironica.plugins.cpp.provider import CppProvider
 
         first = _touch(tmp_path, "a.h")

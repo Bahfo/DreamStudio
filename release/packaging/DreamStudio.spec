@@ -91,6 +91,8 @@ a = Analysis(
         (str(PROJECT_ROOT / "fonts"), "fonts"),
         (str(PROJECT_ROOT / "icon_src"), "icon_src"),
         (str(PROJECT_ROOT / "manifests"), "manifests"),
+        # Help > View License opens resource_path("LICENSE.md") from the bundle root
+        (str(PROJECT_ROOT / "LICENSE.md"), "."),
         (
             str(PROJECT_ROOT / "editor" / "utils" / "tools" / "json"),
             "editor/utils/tools/json",

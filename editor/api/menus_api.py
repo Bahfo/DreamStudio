@@ -471,32 +471,7 @@ class MenusAPI:
                 operation, "The current language has no header/source companions."
             )
             return
-
-        lookup = getattr(self, "_alternate_file_lookup", None)
-        if lookup is None:
-            from editor.api.alternate_file import AlternateFileLookup
-
-            lookup = AlternateFileLookup(self)
-            self._alternate_file_lookup = lookup
-        workspace = getattr(self, "currentDirectory", "") or None
-        lookup.request(provider, file_path, workspace, self._open_alternate_file)
-
-    def _open_alternate_file(self, file_path: str, companion: str) -> None:
-        """Open *companion*, or report that *file_path* has none.
-
-        Args:
-            file_path: File the lookup started from.
-            companion: Companion path, or an empty string.
-        """
-        if not companion:
-            get_notification_manager().add_warning(
-                "Switch Header/Source",
-                f"No matching header or source file found for "
-                f"'{os.path.basename(file_path)}'.",
-                "Menu",
-            )
-            return
-        self.hero_window._text_editor_center.tabs.open_file_by_path(companion)
+        editor_api.goto_implementation_file()
 
     def set_expand_current_fold(self) -> None:
         """Expand the fold region at the cursor."""
@@ -654,6 +629,24 @@ class MenusAPI:
     def set_find_usages(self) -> None:
         """Find every reference to the symbol under the cursor."""
         self._run_editor_command("Find Usages", lambda api: api.find_usages())
+
+    def set_goto_next_usage(self) -> None:
+        """Select the next usage of the identifier under the cursor in the active file."""
+        self._run_editor_command("Go to Next Usage", self._goto_next_usage)
+
+    @staticmethod
+    def _goto_next_usage(editor_api) -> None:
+        """Move to the next usage, or tell the user there is no other one.
+
+        Args:
+            editor_api: The active editor's EditorAPI.
+        """
+        if not editor_api.goto_usage():
+            get_notification_manager().add_info(
+                "Go to Next Usage",
+                "The cursor is not on an identifier that is used elsewhere in this file.",
+                "Menu",
+            )
 
     def set_goto_symbol(self) -> None:
         """Reveal the outline panel listing the symbols of the active file."""

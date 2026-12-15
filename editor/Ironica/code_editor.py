@@ -2092,6 +2092,61 @@ class CodeEditor(QsciScintilla):
         except Exception as exc:
             logger.debug("Find-references failed: %s", exc)
 
+    def execute_goto_implementation_file(self) -> bool:
+        """Open the companion file of this buffer (C/C++ header <-> source) off the GUI thread.
+
+        The provider's search runs on a worker thread; only the newest request opens a tab. A
+        missing companion is reported with a warning notification.
+
+        Returns:
+            Whether a lookup was started (the file is saved and its provider has companions).
+        """
+        file_path = getattr(self, "current_file_path", None) or ""
+        provider = self.current_provider
+        if not file_path or provider is None or not provider.supports_alternate_file():
+            return False
+
+        lookup = getattr(self, "_alternate_file_lookup", None)
+        if lookup is None:
+            from editor.Ironica.utils.alternate_file import AlternateFileLookup
+
+            lookup = AlternateFileLookup(self)
+            self._alternate_file_lookup = lookup
+        try:
+            from editor.utils.workspace import get_workspace_dir
+
+            workspace = get_workspace_dir(self) or None
+        except Exception:
+            workspace = None
+        lookup.request(provider, file_path, workspace, self._open_implementation_file)
+        return True
+
+    def _open_implementation_file(self, file_path: str, companion: str) -> None:
+        """Open *companion*, or report that *file_path* has none.
+
+        Args:
+            file_path: File the lookup started from.
+            companion: Companion path, or an empty string when none was found.
+        """
+        if not companion:
+            try:
+                from editor.utils.notifications.notification_manager import (
+                    get_notification_manager,
+                )
+
+                get_notification_manager().add_warning(
+                    "Switch Header/Source",
+                    f"No matching header or source file found for "
+                    f"'{os.path.basename(file_path)}'.",
+                    "Navigation",
+                )
+            except Exception:
+                logger.debug("Could not report a missing companion for %s", file_path)
+            return
+        tab_widget = self._parent
+        if tab_widget is not None and hasattr(tab_widget, "open_file_by_path"):
+            tab_widget.open_file_by_path(companion)
+
     def _coerce_target(self, item) -> tuple[str, int, int] | None:
         """Return (file_path, line, col), or None if item has no usable path."""
         if item is None:

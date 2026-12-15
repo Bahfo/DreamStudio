@@ -148,5 +148,40 @@ class TestEditorAPIFacade:
         assert hasattr(api, "set_language")
 
 
+class TestEditorAPISetLanguage:
+    """``set_language`` switches the buffer's language through the editor."""
+
+    def test_registered_language_is_applied(self, monkeypatch):
+        """A registered language reaches ``apply_visual_language``."""
+        from unittest.mock import MagicMock
+
+        from editor.Ironica.api import EditorAPI
+        from editor.Ironica.language_engine import LanguageRegistry
+
+        monkeypatch.setattr(
+            LanguageRegistry, "is_registered", classmethod(lambda cls, lang: lang == "python")
+        )
+        editor = MagicMock()
+
+        assert EditorAPI(editor).set_language("python") is True
+        editor.apply_visual_language.assert_called_once_with("python")
+
+    @pytest.mark.parametrize("lang", ["", None, "not-a-language"])
+    def test_unknown_language_is_rejected(self, monkeypatch, lang):
+        """Unknown or empty identifiers leave the editor untouched."""
+        from unittest.mock import MagicMock
+
+        from editor.Ironica.api import EditorAPI
+        from editor.Ironica.language_engine import LanguageRegistry
+
+        monkeypatch.setattr(
+            LanguageRegistry, "is_registered", classmethod(lambda cls, name: name == "python")
+        )
+        editor = MagicMock()
+
+        assert EditorAPI(editor).set_language(lang) is False
+        editor.apply_visual_language.assert_not_called()
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
