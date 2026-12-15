@@ -51,6 +51,21 @@ _KIND_BY_CURSOR = {
     "ENUM_DECL": "enum",
 }
 
+_CONTROL_STATEMENTS = frozenset(
+    {
+        "IF_STMT",
+        "FOR_STMT",
+        "CXX_FOR_RANGE_STMT",
+        "WHILE_STMT",
+        "DO_STMT",
+        "SWITCH_STMT",
+        "CXX_TRY_STMT",
+        "CXX_CATCH_STMT",
+    }
+)
+
+_TRAILING_COMMENT = re.compile(r"//.*$|/\*.*?\*/")
+
 _INCLUDE_LINE = re.compile(r"^\s*#\s*include\s*[<\"]")
 _COND_OPEN = re.compile(r"^\s*#\s*(if|ifdef|ifndef)\b")
 _COND_CLOSE = re.compile(r"^\s*#\s*endif\b")
@@ -156,7 +171,74 @@ def _in_main_file(cursor, main_path: Optional[str]) -> bool:
         return False
 
 
-def _ast_regions(tu, main_path: Optional[str]) -> List[FoldRegion]:
+def _continues_after_brace(lines: List[str], line: int, column: int) -> bool:
+    """Tell whether code follows a closing brace on its line (``} else {``, ``} while (x);``).
+
+    Args:
+        lines: Buffer lines.
+        line: 0-based line of the closing brace.
+        column: 0-based column just past the closing brace.
+
+    Returns:
+        True when the rest of the line holds more than ``;`` and comments.
+    """
+    if line < 0 or line >= len(lines):
+        return False
+    rest = _TRAILING_COMMENT.sub("", lines[line][max(column, 0) :]).strip()
+    return rest not in ("", ";")
+
+
+def _control_regions(cursor, lines: List[str]) -> List[FoldRegion]:
+    """Fold the braced bodies of a control statement (if/for/while/do/switch/try/catch).
+
+    The first body folds from the statement header; a later body (``else``) folds from its own
+    opening line. A closing line shared with the next clause stays visible.
+
+    Args:
+        cursor: A libclang control-statement cursor.
+        lines: Buffer lines.
+
+    Returns:
+        The body fold regions.
+    """
+    regions: List[FoldRegion] = []
+    header = _extent_lines(cursor)
+    try:
+        header_line = int(cursor.extent.start.line) - 1
+        children = list(cursor.get_children())
+    except Exception:
+        return regions
+    if header is None:
+        return regions
+    first_body = True
+    for child in children:
+        if _kind_name(child) != "COMPOUND_STMT":
+            continue
+        try:
+            start = int(child.extent.start.line) - 1
+            end = int(child.extent.end.line) - 1
+            end_column = int(child.extent.end.column) - 1
+        except Exception:
+            continue
+        if first_body:
+            start = header_line
+            first_body = False
+        elif (
+            0 < start < len(lines)
+            and lines[start].strip() == "{"
+            and lines[start - 1].strip().endswith("else")
+        ):
+            start -= 1
+        if _continues_after_brace(lines, end, end_column):
+            end -= 1
+        if end > start:
+            regions.append(FoldRegion(start_line=start, end_line=end, kind="block"))
+    return regions
+
+
+def _ast_regions(
+    tu, main_path: Optional[str], lines: Optional[List[str]] = None
+) -> List[FoldRegion]:
     """Collect fold regions from the translation unit cursor tree."""
     regions: List[FoldRegion] = []
     try:
@@ -169,15 +251,21 @@ def _ast_regions(tu, main_path: Optional[str]) -> List[FoldRegion]:
         cursor = stack.pop()
         visited += 1
         kind = _kind_name(cursor)
+        if (
+            lines is not None
+            and kind in _CONTROL_STATEMENTS
+            and _in_main_file(cursor, main_path)
+        ):
+            regions.extend(_control_regions(cursor, lines))
         if kind in _FOLDABLE and _in_main_file(cursor, main_path):
-            lines = _extent_lines(cursor)
-            if lines is None:
-                lines = _span_from_children(cursor, main_path)
-            if lines is not None:
+            span = _extent_lines(cursor)
+            if span is None:
+                span = _span_from_children(cursor, main_path)
+            if span is not None:
                 regions.append(
                     FoldRegion(
-                        start_line=lines[0],
-                        end_line=lines[1],
+                        start_line=span[0],
+                        end_line=span[1],
                         kind=_KIND_BY_CURSOR.get(kind, "block"),
                     )
                 )
@@ -269,7 +357,7 @@ def compute_fold_regions(
     regions = _directive_regions(lines)
     if tu is not None:
         try:
-            regions.extend(_ast_regions(tu, main_path))
+            regions.extend(_ast_regions(tu, main_path, lines))
         except Exception as exc:
             logger.debug("AST fold regions failed: %s", exc)
     if not regions:

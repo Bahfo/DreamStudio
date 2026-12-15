@@ -28,6 +28,7 @@ class VerticalMenusAPI(QObject):
 
     _TITLES = {
         "solution_explorer": "Solution Explorer",
+        "file_outline": "Outline",
         "source_control": "Source Control",
         "properties": "Properties",
         "todo_search": "TODO Search",

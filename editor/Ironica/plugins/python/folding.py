@@ -16,7 +16,15 @@ from editor.Ironica.utils.folding import FoldRegion
 _RE_IMPORT = re.compile(r"^\s*(?:from\s+\S+\s+)?import\s+")
 _RE_CLASS = re.compile(r"^\s*class\s+\w+")
 _RE_DEF = re.compile(r"^\s*(?:async\s+)?def\s+\w+")
+_RE_CONTROL = re.compile(
+    r"^\s*(?:async\s+)?(?:if|elif|else|for|while|try|except|finally|with|match|case)(?!\w)"
+)
 _RE_DECORATOR = re.compile(r"^\s*@\w+")
+_RE_ANY_HEADER = re.compile(
+    r"^[ \t]*(?:async\s+)?(?:import|from|class|def|if|elif|else|for|while|try|except|finally"
+    r"|with|match|case)(?!\w)",
+    re.MULTILINE,
+)
 _RE_BLANK = re.compile(r"^\s*$")
 _RE_COMMENT = re.compile(r"^\s*#")
 
@@ -42,6 +50,8 @@ def _is_block_header(line: str) -> str | None:
         return "class"
     if _RE_DEF.match(line):
         return "function"
+    if _RE_CONTROL.match(line):
+        return "block"
     return None
 
 
@@ -76,7 +86,7 @@ def compute_fold_regions(text: str) -> List[FoldRegion]:
     """Parse Python source *text* and return a list of fold regions."""
     if not text:
         return []
-    if "def " not in text and "class " not in text and "import " not in text:
+    if not _RE_ANY_HEADER.search(text):
         return []
 
     lines = text.split("\n")
@@ -111,6 +121,7 @@ def compute_fold_regions(text: str) -> List[FoldRegion]:
                     in_triple_single = True
 
     indents = [0] * total
+    raw_indents = [_indent_level(line) for line in lines]
     is_blank = [False] * total
     is_comment = [False] * total
     for idx, line in enumerate(lines):
@@ -121,7 +132,7 @@ def compute_fold_regions(text: str) -> List[FoldRegion]:
             continue
         if _RE_COMMENT.match(line):
             is_comment[idx] = True
-        indents[idx] = _indent_level(line)
+        indents[idx] = raw_indents[idx]
 
     # NOTE: Next significant (non-blank/comment) line per index; string
     next_significant = [-1] * total
@@ -159,7 +170,7 @@ def compute_fold_regions(text: str) -> List[FoldRegion]:
             else:
                 break
 
-        header_indent = _indent_level(line)
+        header_indent = raw_indents[i]
         start_line = decorator_start
 
         if header_kind == "import":
@@ -169,7 +180,7 @@ def compute_fold_regions(text: str) -> List[FoldRegion]:
                 if is_inside_string[j]:
                     break
                 next_line = lines[j]
-                next_indent = _indent_level(next_line)
+                next_indent = raw_indents[j]
 
                 if next_indent >= header_indent and _RE_IMPORT.match(next_line):
                     end_line = j
@@ -190,7 +201,7 @@ def compute_fold_regions(text: str) -> List[FoldRegion]:
                 )
             i = j
 
-        elif header_kind in ("class", "function"):
+        elif header_kind in ("class", "function", "block"):
             colon_line = _header_end_line(lines, i, is_inside_string)
             if colon_line is None:
                 i += 1
@@ -206,8 +217,7 @@ def compute_fold_regions(text: str) -> List[FoldRegion]:
                     j += 1
                     continue
 
-                next_line = lines[j]
-                next_indent = _indent_level(next_line)
+                next_indent = raw_indents[j]
 
                 if next_indent > header_indent:
                     end_line = j

@@ -117,14 +117,19 @@ class TestMenuActionContract:
         )
 
     def test_menu_qactions_are_connected(self, qapp, qa_window):
-        """Every QAction built from menus.json must have a connected slot."""
+        """Every QAction built from menus.json must have a connected slot.
+
+        NOTE: submenu openers (``action.menu()`` is set) are created by Qt in C++, expose no
+        ``receivers()`` to Python and open their submenu instead of emitting ``triggered``; only
+        leaf actions are checked.
+        """
         from PyQt6.QtWidgets import QMenu
 
         window = qa_window
         unconnected: list[str] = []
         for menu in window.title_bar.findChildren(QMenu):
             for action in menu.actions():
-                if action.isSeparator():
+                if action.isSeparator() or action.menu() is not None:
                     continue
                 if not action.receivers(action.triggered):
                     unconnected.append(f"{menu.title()}: '{action.text()}'")
@@ -181,6 +186,21 @@ class TestSafeMenuActions:
         window.set_duplicate_current_line()
         pump(qapp, 100)
         assert editor.text() != before, "duplicate action did not change the text"
+
+    def test_view_license_opens_read_only_tab(self, qapp, qa_window):
+        """Help > View License opens the bundled license in a read-only tab."""
+        from editor.utils.resource_path import resource_path
+
+        window = qa_window
+        window.set_view_license()
+        pump(qapp, 150)
+        tabs = window.hero_window._text_editor_center.tabs
+        host = tabs.currentWidget()
+        assert getattr(host, "file_key", None) == tabs.resolve_key(
+            resource_path("LICENSE.md")
+        ), "View License did not open LICENSE.md"
+        assert host.isReadOnly(), "the license tab is editable"
+        assert_alive(qapp, window)
 
 
 class TestMenuGating:

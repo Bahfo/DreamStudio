@@ -234,14 +234,13 @@ class TestOptionsBar:
             assert hasattr(window, callback), f"run action {callback} missing"
 
     def test_find_in_file_button_opens_find_replace(self, qapp, qa_window):
-        """The 'Find in File' button must reveal the find/replace widget.
+        """The search button must reveal the find/replace widget.
 
-        NOTE (QA finding): the JSON wires this button to ``_toggle_nodes_editor``.
-        If the find/replace widget does not appear, the tooltip contract is
-        broken and this test records the defect.
+        NOTE: the UI redesign (f4bfe68) moved "Find in File" out of the options bar; the left-bar
+        "Search Files" button is now its chrome entry point.
         """
         window = qa_window
-        button = find_button(window.options_menu, "Find in File")
+        button = find_button(window, "Search Files")
         click(qapp, button)
         window._find_replace_window = getattr(window, "_find_replace_window", None)
         assert window._find_replace_window is not None, "find/replace never created"

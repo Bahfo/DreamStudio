@@ -296,7 +296,7 @@
     {
       "text": "Show Appearance Settings",
       "icon": null,
-      "action": "generic_callback"
+      "action": "set_open_settings"
     },
     {
       "text": "Reset Appearance Settings",
@@ -498,6 +498,11 @@
       "text": "Go to Symbol",
       "icon": null,
       "action": "set_goto_symbol"
+    },
+    {
+      "text": "Switch Header/Source",
+      "icon": null,
+      "action": "set_switch_header_source"
     },
     null,
     {
@@ -703,7 +708,7 @@
     {
       "text": "Show All Commands",
       "icon": null,
-      "action": "generic_callback"
+      "action": "_show_command_window"
     },
     {
       "text": "View Shortcuts",
@@ -718,7 +723,7 @@
     {
       "text": "View License",
       "icon": "assets/menus/license.png",
-      "action": "generic_callback"
+      "action": "set_view_license"
     },
     {
       "text": "Check for Updates",

@@ -257,16 +257,27 @@ class TestScreenFit:
 class TestOptionsBarOverflow:
     """Toolbar items that do not fit move into the overflow menu."""
 
+    _NARROW_WIDTH = 420
+
     def _resize_bar(self, qapp, bar, width: int) -> None:
-        """Resize the main window so the options bar gets *width* pixels, then let it re-flow.
+        """Give the options bar *width* pixels, then let it re-flow.
+
+        NOTE: since the UI redesign (f4bfe68) the bar fits inside the window's minimum width, so a
+        narrower bar is pinned on the bar itself (a plain resize is undone by the parent layout);
+        a width that the window can provide releases the pin again.
 
         Args:
             qapp: Live QApplication instance.
             bar: The options bar.
-            width: Target window width in pixels.
+            width: Target bar width in pixels.
         """
         window = bar.window()
         window.showNormal()
+        if width < window.minimumWidth():
+            bar.setFixedWidth(width)
+        else:
+            bar.setMinimumWidth(1)
+            bar.setMaximumWidth(16777215)
         window.resize(max(width, window.minimumWidth()), window.height())
         pump(qapp, 50)
         bar._update_overflow()
@@ -283,7 +294,7 @@ class TestOptionsBarOverflow:
     def test_narrow_bar_overflows_trailing_items(self, qapp, qa_window) -> None:
         """A narrow bar hides trailing items, keeps leading ones and shows the overflow button."""
         bar = qa_window.options_menu
-        self._resize_bar(qapp, bar, 0)
+        self._resize_bar(qapp, bar, self._NARROW_WIDTH)
 
         hidden = bar._hidden_items()
         assert hidden
@@ -300,15 +311,21 @@ class TestOptionsBarOverflow:
     def test_overflow_menu_mirrors_hidden_items(self, qapp, qa_window) -> None:
         """The overflow menu exposes hidden dropdowns as submenus and buttons as actions."""
         bar = qa_window.options_menu
-        self._resize_bar(qapp, bar, 0)
+        self._resize_bar(qapp, bar, self._NARROW_WIDTH)
 
         bar._populate_overflow_menu()
         actions = [a for a in bar._overflow_menu.actions() if not a.isSeparator()]
         titles = [a.text() for a in actions]
 
-        assert "Change Theme" in titles
-        theme = next(a for a in actions if a.text() == "Change Theme")
-        assert theme.menu() is bar._menu_buttons["Change Theme"].menu
+        hidden_entries = [(w, i) for w, i in bar._hidden_items() if i.get("id") != "sep"]
+        assert hidden_entries, "nothing overflowed at the narrow width"
+        assert len(actions) == len(hidden_entries), f"overflow menu does not mirror: {titles}"
+        for widget, item in hidden_entries:
+            if item.get("id") == "menu":
+                assert any(a.menu() is widget.menu for a in actions), f"submenu missing: {item}"
+            else:
+                label = (item.get("text") or "").strip() or item.get("tooltip", "")
+                assert label in titles, f"hidden button '{label}' missing from the overflow menu"
 
         clicks: list[bool] = []
         button_items = [(w, i) for w, i in bar._hidden_items() if i.get("id") == "btn" and w.isEnabled()]

@@ -101,6 +101,7 @@ class DreamStudioTitleBar(QWidget):
         "set_goto_implementation": "provider_implementation",
         "set_find_usages": "provider_references",
         "set_goto_symbol": "editor",
+        "set_switch_header_source": "provider_alternate_file",
         "set_add_copyright": "editable",
         "set_update_copyright": "editable",
         "set_expand_current_fold": "folds",
@@ -128,6 +129,7 @@ class DreamStudioTitleBar(QWidget):
         "set_export_configurations": "always",
         "set_open_settings": "always",
         "set_show_about": "always",
+        "set_view_license": "always",
     }
 
     def __init__(self, parent, directory):
@@ -393,6 +395,7 @@ class DreamStudioTitleBar(QWidget):
             "provider_declaration": False,
             "provider_implementation": False,
             "provider_references": False,
+            "provider_alternate_file": False,
             "folds": False,
             "breakpoints": False,
             "workspace": bool(self._workspace_path()),
@@ -430,6 +433,9 @@ class DreamStudioTitleBar(QWidget):
             )
             flags["provider_references"] = bool(
                 getattr(provider, "supports_references", lambda: False)()
+            )
+            flags["provider_alternate_file"] = bool(
+                getattr(provider, "supports_alternate_file", lambda: False)()
             )
         return flags
 

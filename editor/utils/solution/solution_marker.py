@@ -6,7 +6,13 @@ Solution-marker persistence for the ``.ds`` workspace footprint.
 from editor import *
 
 from editor.utils.io import load_yaml, save_json
-from editor.utils.solution.paths import DS_DIR, ds_dir, is_solution, marker_path
+from editor.utils.solution.paths import (
+    DS_DIR,
+    ds_dir,
+    ensure_ds_gitignore,
+    is_solution,
+    marker_path,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +60,7 @@ def write_solution(
     ds_dir_path = ds_dir(path)
     try:
         os.makedirs(ds_dir_path, exist_ok=True)
+        ensure_ds_gitignore(path)
         marker = marker_path(path)
         save_json(marker, payload)
         logger.info("Solution marker written: %s", marker)

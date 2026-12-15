@@ -32,11 +32,19 @@ _MAX_INCLUDES = 200
 _MAX_STUB_BYTES = 32768
 
 
-def _cpp_dir(root: str) -> str:
-    """Return the ``.ds/cpp`` directory for *root* (uncreated)."""
+def _cpp_dir(root: str, ensure: bool = False) -> str:
+    """Return the ``.ds/cpp`` directory for *root*.
+
+    Args:
+        root: Workspace root.
+        ensure: Create the directory (and its ``.ds/.gitignore``) when missing.
+
+    Returns:
+        The absolute directory path.
+    """
     from editor.utils.solution.paths import cpp_dir
 
-    return cpp_dir(root)
+    return cpp_dir(root, ensure=ensure)
 
 
 def harvest_includes(files: list) -> list:
@@ -278,7 +286,7 @@ def _build(root: str, includes: list, flags: list) -> bool:
         return False
     directory = _cpp_dir(root)
     try:
-        os.makedirs(directory, exist_ok=True)
+        _cpp_dir(root, ensure=True)
     except OSError as exc:
         logger.debug("pch skipped, cannot create %s: %s", directory, exc)
         return False

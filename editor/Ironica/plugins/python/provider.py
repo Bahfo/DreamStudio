@@ -405,6 +405,25 @@ class PythonLanguageProvider(BaseLanguageProvider):
             logger.warning("Completion request failed: %s", e)
             return []
 
+    def get_signature_help(
+        self, text: str, line: int, col: int, file_path: Optional[str] = None
+    ):
+        """Return the signatures of the call around the caret.
+
+        Args:
+            text: Buffer text.
+            line: 0-based caret line.
+            col: 0-based caret column.
+            file_path: Path of the buffer, when saved.
+
+        Returns:
+            A ``SignatureHelp``, or None.
+        """
+        if not text:
+            return None
+        context = self._build_context(text, line, col, file_path)
+        return self._adapter.get_signatures(context)
+
     def format_source(self, source_code: str) -> str:
         """Format *source_code* using black."""
         if not source_code or not source_code.strip():

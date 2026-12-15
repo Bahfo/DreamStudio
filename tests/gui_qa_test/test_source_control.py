@@ -128,16 +128,26 @@ class TestSourceControlPanel:
         ), f"dirty file not reported in the tree: {texts}"
 
     def test_editor_edit_reaches_the_panel(self, qapp, git_window):
-        """An edit in the editor reaches the source-control panel."""
+        """A saved edit made in the editor reaches the source-control panel.
+
+        NOTE: the panel mirrors git, which only sees the disk; an unsaved buffer is not a
+        committable change, so the edit is saved through the editor before the panel is read.
+        """
         window = git_window
         tabs = window.hero_window._text_editor_center.tabs
-        tabs.open_file_by_path(str(Path(window.currentDirectory) / "main.py"))
+        tracked = Path(window.currentDirectory) / "main.py"
+        tabs.open_file_by_path(str(tracked))
         pump(qapp, 400)
         _activate(window)
         panel = _panel(window)
         editor = code_editor(window.hero_window._text_editor_center.current_editor())
         editor.setCursorPosition(0, 0)
         type_text(qapp, editor, "# qa\n")
+        tabs.save_current_file()
+        pump(qapp, 200)
+        assert tracked.read_text(encoding="utf-8").startswith(
+            "# qa\n"
+        ), "the editor save never reached the disk"
         panel._refresh()
         pump(qapp, 800)
         texts = [

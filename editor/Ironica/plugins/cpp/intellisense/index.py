@@ -609,7 +609,7 @@ class CppIndexer(QObject):
         try:
             mtime = os.path.getmtime(path)
             record_path = _record_name(root, path)
-            os.makedirs(os.path.dirname(record_path), exist_ok=True)
+            cpp_index_dir(root, ensure=True)
             tmp_path = record_path + ".tmp"
             with open(tmp_path, "w", encoding="utf-8") as handle:
                 json.dump(

@@ -5,29 +5,78 @@ Background module for searching files across the inner repository for DreamStudi
 
 from editor import *
 
+_SEARCHABLE_SUFFIXES = (
+    ".py",
+    ".pyi",
+    ".js",
+    ".ts",
+    ".c",
+    ".cpp",
+    ".h",
+    ".java",
+    ".go",
+    ".rs",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".md",
+    ".txt",
+    ".html",
+    ".css",
+)
 
-def regex_compile_query(query, is_regex=False, is_ignore_case=False):
+
+def is_glob_query(query: str, is_regex: bool = False) -> bool:
+    """Tell whether *query* is a file-name glob rather than a text search.
+
+    Args:
+        query: The raw query typed by the user.
+        is_regex: Regular-expression mode, in which ``*`` and ``?`` are regex operators.
+
+    Returns:
+        True when the query contains glob wildcards and regex mode is off.
     """
-    Preparses the query ensuring what type of search the user required.
+    return not is_regex and ("*" in query or "?" in query)
+
+
+def regex_compile_query(
+    query: str, is_regex: bool = False, is_ignore_case: bool = False
+) -> re.Pattern:
+    """Compile *query* into the pattern matching the search mode the user chose.
+
+    A glob query compiles into a full-match file-name pattern; an invalid regex falls back to a
+    literal search.
+
+    Args:
+        query: The raw query typed by the user.
+        is_regex: Treat the query as a regular expression.
+        is_ignore_case: Match without regard to case.
+
+    Returns:
+        The compiled pattern.
     """
     flags = re.IGNORECASE if is_ignore_case else 0
     try:
         if is_regex:
             return re.compile(query, flags)
-        elif "*" in query or "?" in query:
-            pat = fnmatch.translate(query)
-            if pat.endswith(r"\Z"):
-                pat = pat[:-2]
-            return re.compile(pat, flags)
-        else:
-            return re.compile(re.escape(query), flags)
+        if is_glob_query(query):
+            return re.compile(fnmatch.translate(query), flags)
+        return re.compile(re.escape(query), flags)
     except re.error:
         return re.compile(re.escape(query), flags)
 
 
-def search_file(file_path, compiled_regex):
-    """
-    Searches for the required regex within the path specified.
+def search_file(file_path: Path | str, compiled_regex: re.Pattern) -> list[dict]:
+    """Collect every line of *file_path* that matches *compiled_regex*.
+
+    Args:
+        file_path: File to scan; unreadable files yield no matches.
+        compiled_regex: Pattern searched in each line.
+
+    Returns:
+        One ``{"file", "line", "text"}`` entry per matching line (1-based line numbers).
     """
     matches = []
 
@@ -43,59 +92,84 @@ def search_file(file_path, compiled_regex):
     return matches
 
 
-def execute_search(
-    root_dir, query, scope_dirs=None, is_regex=False, is_ignore_case=False
-):
-    """DreamStudio search executor."""
-    compiled_pattern = regex_compile_query(query, is_regex, is_ignore_case)
-    target_files = []
+def _search_roots(root_dir: str, scope_dirs: Optional[list[str]]) -> list[Path]:
+    """Resolve the directories a search walks.
+
+    Args:
+        root_dir: Workspace root.
+        scope_dirs: Optional absolute or root-relative directories restricting the search.
+
+    Returns:
+        The existing directories to walk.
+    """
+    if not scope_dirs:
+        candidates = [Path(root_dir)]
+    else:
+        candidates = [
+            Path(sd) if Path(sd).is_absolute() else Path(root_dir) / sd
+            for sd in scope_dirs
+        ]
+    return [root for root in candidates if root.exists()]
+
+
+def _walk_files(roots: list[Path]) -> Iterator[Path]:
+    """Yield every file below *roots*, skipping the default excluded directories.
+
+    Args:
+        roots: Directories to walk.
+
+    Returns:
+        An iterator over file paths.
+    """
     from editor.utils.solution.paths import DEFAULT_EXCLUDES
 
     ignore_dirs = set(DEFAULT_EXCLUDES)
-    search_roots = []
-    if scope_dirs:
-        for sd in scope_dirs:
-            p = Path(sd)
-            if p.is_absolute():
-                search_roots.append(p)
-            else:
-                search_roots.append(Path(root_dir) / p)
-    else:
-        search_roots.append(Path(root_dir))
-
-    for root_target in search_roots:
-        if not root_target.exists():
-            continue
-
+    for root_target in roots:
         for root, dirs, files in os.walk(root_target):
             dirs[:] = [d for d in dirs if d not in ignore_dirs]
-
             for file in files:
-                if file.endswith(
-                    (
-                        ".py",
-                        ".pyi",
-                        ".js",
-                        ".ts",
-                        ".c",
-                        ".cpp",
-                        ".h",
-                        ".java",
-                        ".go",
-                        ".rs",
-                        ".json",
-                        ".yaml",
-                        ".yml",
-                        ".toml",
-                        ".ini",
-                        ".md",
-                        ".txt",
-                        ".html",
-                        ".css",
-                    )
-                ):
-                    target_files.append(Path(root) / file)
+                yield Path(root) / file
 
+
+def execute_search(
+    root_dir: str,
+    query: str,
+    scope_dirs: Optional[list[str]] = None,
+    is_regex: bool = False,
+    is_ignore_case: bool = False,
+) -> list[dict]:
+    """Search the workspace for *query*.
+
+    A plain or regex query matches lines inside source/text files. A glob query (``*`` or ``?``
+    outside regex mode) matches file names instead and returns one entry per file, with
+    ``line`` set to 0 and ``text`` holding the file name.
+
+    Args:
+        root_dir: Workspace root.
+        query: The text, regex or glob to search for; an empty query matches nothing.
+        scope_dirs: Optional absolute or root-relative directories restricting the search.
+        is_regex: Treat the query as a regular expression.
+        is_ignore_case: Match without regard to case.
+
+    Returns:
+        A list of ``{"file", "line", "text"}`` match entries.
+    """
+    if not query:
+        return []
+
+    compiled_pattern = regex_compile_query(query, is_regex, is_ignore_case)
+    roots = _search_roots(root_dir, scope_dirs)
+
+    if is_glob_query(query, is_regex):
+        return [
+            {"file": str(path), "line": 0, "text": path.name}
+            for path in _walk_files(roots)
+            if compiled_pattern.match(path.name)
+        ]
+
+    target_files = [
+        path for path in _walk_files(roots) if path.name.endswith(_SEARCHABLE_SUFFIXES)
+    ]
     results = []
 
     with concurrent.futures.ThreadPoolExecutor() as executor:

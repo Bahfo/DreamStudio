@@ -188,6 +188,26 @@ class MenusAPI:
         """Open the Settings and Preferences window."""
         self._toggle_settings_window()
 
+    def set_view_license(self) -> None:
+        """Open the bundled DreamStudio license in a read-only editor tab."""
+        license_path = resource_path("LICENSE.md")
+        if not os.path.isfile(license_path):
+            get_notification_manager().add_error(
+                "License Not Found",
+                f"The license file is missing from the installation: {license_path}",
+                "Help",
+            )
+            return
+
+        tabs = self.hero_window._text_editor_center.tabs
+        tabs.open_file_by_path(license_path)
+        host = tabs.currentWidget()
+        if isinstance(host, MiniMapHostWidget) and getattr(
+            host, "file_key", None
+        ) == tabs.resolve_key(license_path):
+            host.setReadOnly(True)
+            tabs.tabBar().mark_readonly(tabs.currentIndex(), True)
+
     def set_undo(self) -> None:
         """Undo the last edit in the active editor."""
         self._run_editor_command("Undo", lambda api: api.undo())
@@ -424,6 +444,59 @@ class MenusAPI:
         self._run_editor_command(
             "Go to Implementation", lambda api: api.goto_implementation()
         )
+
+    def set_trigger_parameter_hints(self) -> None:
+        """Show parameter hints (signature help) for the call around the caret."""
+        editor_api = self.hero_window._text_editor_center.current_editor()
+        if editor_api is None:
+            return
+        trigger = getattr(editor_api.editor, "trigger_signature_help", None)
+        if callable(trigger):
+            trigger()
+
+    def set_switch_header_source(self) -> None:
+        """Open the companion of the active file (C/C++ header <-> source)."""
+        operation = "Switch Header/Source"
+        editor_api = self.hero_window._text_editor_center.current_editor()
+        if editor_api is None:
+            self._notify_menu_error(operation, "No active code editor is available.")
+            return
+        file_path = editor_api.file_path()
+        provider = getattr(editor_api.editor, "current_provider", None)
+        if not file_path:
+            self._notify_menu_error(operation, "Save the file first.")
+            return
+        if provider is None or not provider.supports_alternate_file():
+            self._notify_menu_error(
+                operation, "The current language has no header/source companions."
+            )
+            return
+
+        lookup = getattr(self, "_alternate_file_lookup", None)
+        if lookup is None:
+            from editor.api.alternate_file import AlternateFileLookup
+
+            lookup = AlternateFileLookup(self)
+            self._alternate_file_lookup = lookup
+        workspace = getattr(self, "currentDirectory", "") or None
+        lookup.request(provider, file_path, workspace, self._open_alternate_file)
+
+    def _open_alternate_file(self, file_path: str, companion: str) -> None:
+        """Open *companion*, or report that *file_path* has none.
+
+        Args:
+            file_path: File the lookup started from.
+            companion: Companion path, or an empty string.
+        """
+        if not companion:
+            get_notification_manager().add_warning(
+                "Switch Header/Source",
+                f"No matching header or source file found for "
+                f"'{os.path.basename(file_path)}'.",
+                "Menu",
+            )
+            return
+        self.hero_window._text_editor_center.tabs.open_file_by_path(companion)
 
     def set_expand_current_fold(self) -> None:
         """Expand the fold region at the cursor."""

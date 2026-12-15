@@ -209,6 +209,79 @@ class CppProvider(BaseLanguageProvider):
         """Return whether this provider supplies a diagnostics manager."""
         return False
 
+    def _buffer_engine(self):
+        """Return the provider's buffer engine (shared by folding and signature help).
+
+        Returns:
+            The lazily created CppEngine.
+        """
+        with self._fold_engine_lock:
+            if self._fold_engine is None:
+                self._fold_engine = self._make_engine()
+            return self._fold_engine
+
+    def get_signature_help(
+        self, text: str, line: int, col: int, file_path: str | None = None
+    ):
+        """Return the overload signatures of the call around the caret.
+
+        Args:
+            text: Buffer text.
+            line: 0-based caret line.
+            col: 0-based caret column.
+            file_path: Path of the buffer; the provider's last file when omitted.
+
+        Returns:
+            A ``SignatureHelp``, or None outside a resolvable call.
+        """
+        from editor.Ironica.utils.signature_help import find_call_context
+
+        if not text or not text.strip():
+            return None
+        lines = text.split("\n")
+        if line >= len(lines):
+            return None
+        offset = sum(len(item) + 1 for item in lines[:line]) + min(
+            col, len(lines[line])
+        )
+        context = find_call_context(text, offset, "cpp")
+        if context is None:
+            return None
+        before = text[: context.argument_start]
+        anchor_line = before.count("\n")
+        line_start = before.rfind("\n") + 1
+        # NOTE: libclang columns count UTF-8 bytes, not characters.
+        anchor_col = len(text[line_start : context.argument_start].encode("utf-8"))
+        file_path = file_path or self._file_path
+        ctx = CppContext(
+            source_code=text,
+            line=anchor_line + 1,
+            col=anchor_col + 1,
+            file_path=file_path,
+            compile_args=cpp_args.args_for_file(file_path, text),
+        )
+        try:
+            return self._buffer_engine().signature_help(ctx)
+        except Exception as exc:
+            logger.debug("get_signature_help failed: %s", exc)
+            return None
+
+    def get_alternate_file(
+        self, file_path: str, workspace_root: Optional[str] = None
+    ) -> Optional[str]:
+        """Return the header for a source file, or the source for a header.
+
+        Args:
+            file_path: Path of the current file.
+            workspace_root: Optional workspace root bounding the search.
+
+        Returns:
+            The counterpart path, or None.
+        """
+        from .navigation.header_source import find_counterpart
+
+        return find_counterpart(file_path, workspace_root)
+
     def has_folding(self) -> bool:
         """Return whether this provider supplies fold regions."""
         return True

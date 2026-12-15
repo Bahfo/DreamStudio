@@ -628,6 +628,31 @@
             ]
         },
         {
+            "id": "trigger-parameter-hints",
+            "title": "Trigger Parameter Hints",
+            "category": "code",
+            "action": "set_trigger_parameter_hints",
+            "keywords": [
+                "signature",
+                "parameters",
+                "arguments",
+                "help"
+            ]
+        },
+        {
+            "id": "switch-header-source",
+            "title": "Switch Header/Source",
+            "category": "code",
+            "action": "set_switch_header_source",
+            "keywords": [
+                "navigate",
+                "header",
+                "source",
+                "companion",
+                "c++"
+            ]
+        },
+        {
             "id": "goto-implementation",
             "title": "Go to Implementation",
             "category": "code",

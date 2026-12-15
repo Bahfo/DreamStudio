@@ -12,7 +12,11 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from editor.utils.solution.paths import cpp_symbol_index_path, is_solution
+from editor.utils.solution.paths import (
+    cpp_index_dir,
+    cpp_symbol_index_path,
+    is_solution,
+)
 
 
 @functools.lru_cache(maxsize=16)
@@ -91,7 +95,7 @@ class SymbolIndex:
 
     def initialize(self, recreate: bool = False) -> bool:
         """Create the schema when needed and return readiness."""
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        cpp_index_dir(self.root, ensure=True)
         if recreate:
             self._remove_files()
         try:
@@ -514,7 +518,7 @@ class SymbolIndex:
         if not self.exists():
             if not writer or not create:
                 return None
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            cpp_index_dir(self.root, ensure=True)
         try:
             connection = sqlite3.connect(self.path, timeout=10.0)
             connection.execute("PRAGMA busy_timeout = 10000")

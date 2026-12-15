@@ -447,6 +447,29 @@
       "context_menu": ["go_to_implementation"]
     },
     {
+      "id": "editor.triggerParameterHints",
+      "category": "navigation",
+      "command": "Trigger Parameter Hints",
+      "keys": ["Ctrl+Shift+Space"],
+      "scope": "editor",
+      "binding": "dispatch",
+      "target": "window",
+      "action": "set_trigger_parameter_hints",
+      "requires": ["editor"]
+    },
+    {
+      "id": "navigation.switchHeaderSource",
+      "category": "navigation",
+      "command": "Switch Header/Source",
+      "keys": ["Alt+O"],
+      "scope": "editor",
+      "binding": "dispatch",
+      "target": "window",
+      "action": "set_switch_header_source",
+      "requires": ["editor"],
+      "menu_actions": ["set_switch_header_source"]
+    },
+    {
       "id": "navigation.declaration",
       "category": "navigation",
       "command": "Go to Declaration",

@@ -184,7 +184,7 @@ class TestFileOutlinePanel:
             "file_outline" not in titles
         ), f"outline tab shows the raw panel id: {titles}"
         assert (
-            "file_outline" not in VerticalMenusAPI._TITLES
+            "file_outline" in VerticalMenusAPI._TITLES
         ), "file_outline is missing from VerticalMenusAPI._TITLES"
 
     def test_outline_lists_symbols_of_open_file(self, qapp, qa_window, sample_tree):

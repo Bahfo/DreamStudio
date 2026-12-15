@@ -8,6 +8,7 @@ from editor import *
 from editor.Ironica.language_engine import LanguageRegistry, BaseLanguageProvider
 from editor.Ironica.utils.documentation_flayout import DocumentationFlyout
 from editor.Ironica.utils.hover_controller import HoverController
+from editor.Ironica.utils.signature_help import SignatureHelpController
 from editor.Ironica.utils.completion import CompletionController
 from editor.Ironica.utils.debug_frame import StackInfoFrame
 from editor.Ironica.utils.quick_access_widget import QuickAccessWidget
@@ -233,6 +234,7 @@ class CodeEditor(QsciScintilla):
 
         self._hover_flyout: Optional[DocumentationFlyout] = None
         self._hover_controller: Optional[HoverController] = None
+        self._signature_help: Optional[SignatureHelpController] = None
         self._last_mouse_pos = None
 
         self._import_highlight_timer = QTimer(self)
@@ -599,15 +601,15 @@ class CodeEditor(QsciScintilla):
         """
         return self.SendScintilla(QsciScintilla.SCI_GETZOOM)
 
-    def is_zoomed(self) -> None:
+    def is_zoomed(self) -> bool:
         """
         A public API to indicate if the editor is zoomed or not.
+
+        Returns:
+            True when the zoom level differs from the base level (0).
         """
-        zoom_level = self._get_zoom_level()
-        if zoom_level != 0:
-            self._is_zoomed = True
-        else:
-            self._is_zoomed = False
+        self._is_zoomed = self._get_zoom_level() != 0
+        return self._is_zoomed
 
     def reset_zoom_level(self) -> None:
         """
@@ -615,8 +617,41 @@ class CodeEditor(QsciScintilla):
         """
         self.zoomTo(0)
 
+    def _setup_signature_help(self) -> None:
+        """Attach parameter hints when the language provider supplies signature help."""
+        provider = self.current_provider
+        supports = getattr(provider, "supports_signature_help", None)
+        if provider is None or not callable(supports) or not supports():
+            return
+        self._signature_help = SignatureHelpController(
+            self, provider, self.current_lang or ""
+        )
+        try:
+            self._signature_help.retheme(
+                self.paper(), self.color(), self.selectionBackgroundColor()
+            )
+        except Exception:
+            pass
+
+    def _teardown_signature_help(self) -> None:
+        """Detach parameter hints from this editor."""
+        controller = getattr(self, "_signature_help", None)
+        self._signature_help = None
+        if controller is not None:
+            try:
+                controller.shutdown()
+            except RuntimeError:
+                pass
+
+    def trigger_signature_help(self) -> None:
+        """Show parameter hints for the call around the caret, when the language supports it."""
+        controller = getattr(self, "_signature_help", None)
+        if controller is not None:
+            controller.trigger()
+
     def _setup_hover_engine(self) -> None:
         """Create and attach the DocumentationFlyout."""
+        self._setup_signature_help()
         if not self.current_provider:
             return
         if not hasattr(self.current_provider, "get_hover_display"):
@@ -636,6 +671,7 @@ class CodeEditor(QsciScintilla):
 
     def _teardown_hover_engine(self) -> None:
         """Destroy the current hover flyout and controller."""
+        self._teardown_signature_help()
         if self._hover_controller:
             try:
                 self._hover_controller.shutdown()
@@ -657,6 +693,9 @@ class CodeEditor(QsciScintilla):
     def _dismiss_all_popups(self, force: bool = False) -> None:
         """Dismiss every open sub-menu (hover flyout + ELF + error popup)."""
         self._dismiss_hover_flyout(force=force)
+        signature_help = getattr(self, "_signature_help", None)
+        if signature_help is not None and force:
+            signature_help.hide()
         self.hide_error_message()
         self._hide_module_update_card()
         try:
@@ -2354,6 +2393,13 @@ class CodeEditor(QsciScintilla):
         if hover_flyout is not None:
             try:
                 hover_flyout.retheme(self._theme_name)
+            except Exception:
+                pass
+
+        signature_help = getattr(self, "_signature_help", None)
+        if signature_help is not None:
+            try:
+                signature_help.retheme(bg, fg, sel)
             except Exception:
                 pass
 

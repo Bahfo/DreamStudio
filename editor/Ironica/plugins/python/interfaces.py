@@ -31,3 +31,10 @@ class IJediAdapter(ABC):
     def get_completions(self, context: PythonContext) -> List["CompletionDetails"]:
         """Return code-completion suggestions at the cursor position."""
         pass
+
+    def get_signatures(self, context: PythonContext):
+        """Return the ``SignatureHelp`` of the call at the cursor, or None.
+
+        Optional: adapters that do not implement it provide no signature help.
+        """
+        return None

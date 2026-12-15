@@ -212,6 +212,52 @@ class BaseLanguageProvider(ABC):
         """Return ``True`` when this provider resolves symbol references."""
         return type(self).get_references is not BaseLanguageProvider.get_references
 
+    def get_alternate_file(
+        self, file_path: str, workspace_root: Optional[str] = None
+    ) -> Optional[str]:
+        """Return the companion file of *file_path* (a C/C++ header for a source and vice versa).
+
+        Runs on a worker thread, so implementations must not touch Qt widgets.
+
+        Args:
+            file_path: Path of the current file.
+            workspace_root: Optional workspace root bounding any search.
+
+        Returns:
+            The companion path, or None when there is none.
+        """
+        return None
+
+    def get_signature_help(
+        self, text: str, line: int, col: int, file_path: Optional[str] = None
+    ) -> Optional["SignatureHelp"]:
+        """Return the signatures of the call around ``line``/``col`` (parameter hints).
+
+        Runs on a worker thread, so implementations must not touch Qt widgets.
+
+        Args:
+            text: Buffer text.
+            line: 0-based caret line.
+            col: 0-based caret column.
+            file_path: Path of the buffer, when saved.
+
+        Returns:
+            A ``SignatureHelp`` (``editor.Ironica.utils.signature_help``), or None.
+        """
+        return None
+
+    def supports_signature_help(self) -> bool:
+        """Return ``True`` when this provider supplies signature help."""
+        return (
+            type(self).get_signature_help is not BaseLanguageProvider.get_signature_help
+        )
+
+    def supports_alternate_file(self) -> bool:
+        """Return ``True`` when this provider resolves companion (header/source) files."""
+        return (
+            type(self).get_alternate_file is not BaseLanguageProvider.get_alternate_file
+        )
+
     @abstractmethod
     def format_source(self, source_code: str) -> str:
         """Format *source_code* and return the formatted text."""

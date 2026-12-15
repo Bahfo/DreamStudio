@@ -21,6 +21,8 @@ logger = logging.getLogger("DreamStudio.Cpp.Engine")
 _CACHE_SIZE = 8
 _MAX_ITEMS = 200
 _MAX_OVERLOADS_PER_NAME = 8
+_MAX_SIGNATURES = 12
+_OVERLOAD_CANDIDATE = 700
 _KIND_BY_NAME = {
     "ENUM_DECL": "enum",
     "CLASS_DECL": "type",
@@ -90,6 +92,72 @@ _KIND_RANK = {
     "import": 8,
     "text": 9,
 }
+
+
+def _chunk_kind(chunk) -> str:
+    """Return the completion-chunk kind name (``"Placeholder"``, ``"CurrentParameter"``, ...).
+
+    Args:
+        chunk: A libclang completion chunk.
+
+    Returns:
+        The kind name, or an empty string.
+    """
+    kind = getattr(chunk, "kind", None)
+    return str(getattr(kind, "name", "") or "")
+
+
+def _render_overload(chunks, parts: list, params: list, state: dict) -> None:
+    """Append an overload candidate's chunks to *parts*, recording parameter spans.
+
+    Args:
+        chunks: libclang completion chunks (recursed into for optional/default arguments).
+        parts: Output text pieces.
+        params: Output ``(start, end)`` parameter spans.
+        state: ``{"length": int, "active": int, "result": str}`` running state.
+    """
+    for chunk in chunks:
+        kind = _chunk_kind(chunk)
+        if kind == "Optional":
+            try:
+                nested = list(chunk.string)
+            except Exception:
+                nested = []
+            _render_overload(nested, parts, params, state)
+            continue
+        if kind == "ResultType":
+            state["result"] = chunk.spelling or ""
+            continue
+        text = chunk.spelling or ""
+        if not text:
+            continue
+        if kind in ("Placeholder", "CurrentParameter"):
+            if kind == "CurrentParameter":
+                state["active"] = len(params)
+            params.append((state["length"], state["length"] + len(text)))
+        parts.append(text)
+        state["length"] += len(text)
+
+
+def overload_signature(completion_string) -> tuple:
+    """Turn one overload-candidate completion string into a signature label.
+
+    Args:
+        completion_string: ``CompletionResult.string`` of an overload candidate.
+
+    Returns:
+        ``(label, parameter_spans, active_parameter)``; the label reads
+        ``"double add(double x, double y)"`` and the spans index into it.
+    """
+    parts: list = []
+    params: list = []
+    state = {"length": 0, "active": -1, "result": ""}
+    _render_overload(list(completion_string), parts, params, state)
+    prefix = f"{state['result']} " if state["result"] else ""
+    shift = len(prefix)
+    label = prefix + "".join(parts)
+    spans = tuple((start + shift, end + shift) for start, end in params)
+    return label, spans, state["active"]
 
 
 def _locked(method):
@@ -367,6 +435,56 @@ class CppEngine:
                 )
             )
         return out
+
+    @_locked
+    def signature_help(self, ctx: CppContext):
+        """Return overload signatures for the call whose argument starts at *ctx* line/col.
+
+        Args:
+            ctx: Buffer snapshot positioned just past the call's ``(`` or the last ``,``.
+
+        Returns:
+            A ``SignatureHelp``, or None when libclang offers no overload candidates.
+        """
+        from editor.Ironica.utils.signature_help import SignatureHelp, SignatureInformation
+
+        try:
+            _tu, res, _path = self._request_completion(ctx, include_macros=False)
+        except Exception as exc:
+            logger.debug("signature codeComplete failed: %s", exc)
+            return None
+        if not res or not res.results:
+            return None
+        signatures = []
+        active_parameter = -1
+        seen = set()
+        for item in res.results:
+            try:
+                if int(item.cursorKind) != _OVERLOAD_CANDIDATE:
+                    continue
+                label, spans, active = overload_signature(item.string)
+                doc = item.string.briefComment or ""
+            except Exception:
+                continue
+            if not label or label in seen:
+                continue
+            seen.add(label)
+            if not signatures:
+                active_parameter = active
+            signatures.append(
+                SignatureInformation(
+                    label=label, parameters=spans, documentation=str(doc or "")
+                )
+            )
+            if len(signatures) >= _MAX_SIGNATURES:
+                break
+        if not signatures:
+            return None
+        return SignatureHelp(
+            signatures=tuple(signatures),
+            active_signature=0,
+            active_parameter=active_parameter,
+        )
 
     @_locked
     def prime(self, ctx: CppContext) -> None:

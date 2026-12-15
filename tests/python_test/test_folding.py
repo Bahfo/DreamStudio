@@ -37,14 +37,14 @@ class TestEmptyAndTrivialInput:
         "source",
         [
             "x = 1\ny = 2\n",
-            "if True:\n    pass\n",
-            "while True:\n    pass\n",
-            "for item in items:\n    pass\n",
-            "try:\n    pass\n",
+            "if True: pass\n",
+            "while True: pass\n",
+            "value = (a if b\n         else c)\n",
+            "match = 1\ncase = 2\n",
         ],
     )
-    def test_non_python_block_statements_are_not_folded(self, source):
-        """Only imports, classes, and functions are fold candidates."""
+    def test_statements_without_a_block_body_are_not_folded(self, source):
+        """Plain statements, one-line blocks and soft keywords used as names do not fold."""
         assert compute_fold_regions(source) == []
 
     def test_single_line_definition_has_no_region(self):
@@ -296,6 +296,15 @@ class TestHeaderClassification:
             ("def function():", "function"),
             ("async def fetch():", "function"),
             ("  async def method(self):", "function"),
+            ("if ready:", "block"),
+            ("    elif other:", "block"),
+            ("else:", "block"),
+            ("async for item in stream:", "block"),
+            ("  async with lock:", "block"),
+            ("except* ValueError:", "block"),
+            ("match command:", "block"),
+            ("    case [x, y]:", "block"),
+            ("iffy = 1", None),
             ("@decorator", None),
             ("value = 1", None),
             ("", None),
@@ -401,3 +410,63 @@ class TestOneLinerHeaders:
             "        pass\n"
         )
         assert _spans(source) == [(0, 3, "class"), (2, 3, "function")]
+
+
+class TestControlBlockFolding:
+    """Tests for if/for/while/try/with/match fold regions."""
+
+    @pytest.mark.parametrize(
+        "header",
+        [
+            "if ready:",
+            "while running:",
+            "for item in items:",
+            "async for item in stream:",
+            "try:",
+            "with open(path) as handle:",
+            "async with lock:",
+            "match command:",
+        ],
+    )
+    def test_block_body_span(self, header):
+        """A control block folds from its header to the end of its body."""
+        source = f"{header}\n    first()\n    second()\nafter()\n"
+        assert _spans(source) == [(0, 2, "block")]
+
+    def test_every_clause_folds_its_own_body(self):
+        """if/elif/else bodies fold separately so the next clause stays visible."""
+        source = (
+            "if a:\n    one()\n    two()\n"
+            "elif b:\n    three()\n    four()\n"
+            "else:\n    five()\n    six()\n"
+        )
+        assert _spans(source) == [(0, 2, "block"), (3, 5, "block"), (6, 8, "block")]
+
+    def test_try_clauses_fold_separately(self):
+        """try/except*/finally bodies each form a region."""
+        source = (
+            "try:\n    one()\n    two()\n"
+            "except* ValueError:\n    three()\n    four()\n"
+            "finally:\n    five()\n    six()\n"
+        )
+        assert _spans(source) == [(0, 2, "block"), (3, 5, "block"), (6, 8, "block")]
+
+    def test_match_and_case_nest(self):
+        """A match block contains its case blocks."""
+        source = "match x:\n    case 1:\n        one()\n        two()\n"
+        assert _spans(source) == [(0, 3, "block"), (1, 3, "block")]
+
+    def test_multiline_condition_starts_at_the_header(self):
+        """A wrapped condition still folds from the ``if`` line."""
+        source = "if (a and\n        b):\n    one()\n    two()\n"
+        assert _spans(source) == [(0, 3, "block")]
+
+    def test_blocks_nest_inside_functions(self):
+        """Control blocks inside a function nest within the function region."""
+        source = "def f():\n    if x:\n        one()\n        two()\n    return 1\n"
+        assert _spans(source) == [(0, 4, "function"), (1, 3, "block")]
+
+    def test_keywords_inside_strings_are_ignored(self):
+        """Control headers inside a multi-line string do not fold."""
+        source = 'text = """\nif x:\n    y\n    z\n"""\n'
+        assert _spans(source) == []

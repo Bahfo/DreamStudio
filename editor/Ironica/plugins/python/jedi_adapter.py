@@ -410,6 +410,58 @@ class JediAdapter(IJediAdapter):
             return None
 
     @_serialized
+    def get_signatures(self, context: PythonContext):
+        """Return the signatures of the call at the cursor as a ``SignatureHelp``.
+
+        Args:
+            context: Buffer snapshot with a 1-based line and 0-based column.
+
+        Returns:
+            A ``SignatureHelp``, or None outside a call.
+        """
+        from editor.Ironica.utils.signature_help import (
+            SignatureHelp,
+            SignatureInformation,
+            parameter_offsets,
+        )
+
+        script = self._get_script(context)
+        if script is None:
+            return None
+        try:
+            signatures = script.get_signatures(line=context.line, column=context.column)
+        except Exception as exc:
+            logger.debug("Jedi signature lookup failed: %s", exc)
+            return None
+        if not signatures:
+            return None
+
+        infos = []
+        active_parameter = -1
+        for signature in signatures:
+            try:
+                label = signature.to_string()
+                params = [param.to_string() for param in signature.params]
+                doc = signature.docstring(raw=True).strip().split("\n\n", 1)[0]
+            except Exception:
+                continue
+            open_paren = label.find("(")
+            infos.append(
+                SignatureInformation(
+                    label=label,
+                    parameters=parameter_offsets(label, params, max(open_paren, 0)),
+                    documentation=" ".join(doc.split()),
+                )
+            )
+            if active_parameter < 0 and signature.index is not None:
+                active_parameter = int(signature.index)
+        if not infos:
+            return None
+        return SignatureHelp(
+            signatures=tuple(infos), active_signature=0, active_parameter=active_parameter
+        )
+
+    @_serialized
     def get_completions(self, context: PythonContext) -> List[CompletionDetails]:
         """Return code-completion suggestions at the cursor position."""
         script = self._get_script(context)

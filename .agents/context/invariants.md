@@ -59,6 +59,7 @@
 | S4 | A phase failure is caught, recorded in `StartupResult.failed_phase` + `errors`, and routed to `RecoveryWindow` — it must never escape as an unhandled exception. | `bootstrap/manager.py:97+` |
 | S5 | **Service registry keys are a stable contract.** Do not rename: `config_service`, `resource_manager`, `config`, `theme_content`, `base_dir`, `app`, `workspace`, `main_window`. | `bootstrap/phases.py` |
 | S6 | `ConfigurationService` owns `.configs/config.json` (**schema v2**) and is the only writer. `~/.dreamstudio` is the user home for IDE state; `.configs` is the project-local config dir. | `bootstrap/config.py:15` |
+| S6a | Generated, machine-local `.ds` artefacts (everything under `.ds/cpp/`: symbol index, compile database, PCH) are ignored through a self-ignoring `.ds/.gitignore`, written by `ensure_ds_gitignore` whenever `.ds/cpp` is created (`cpp_dir`/`cpp_index_dir` with `ensure=True`). Never create `.ds/cpp` with a bare `os.makedirs`. `.ds/pyproject.toml` is not created on open; missing means defaults. | `editor/utils/solution/paths.py` |
 | S7 | The window is constructed **hidden and disabled**, then enabled and shown on the next event-loop turn. Startup work must not flash an unusable window. | `startup.py` `_reveal_result` |
 | S8 | `window.ui_ready` is the single signal that means "the IDE is interactive". Long-running work (workspace analysis, C++ indexing) is triggered from its handler, never from a phase. | `ui_build.py:22`, `startup.py` |
 | S9 | Scaffolding a new solution runs **after** the window is visible, on a `QTimer.singleShot(0)`. | `startup.py` `_reveal_result` → `ScaffoldController.run_blocking()` |
@@ -124,7 +125,7 @@
 | # | Invariant | Detail |
 |---|---|---|
 | P1 | A provider **must** implement `get_hover_hint`, `get_definition_location`, `format_source`. Everything else is optional with a documented default. | `editor/Ironica/language_engine.py:166-265` |
-| P2 | Optional capabilities are declared by **presence of the method**, not by a config flag. `has_diagnostics` / `has_outline` / `has_folding` gate the rest. | same |
+| P2 | Optional capabilities are declared by **presence of the method**, not by a config flag. `has_diagnostics` / `has_outline` / `has_folding` gate the rest; `supports_signature_help` / `supports_alternate_file` (like `supports_references`) are true when the provider overrides `get_signature_help` / `get_alternate_file`. Both run on worker threads and must not touch widgets. | same |
 | P3 | Duck-typed flags (`wants_file_path`, `remote_analysis`, `remote_kind`, `slash_snippets_only`, `cpp_member_triggers`, `suppress_token_fallback`) are read via `getattr(provider, flag, default)`. Add a new flag **only** as a `getattr` default so old providers keep working. | `analysis_worker.py:71-79`, `cpp/provider.py:29-32` |
 | P4 | **Both plugin loading paths must keep working**: manifest-based (`plugin.json`) and legacy dotted-path (`python/`). | `editor/Ironica/plugins/registration.py` |
 | P5 | Plugin discovery is authoritative over `~/.dreamstudio/plugins/plugins.json`; the file only carries the `enabled` flag. | `registration.py::load_plugins_config` |
