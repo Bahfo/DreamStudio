@@ -47,12 +47,17 @@ class HoverDetails:
 class DefinitionLocation:
     """
     Target location details for GoTo Definition and Find References requests.
+
+    ``in_buffer`` marks a location inside the analysed buffer when that buffer is unsaved and
+    so has no ``file_path``; a path-less location without it (a compiled module) has nowhere
+    to navigate to.
     """
 
     file_path: Optional[str]
     line: int
     column: int
     context_line: Optional[str] = None
+    in_buffer: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

@@ -43,6 +43,8 @@ ALL_THEMES = (
     "dark",
     "dark_hc",
     "davy",
+    "islands_dark",
+    "islands_light",
     "light",
     "light_hc",
     "material_dark",

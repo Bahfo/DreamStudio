@@ -280,6 +280,46 @@ class TestReplace:
         assert api.replace("cat", "dog") is True
         assert editor.text() == "Cat dog cat"
 
+    def test_find_then_replace_changes_the_found_match(self, qapp):
+        """``replace`` after ``find`` changes the occurrence ``find`` selected, not the next."""
+        api, editor = _api(qapp, "cat cat cat")
+        editor.setCursorPosition(0, 0)
+
+        assert api.find("cat") is True
+        assert api.replace("cat", "dog") is True
+        assert editor.text() == "dog cat cat"
+        assert api.replace("cat", "dog") is True
+        assert editor.text() == "dog dog cat"
+
+    def test_selection_of_other_text_is_not_replaced(self, qapp):
+        """A selection that is not an occurrence is left alone; the next match is replaced."""
+        api, editor = _api(qapp, "bird cat")
+        editor.setSelection(0, 0, 0, 4)
+
+        assert api.replace("cat", "dog") is True
+        assert editor.text() == "bird dog"
+
+    def test_selected_match_respects_case(self, qapp):
+        """A selected ``Cat`` is not a case-sensitive occurrence of ``cat``."""
+        api, editor = _api(qapp, "Cat cat")
+        editor.setSelection(0, 0, 0, 3)
+
+        assert api.replace("cat", "dog") is True
+        assert editor.text() == "Cat dog"
+
+        editor.setText("Cat cat")
+        editor.setSelection(0, 0, 0, 3)
+        assert api.replace("cat", "dog", case_sensitive=False) is True
+        assert editor.text() == "dog cat"
+
+    def test_selected_match_respects_whole_word(self, qapp):
+        """A selected ``cat`` inside ``cats`` is skipped in whole-word mode."""
+        api, editor = _api(qapp, "cats cat")
+        editor.setSelection(0, 0, 0, 3)
+
+        assert api.replace("cat", "dog", whole_word=True) is True
+        assert editor.text() == "cats dog"
+
     def test_read_only_is_untouched(self, qapp):
         """Replacing never edits a read-only buffer."""
         api, editor = _api(qapp, "a a")

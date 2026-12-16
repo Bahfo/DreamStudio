@@ -22,7 +22,7 @@ from editor.Ironica.plugins.python.provider import (
     _signature_is_redundant,
     _strip_signature_echo,
 )
-from tests.python_plugin_test.helpers import RecordingAdapter
+from tests.python_test.helpers import RecordingAdapter
 
 
 @pytest.fixture

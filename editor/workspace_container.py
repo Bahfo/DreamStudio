@@ -9,6 +9,8 @@ from editor.base.statusBar import StatusBar
 from editor.base.optionsBar import OptionsMenu
 from editor.base.verticalBar import VerticalSidebar
 from editor.base.titleBar import DreamStudioTitleBar
+from editor.base.chrome_style import CHROME_ISLANDS
+from editor.base.islands import IslandDecorator
 
 from editor.api.vertical_menus_api import VerticalMenusAPI
 
@@ -33,8 +35,11 @@ logger = logging.getLogger(__name__)
 class WorkspaceContainer(QWidget):
     """Main workspace container:"""
 
+    ISLAND_MARGINS = (2, 2, 2, 6)
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setWindowTitle("Workspace Container")
         self.resize(1024, 768)
 
@@ -48,6 +53,8 @@ class WorkspaceContainer(QWidget):
 
         self._main_vertical_splitter = QSplitter(Qt.Orientation.Vertical)
         self._top_horizontal_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self._main_vertical_splitter.setObjectName("WorkspaceSplitter")
+        self._top_horizontal_splitter.setObjectName("WorkspaceSplitter")
 
         self._left_utils_manager = UtilityTabManager(self)
         self._right_utils_manager = UtilityTabManager(self)
@@ -79,6 +86,15 @@ class WorkspaceContainer(QWidget):
         self._left_utils_manager.setVisible(False)
         self._right_utils_manager.setVisible(False)
         self._lower_widget.setVisible(False)
+
+        self._islands = IslandDecorator(self)
+        for island in (
+            self._left_utils_manager,
+            self._text_editor_center,
+            self._right_utils_manager,
+            self._lower_widget,
+        ):
+            self._islands.add_island(island)
 
         self._top_horizontal_splitter.splitterMoved.connect(self._on_splitter_moved)
 
@@ -492,8 +508,11 @@ class WorkspaceContainer(QWidget):
         """Propagate the chrome style to the side stacks, their panels and every tab bar.
 
         Args:
-            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+            style: ``CHROME_MODERN``, ``CHROME_CLASSIC`` or ``CHROME_ISLANDS``.
         """
+        islands = style == CHROME_ISLANDS
+        self._islands.set_enabled(islands)
+        self._base_layout.setContentsMargins(*(self.ISLAND_MARGINS if islands else (0, 0, 0, 0)))
         self._left_utils_manager.set_chrome_style(style)
         self._right_utils_manager.set_chrome_style(style)
         for panel in self._vertical_menus_api._widgets.values():

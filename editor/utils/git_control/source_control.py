@@ -500,10 +500,13 @@ class GitVersionControl(PanelShell):
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self._init_title = QLabel(self.NO_REPOSITORY_TITLE)
+        self._init_title.setObjectName("GitInitTitle")
         self._init_desc = QLabel(self.NO_REPOSITORY_TEXT)
+        self._init_desc.setObjectName("GitInitDesc")
         self._init_desc.setWordWrap(True)
 
         self._init_btn = QPushButton("Initialize Repository")
+        self._init_btn.setObjectName("GitInitButton")
         self._init_btn.clicked.connect(self._action_git_init)
 
         layout.addWidget(self._init_title)
@@ -640,17 +643,8 @@ class GitVersionControl(PanelShell):
 
         self.commit_input = ExpandingTextEdit()
         self.commit_btn = QPushButton("Commit Changes")
+        self.commit_btn.setObjectName("GitCommitButton")
         self.commit_btn.clicked.connect(self._do_commit)
-        self.commit_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #0078d4;
-                color: white;
-                border: none;
-                padding: 7px 14px;
-                border-radius: 4px;}
-            QPushButton:hover {background-color: #106ebe;}
-            QPushButton:pressed {background-color: #005a9e;}
-        """)
 
         commit_layout.addWidget(self.commit_input, 1)
         commit_layout.addWidget(self.commit_btn, 0)

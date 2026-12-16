@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..navigation.engine import NavigationResult
+from editor.Ironica.language_engine import IN_BUFFER_PATH
 from editor.Ironica.utils.completion import CompletionPopup
 from editor.base.window_frame import bind_popup_to_anchor, window_can_show_popups
 
@@ -80,7 +81,8 @@ class NavigationPopup(CompletionPopup):
             "include": "Include",
         }
         label = labels.get(result.kind, result.kind.title())
-        location = f"{result.file_path}:{result.line + 1}:{result.col + 1}"
+        path = "(this file)" if result.file_path == IN_BUFFER_PATH else result.file_path
+        location = f"{path}:{result.line + 1}:{result.col + 1}"
         if result.display_name:
             return f"{label}  {location}  —  {result.display_name}"
         return f"{label}  {location}"

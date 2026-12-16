@@ -5,16 +5,27 @@ Comprehensive coverage for the Python language plugin: domain models, interfaces
 
 ## Latest Run
 
-- **Run ID**: 20261215T214752Z-caf04b5-dirty
-- **Timestamp**: 2026-12-15T21:47:52Z
-- **Verdict**: INFRASTRUCTURE ERROR
-- **Passed**: 0 | **Failed**: 0 | **Errors**: 8 | **Skipped**: 0 | **Blocked**: 0
-- [Report](../reports/runs/20261215T214752Z-caf04b5-dirty/report.md)
+- **Run ID**: 20261216T215140Z-9af8c72-dirty
+- **Timestamp**: 2026-12-16T21:51:40Z
+- **Verdict**: PASSED
+- **Passed**: 704 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 0 | **Blocked**: 0
+- [Report](../reports/runs/20261216T215140Z-9af8c72-dirty/report.md)
+
+### Note (2026-12-16)
+The 8 collection errors recorded from 2026-11-20 on were stale imports of the pre-rename
+`tests.python_plugin_test` package in 8 test modules; they now import `tests.python_test`.
+Once collected, `test_performance_10k_lines.py` failed 2 tests on a fold count written before
+Python folding gained `block` regions (`for`/`if`/`with`...); the expected count now includes
+the 2 blocks per generated method and asserts their number exactly. Earlier records are kept.
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261216T215140Z-9af8c72-dirty | 2026-12-16T21:51:40Z | PASSED | 704 | 0 | 0 | 0 | 0 | [Report](../reports/runs/20261216T215140Z-9af8c72-dirty/report.md) |
+| 20261216T213814Z-9af8c72-dirty | 2026-12-16T21:38:14Z | FAILED | 702 | 2 | 0 | 0 | 0 | [Report](../reports/runs/20261216T213814Z-9af8c72-dirty/report.md) |
+| 20261216T212745Z-9af8c72-dirty | 2026-12-16T21:27:45Z | FAILED | 700 | 3 | 0 | 0 | 0 | [Report](../reports/runs/20261216T212745Z-9af8c72-dirty/report.md) |
+| 20261216T212725Z-9af8c72-dirty | 2026-12-16T21:27:25Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261216T212725Z-9af8c72-dirty/report.md) |
 | 20261215T214752Z-caf04b5-dirty | 2026-12-15T21:47:52Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261215T214752Z-caf04b5-dirty/report.md) |
 | 20261215T212905Z-caf04b5-dirty | 2026-12-15T21:29:05Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261215T212905Z-caf04b5-dirty/report.md) |
 | 20261215T173243Z-dfe222d-dirty | 2026-12-15T17:32:43Z | INFRASTRUCTURE ERROR | 0 | 0 | 8 | 0 | 0 | [Report](../reports/runs/20261215T173243Z-dfe222d-dirty/report.md) |
@@ -88,15 +99,15 @@ Comprehensive coverage for the Python language plugin: domain models, interfaces
 ## Failure Reproduction
 To reproduce failures from this run:
 ```bash
-./tests/run_tests.sh --suite python_plugin
+./tests/run_tests.sh --suite python
 ```
 
 Or directly with pytest:
 ```bash
-QT_QPA_PLATFORM=offscreen ./venv/bin/python -m pytest tests/python_plugin_test/ -p no:cacheprovider -q
+QT_QPA_PLATFORM=offscreen ./venv/bin/python -m pytest tests/python_test/ -p no:cacheprovider -q
 ```
 
 To run only the large-file performance measurements:
 ```bash
-QT_QPA_PLATFORM=offscreen ./venv/bin/python -m pytest tests/python_plugin_test/test_performance_10k_lines.py -p no:cacheprovider -q -m performance
+QT_QPA_PLATFORM=offscreen ./venv/bin/python -m pytest tests/python_test/test_performance_10k_lines.py -p no:cacheprovider -q -m performance
 ```

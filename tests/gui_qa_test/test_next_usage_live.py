@@ -65,7 +65,8 @@ class TestNextUsageLive:
         editor = _editor_with(qapp, window, Path(sample_tree) / "main.py", "single = 1\n")
         editor.setCursorPosition(0, 2)
         manager = get_notification_manager()
-        seen = {id(note) for note in manager.get_all_notifications()}
+        earlier = list(manager.get_all_notifications())  # NOTE: held so no id is reused
+        seen = {id(note) for note in earlier}
 
         window.set_goto_next_usage()
         pump(qapp, 50)

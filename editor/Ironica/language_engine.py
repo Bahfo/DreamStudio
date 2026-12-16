@@ -9,6 +9,10 @@ from editor.Ironica.retheme import resolve_colour
 
 logger = logging.getLogger(__name__)
 
+#: Path a provider gives a navigation target inside the requesting buffer when that buffer is
+#: unsaved and so has no file path. The NUL character cannot occur in a real path.
+IN_BUFFER_PATH = "\x00buffer"
+
 _RE_WORD = re.compile(rb"[A-Za-z0-9_]+")
 
 

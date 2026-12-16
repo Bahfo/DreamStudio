@@ -1,7 +1,7 @@
 """
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
-Live editor context menu actions: Comment/Uncomment Current Line work without a selection and
+Live editor context menu actions: Comment/Uncomment Line(s) work without a selection and
 use the file's comment markers, and Go to Usage / Find Usages are enabled and do their job.
 """
 
@@ -59,7 +59,7 @@ class TestContextMenuComments:
     def test_comment_actions_enabled_without_selection(
         self, qapp, qa_window, sample_tree
     ):
-        """Comment/Uncomment Current Line need no selection."""
+        """Comment/Uncomment Line(s) need no selection."""
         editor = _open(qapp, qa_window, sample_tree, "menu_probe.cpp", "int x;\n")
         editor.setCursorPosition(0, 1)
         menu = _menu_for(editor)

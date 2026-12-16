@@ -19,6 +19,8 @@ THEMES = [
     ("material_dark", "Material Dark"),
     ("material_light", "Material Light"),
     ("acrylic", "Acrylic Material"),
+    ("islands_dark", "Islands Dark"),
+    ("islands_light", "Islands Light"),
 ]
 
 

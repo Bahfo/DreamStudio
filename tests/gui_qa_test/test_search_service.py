@@ -141,6 +141,44 @@ class TestSearchEngine:
         matches = execute_search(str(sample_tree), "qa cache marker")
         assert not matches, "excluded directory content leaked into results"
 
+    @pytest.mark.parametrize(
+        "query, line_text",
+        [
+            ("/*", "/* block comment */"),
+            ("a * b", "total = a * b"),
+            ("what?", "print('what?')"),
+        ],
+    )
+    def test_wildcard_text_searches_file_contents(
+        self, qapp, tmp_path, query, line_text
+    ):
+        """Text containing ``*`` or ``?`` that is not a file-name glob is searched literally."""
+        from editor.api.file_search import execute_search
+
+        (tmp_path / "probe.py").write_text(f"x = 1\n{line_text}\n", encoding="utf-8")
+
+        matches = execute_search(str(tmp_path), query)
+
+        assert [(Path(m["file"]).name, m["line"]) for m in matches] == [("probe.py", 2)]
+
+    @pytest.mark.parametrize("query", ["*.py", "test_*", "main.?pp"])
+    def test_file_name_globs_are_detected(self, qapp, query):
+        """File-name patterns are still treated as globs."""
+        from editor.api.file_search import is_glob_query
+
+        assert is_glob_query(query) is True
+        assert is_glob_query(query, is_regex=True) is False
+
+    def test_glob_without_matching_files_searches_text(self, qapp, tmp_path):
+        """A glob-looking query that names no file falls back to a literal text search."""
+        from editor.api.file_search import execute_search
+
+        (tmp_path / "math.py").write_text("area = w*h\n", encoding="utf-8")
+
+        matches = execute_search(str(tmp_path), "w*h")
+
+        assert [(Path(m["file"]).name, m["line"]) for m in matches] == [("math.py", 1)]
+
 
 class TestFindReplaceWidget:
     """The FindReplace popup behaves as a live search UI."""

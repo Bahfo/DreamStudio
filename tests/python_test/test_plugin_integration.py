@@ -26,7 +26,7 @@ from editor.Ironica.plugins import registration
 from editor.Ironica.plugins.python.provider import PythonLanguageProvider
 from editor.Ironica.process_manager import process_manager
 from editor.utils.file_properties import outline as outline_backend
-from tests.python_plugin_test.helpers import python_language_config
+from tests.python_test.helpers import python_language_config
 
 
 def _language_config() -> dict:

@@ -9,9 +9,9 @@ import logging
 import re
 from typing import Optional, Tuple
 
-from editor.Ironica.language_engine import BaseLanguageProvider
+from editor.Ironica.language_engine import IN_BUFFER_PATH, BaseLanguageProvider
 
-from .domain_models import HoverDetails, PythonContext
+from .domain_models import DefinitionLocation, HoverDetails, PythonContext
 from .interfaces import IJediAdapter
 from .cache import LanguageCache
 
@@ -208,6 +208,21 @@ def _format_hover_markdown(details: HoverDetails) -> str:
     return "\n\n".join(parts)
 
 
+def _target_path(location: DefinitionLocation) -> str:
+    """Return the editor path for *location*.
+
+    Args:
+        location: An adapter location.
+
+    Returns:
+        Its file path, ``IN_BUFFER_PATH`` for a place in the unsaved buffer, or an empty string
+        when there is no source to open.
+    """
+    if location.file_path:
+        return str(location.file_path)
+    return IN_BUFFER_PATH if getattr(location, "in_buffer", False) else ""
+
+
 class PythonLanguageProvider(BaseLanguageProvider):
     """Stateless provider."""
 
@@ -216,6 +231,12 @@ class PythonLanguageProvider(BaseLanguageProvider):
     remote_kind: str = "analysis"
 
     language_id: str = "python"
+
+    #: Jedi serializes on one process-wide lock, so a long project-wide search would block
+    #: any lookup made on the GUI thread; every navigation kind runs on a worker instead.
+    background_navigation: frozenset = frozenset(
+        {"definition", "declaration", "implementation", "reference"}
+    )
 
     def __init__(
         self,
@@ -365,7 +386,19 @@ class PythonLanguageProvider(BaseLanguageProvider):
         file_path: Optional[str] = None,
         project_root: Optional[str] = None,
     ) -> Optional[Tuple[str, int, int]]:
-        """Return ``(file_path, line, col)`` for the symbol under the cursor."""
+        """Return ``(file_path, line, col)`` for the symbol under the cursor.
+
+        Args:
+            text: Buffer text.
+            line: 0-based caret line.
+            col: 0-based caret column.
+            file_path: Path of the buffer, when saved.
+            project_root: Workspace root.
+
+        Returns:
+            The 0-based location. Its path is ``IN_BUFFER_PATH`` inside this unsaved buffer
+            and empty when the definition has no source file.
+        """
         context = self._build_context(text, line, col, file_path, project_root)
 
         cached_result = self._cache.get(context, "definition")
@@ -375,9 +408,8 @@ class PythonLanguageProvider(BaseLanguageProvider):
         location = self._adapter.get_definition(context)
         if not location:
             return None
-
         result = (
-            str(location.file_path) if location.file_path else "",
+            _target_path(location),
             max(0, int(location.line) - 1),
             int(location.column),
         )
@@ -402,13 +434,14 @@ class PythonLanguageProvider(BaseLanguageProvider):
             project_root: Workspace root bounding the search.
 
         Returns:
-            0-based locations, current file first; empty off a name.
+            0-based locations, current file first; empty off a name. A location in an unsaved
+            buffer has the path ``IN_BUFFER_PATH``.
         """
         if not text:
             return []
         context = self._build_context(text, line, col, file_path, project_root)
         return [
-            (str(location.file_path), max(0, location.line - 1), location.column)
+            (_target_path(location), max(0, location.line - 1), location.column)
             for location in self._adapter.get_references(context)
         ]
 

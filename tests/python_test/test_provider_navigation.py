@@ -11,7 +11,7 @@ import pytest
 from editor.Ironica.plugins.python.cache import LanguageCache
 from editor.Ironica.plugins.python.domain_models import DefinitionLocation
 from editor.Ironica.plugins.python.provider import PythonLanguageProvider
-from tests.python_plugin_test.helpers import RecordingAdapter
+from tests.python_test.helpers import RecordingAdapter
 
 
 def _provider(
@@ -52,6 +52,14 @@ class TestDefinitionLocationTranslation:
         provider, _adapter = _provider(DefinitionLocation(None, 3, 8))
 
         assert provider.get_definition_location("builtin", 0, 0) == ("", 2, 8)
+
+    def test_unsaved_buffer_location_gets_the_in_buffer_marker(self):
+        """A path-less location inside the unsaved buffer is marked, not left empty."""
+        from editor.Ironica.language_engine import IN_BUFFER_PATH
+
+        provider, _adapter = _provider(DefinitionLocation(None, 3, 8, in_buffer=True))
+
+        assert provider.get_definition_location("name", 0, 0) == (IN_BUFFER_PATH, 2, 8)
 
     def test_negative_adapter_line_is_clamped_to_zero(self):
         """Defensive clamping keeps the editor row non-negative."""

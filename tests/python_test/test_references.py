@@ -2,13 +2,14 @@
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
 Python Find References through the real provider and Jedi: usages across project files, the
-current file listed first, 0-based positions, and the no-symbol cases.
+current file listed first, 0-based positions, the no-symbol cases, and unsaved buffers.
 """
 
 from pathlib import Path
 
 import pytest
 
+from editor.Ironica.language_engine import IN_BUFFER_PATH
 from editor.Ironica.plugins.python.provider import create_provider
 
 
@@ -96,3 +97,55 @@ class TestPythonReferences:
     def test_empty_buffer(self, provider) -> None:
         """An empty buffer is answered without asking Jedi."""
         assert provider.get_references("", 0, 0) == []
+
+
+class TestUnsavedBufferReferences:
+    """References and definitions in a tab that was never saved (no file path)."""
+
+    SOURCE = "def greet(name):\n    return name\n\n\ngreet(1)\ngreet(2)\n"
+
+    def test_usages_in_the_buffer_are_found(self) -> None:
+        """In-buffer usages come back marked ``IN_BUFFER_PATH`` instead of being dropped."""
+        provider = create_provider()
+
+        result = provider.get_references(self.SOURCE, 0, 5)
+
+        assert result == [
+            (IN_BUFFER_PATH, 0, 4),
+            (IN_BUFFER_PATH, 4, 0),
+            (IN_BUFFER_PATH, 5, 0),
+        ]
+
+    def test_definition_in_the_buffer_is_found(self) -> None:
+        """Go to Definition from a call lands on the ``def`` line of the same buffer."""
+        provider = create_provider()
+
+        assert provider.get_definition_location(self.SOURCE, 4, 1) == (
+            IN_BUFFER_PATH,
+            0,
+            4,
+        )
+
+    def test_saved_file_keeps_its_path(self, project) -> None:
+        """A saved file's own usages keep the real path, never the in-buffer marker."""
+        provider = create_provider()
+        util = str(project / "pkg" / "util.py")
+
+        result = _references(provider, project, "pkg/util.py", 0, 5)
+
+        assert all(path and path != IN_BUFFER_PATH for path, _line, _col in result)
+        assert result[0][0] == util
+
+
+class TestBackgroundNavigation:
+    """Python navigation never runs on the GUI thread."""
+
+    def test_every_kind_runs_in_the_background(self) -> None:
+        """Jedi's global lock would otherwise let Find References freeze Go to Definition."""
+        from editor.Ironica.code_editor import CodeEditor
+
+        kinds = CodeEditor._background_kinds(create_provider())
+
+        assert kinds == frozenset(
+            {"definition", "declaration", "implementation", "reference"}
+        )

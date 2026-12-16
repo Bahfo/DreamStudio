@@ -233,6 +233,27 @@ def _serialized(method):
     return wrapper
 
 
+def _in_buffer(name, context: PythonContext) -> bool:
+    """Tell whether Jedi *name* lies in the buffer of an unsaved *context*.
+
+    Jedi gives such names no module path; compiled modules have none either, so the name
+    must also come from the script's own ``__main__`` module.
+
+    Args:
+        name: A Jedi ``Name``.
+        context: The request's buffer snapshot.
+
+    Returns:
+        True for a name in the unsaved buffer being analysed.
+    """
+    if context.file_path or getattr(name, "module_path", None):
+        return False
+    try:
+        return name.module_name == "__main__" and not name.in_builtin_module()
+    except AttributeError:
+        return False
+
+
 class JediAdapter(IJediAdapter):
     """An adapter that translates between the DreamStudio domain layer and Jedi."""
 
@@ -406,6 +427,7 @@ class JediAdapter(IJediAdapter):
                 line=int(target.line) if target.line else 1,
                 column=int(target.column) if target.column else 0,
                 context_line=context_line,
+                in_buffer=_in_buffer(target, context),
             )
 
         except Exception as e:
@@ -425,6 +447,7 @@ class JediAdapter(IJediAdapter):
 
         Returns:
             The references as 1-based-line locations; empty when the cursor is not on a name.
+            Locations in an unsaved buffer have no ``file_path`` and ``in_buffer`` set.
         """
         script = self._get_script(context)
         if not script:
@@ -441,8 +464,14 @@ class JediAdapter(IJediAdapter):
         seen: set = set()
         locations: List[DefinitionLocation] = []
         for name in names:
-            module_path = str(name.module_path) if name.module_path else current
-            if not module_path or name.line is None:
+            if name.line is None:
+                continue
+            in_buffer = _in_buffer(name, context)
+            if name.module_path:
+                module_path = str(name.module_path)
+            elif in_buffer:
+                module_path = None
+            else:
                 continue
             key = (module_path, name.line, name.column)
             if key in seen:
@@ -458,10 +487,16 @@ class JediAdapter(IJediAdapter):
                     line=int(name.line),
                     column=int(name.column or 0),
                     context_line=context_line,
+                    in_buffer=in_buffer,
                 )
             )
         locations.sort(
-            key=lambda loc: (loc.file_path != current, loc.file_path, loc.line, loc.column)
+            key=lambda loc: (
+                not loc.in_buffer and loc.file_path != current,
+                loc.file_path or "",
+                loc.line,
+                loc.column,
+            )
         )
         return locations[:_MAX_REFERENCES]
 

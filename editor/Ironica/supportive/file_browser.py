@@ -446,7 +446,6 @@ class FileBrowser(QWidget):
                 background-color: transparent;
                 font-size: 12px;
                 padding: 0px 4px;
-                color: #CCCCCC;
             }
             QPushButton:hover {
                 background-color: rgba(128, 128, 128, 0.2);

@@ -902,6 +902,26 @@
             ]
         },
         {
+            "id": "theme-islands-dark",
+            "title": "Theme: Islands Dark",
+            "category": "appearance",
+            "action": "_set_theme_islands_dark",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
+            "id": "theme-islands-light",
+            "title": "Theme: Islands Light",
+            "category": "appearance",
+            "action": "_set_theme_islands_light",
+            "keywords": [
+                "color scheme",
+                "theme"
+            ]
+        },
+        {
             "id": "theme-material-dark",
             "title": "Theme: Material Dark",
             "category": "appearance",

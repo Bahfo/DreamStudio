@@ -382,7 +382,10 @@ class EditorAPI:
         case_sensitive: bool = True,
         whole_word: bool = False,
     ) -> bool:
-        """Replace the next occurrence of *find_text* after the cursor.
+        """Replace the selected occurrence of *find_text*, or else the next one after the cursor.
+
+        When the selection is itself an occurrence (as ``find`` leaves it), that occurrence is
+        replaced, so ``find`` followed by ``replace`` changes the match ``find`` selected.
 
         Args:
             find_text: Literal text to find.
@@ -395,10 +398,44 @@ class EditorAPI:
         """
         if not _editable(self._editor) or not find_text:
             return False
+        if self._selection_is_match(find_text, case_sensitive, whole_word):
+            self._editor.replaceSelectedText(replace_text)
+            return True
         if not self._editor.findFirst(find_text, False, case_sensitive, whole_word, False):
             return False
         self._editor.replace(replace_text)
         return True
+
+    def _selection_is_match(
+        self, text: str, case_sensitive: bool, whole_word: bool
+    ) -> bool:
+        """Tell whether the current selection is an occurrence of *text*.
+
+        Args:
+            text: Literal text searched for.
+            case_sensitive: Whether letter case must match.
+            whole_word: Whether the occurrence must be a whole word.
+
+        Returns:
+            True when the selection equals *text* under the given options.
+        """
+        editor = self._editor
+        if not editor.hasSelectedText():
+            return False
+        selected = editor.selectedText()
+        if case_sensitive:
+            if selected != text:
+                return False
+        elif selected.casefold() != text.casefold():
+            return False
+        if not whole_word:
+            return True
+        line_from, index_from, line_to, index_to = editor.getSelection()
+        before = editor.text(line_from)[:index_from][-1:]
+        after = editor.text(line_to)[index_to:][:1]
+        return not (
+            before.isalnum() or before == "_" or after.isalnum() or after == "_"
+        )
 
     def replace_all(
         self,

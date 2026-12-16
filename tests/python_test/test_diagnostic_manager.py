@@ -20,7 +20,7 @@ from editor.Ironica.plugins.python.jedi_worker import (
     _syntax_diagnostics,
 )
 from editor.Ironica.process_manager import process_manager
-from tests.python_plugin_test.conftest import LegacyFakeEditor
+from tests.python_test.conftest import LegacyFakeEditor
 
 
 class _RecordingWorker:

@@ -5,16 +5,18 @@ Tests for the Ironica code editor: CodeEditor loading/saving, dirty-state propag
 
 ## Latest Run
 
-- **Run ID**: 20261215T214619Z-caf04b5-dirty
-- **Timestamp**: 2026-12-15T21:46:19Z
+- **Run ID**: 20261216T215011Z-9af8c72-dirty
+- **Timestamp**: 2026-12-16T21:50:11Z
 - **Verdict**: PASSED
-- **Passed**: 357 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
-- [Report](../reports/runs/20261215T214619Z-caf04b5-dirty/report.md)
+- **Passed**: 375 | **Failed**: 0 | **Errors**: 0 | **Skipped**: 1 | **Blocked**: 0
+- [Report](../reports/runs/20261216T215011Z-9af8c72-dirty/report.md)
 
 ## Historical Runs
 
 | Run ID | Timestamp | Verdict | Passed | Failed | Errors | Skipped | Blocked | Report |
 |--------|-----------|---------|--------|--------|--------|---------|---------|--------|
+| 20261216T215011Z-9af8c72-dirty | 2026-12-16T21:50:11Z | PASSED | 375 | 0 | 0 | 1 | 0 | [Report](../reports/runs/20261216T215011Z-9af8c72-dirty/report.md) |
+| 20261216T181303Z-9af8c72-dirty | 2026-12-16T18:13:03Z | PASSED | 371 | 0 | 0 | 1 | 0 | [Report](../reports/runs/20261216T181303Z-9af8c72-dirty/report.md) |
 | 20261215T214619Z-caf04b5-dirty | 2026-12-15T21:46:19Z | PASSED | 357 | 0 | 0 | 1 | 0 | [Report](../reports/runs/20261215T214619Z-caf04b5-dirty/report.md) |
 | 20261215T212728Z-caf04b5-dirty | 2026-12-15T21:27:28Z | PASSED | 357 | 0 | 0 | 1 | 0 | [Report](../reports/runs/20261215T212728Z-caf04b5-dirty/report.md) |
 | 20261215T205602Z-50de6ed-dirty | 2026-12-15T20:56:02Z | PASSED | 337 | 0 | 0 | 1 | 0 | [Report](../reports/runs/20261215T205602Z-50de6ed-dirty/report.md) |

@@ -263,3 +263,34 @@ class TestLruBehaviour:
         cache.clear()
 
         assert cache.get(_context(), "definition") is None
+
+
+class TestCacheThreadSafety:
+    """Navigation lookups use the cache from several worker threads at once."""
+
+    def test_concurrent_access_keeps_the_cache_consistent(self):
+        """Parallel get/set/clear never raise and never exceed the capacity."""
+        import threading
+
+        cache = LanguageCache(max_size=8)
+        errors: list[Exception] = []
+
+        def worker(seed: int) -> None:
+            try:
+                for index in range(400):
+                    context = _context(source=f"x = {seed}\n", line=index % 20)
+                    cache.set(context, "definition", index)
+                    cache.get(context, "definition")
+                    if index % 97 == 0:
+                        cache.clear()
+            except Exception as exc:  # noqa: BLE001 - reported by the assertion below
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(seed,)) for seed in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert errors == []
+        assert len(cache._cache) == len(cache._keys_order) <= 8

@@ -332,9 +332,12 @@ id > keyword > category > subsequence). Colours are `qproperty-*` on `CommandLis
 | **Shell QSS** | `editor/qss/<theme>.qss` | The IDE chrome: window, bars, panels, menus, status bar. |
 | **Editor palette JSON** | `editor/Ironica/themes/<theme>.json` | Scintilla syntax colors for the code editor. |
 
-Both layers must exist for a theme to work. The 12 shipped themes are:
+Both layers must exist for a theme to work. The 14 shipped themes are:
 
-`acrylic`, `dark`, `dark_hc`, `davy`, `light`, `light_hc`, `material_dark`, `material_light`, `monokai`, `moses`, `solarized_dark`, `solarized_light`
+`acrylic`, `dark`, `dark_hc`, `davy`, `islands_dark`, `islands_light`, `light`, `light_hc`, `material_dark`, `material_light`, `monokai`, `moses`, `solarized_dark`, `solarized_light`
+
+The 12 classic themes declare `@chrome-style: classic`; `islands_dark` and `islands_light` declare
+`@chrome-style: islands` (§5.2a).
 
 Plus shell-only stylesheets: `startup_dark.qss`, `startup_light.qss`, `create_dialog.qss`.
 
@@ -364,7 +367,9 @@ is undone by a modern theme.
 | Style | Declared by | Layout |
 |---|---|---|
 | `modern` (default) | no marker | Icon sidebars, panel tab rows under each side stack, panel headers with 10 px margins, gradient title bar. |
-| `classic` | `/* @chrome-style: classic */` (every shipped theme) | Tool-window layout: captioned side stripes (`StripeButton`, left captions read bottom-to-top, right top-to-bottom), a bottom tool-window stripe (`ToolWindowStripe`, `editor/base/json/bottombar.json`) above the status bar, side-stack tab rows hidden, compact 26 px tool-window headers (`QWidget#PanelHeader`) with a "Hide" button, flush panel bodies, a flat title bar and a 3 px editor-tab underline. |
+| `classic` | `/* @chrome-style: classic */` (every shipped theme except the islands pair) | Tool-window layout: captioned side stripes (`StripeButton`, left captions read bottom-to-top, right top-to-bottom), a bottom tool-window stripe (`ToolWindowStripe`, `editor/base/json/bottombar.json`) above the status bar, side-stack tab rows hidden, compact 26 px tool-window headers (`QWidget#PanelHeader`) with a "Hide" button, flush panel bodies, a flat title bar and a 3 px editor-tab underline. |
+
+| `islands` | `/* @chrome-style: islands */` (`islands_dark`, `islands_light`) | The modern layout (every widget other than the title bar and `WorkspaceContainer` treats it as `modern`) drawn as rounded islands on the window frame: a flat title bar, `WorkspaceContainer` margins `ISLAND_MARGINS`, 6 px frame-coloured gaps from `QSplitter#WorkspaceSplitter::handle`, and four `IslandCorner` pieces (`editor/base/islands.py`) per island — left stack, editor area, right stack, bottom dock — styled by `qproperty-frame_color` / `qproperty-radius`. |
 
 Bar JSON keys used by the classic chrome:
 
@@ -486,6 +491,12 @@ All 23 keys are required — a missing key means the token falls back to a hard-
 3. Add `_set_theme_<name>()` to `EditorAPI`.
 4. Add the theme to the View › Themes submenu in `editor/base/json/menus.json` and to `THEMES` in
    `editor/utils/tools/settings_dialog.py`.
+
+An islands theme follows the same steps with `@chrome-style: islands`: its stylesheet is `dark.qss`
+recoloured rule for rule (frame-coloured title bar, options bar, side stripes and status bar;
+island-coloured panels and editor), followed by one trailing `Islands` block that styles
+`WorkspaceContainer`, `QSplitter#WorkspaceSplitter` and `IslandCorner`
+(`tests/gui_qa_test/test_islands_themes.py`).
 
 ---
 

@@ -1,6 +1,6 @@
 from editor import *
 from editor.utils.resource_path import resource_path
-from editor.base.chrome_style import CHROME_CLASSIC
+from editor.base.chrome_style import CHROME_CLASSIC, CHROME_ISLANDS
 
 from editor.utils.tools.commands_window import CommandWindow
 from editor.utils.shortcuts.manager import apply_action_shortcut
@@ -187,16 +187,16 @@ class DreamStudioTitleBar(QWidget):
 
         self.free_trial_btn = QPushButton("Start Free Trial")
         self.free_trial_btn.setObjectName("FreeTrial")
+        # NOTE: No colours here: the text comes from the theme's title bar button rule and a
+        # border without a colour is drawn in that text colour, so the pill follows every theme.
         self.free_trial_btn.setStyleSheet("""
         QPushButton#FreeTrial {
             background-color: transparent;
-            border: 1px solid white;
+            border: 1px solid;
             border-radius: 12px;
-            color: white;
         }
         QPushButton#FreeTrial:hover {
-            border: 1px solid #C9C9C9;
-            color: #C9C9C9;
+            background-color: rgba(128, 128, 128, 0.18);
         }
         """)
         self.free_trial_btn.setFixedSize(115, 23)
@@ -686,12 +686,12 @@ class DreamStudioTitleBar(QWidget):
         return super().eventFilter(obj, event)
 
     def set_chrome_style(self, style: str) -> None:
-        """Paint the title bar flat in the classic chrome and with the gradient in the modern one.
+        """Paint the title bar flat in the classic and islands chromes, with the gradient otherwise.
 
         Args:
-            style: ``CHROME_MODERN`` or ``CHROME_CLASSIC``.
+            style: ``CHROME_MODERN``, ``CHROME_CLASSIC`` or ``CHROME_ISLANDS``.
         """
-        self._flat_fill = style == CHROME_CLASSIC
+        self._flat_fill = style in (CHROME_CLASSIC, CHROME_ISLANDS)
         self.update()
 
     def paintEvent(self, event):

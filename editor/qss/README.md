@@ -9,6 +9,8 @@ Mainly, you are going to find the following:
 - `acrylic.qss`
 - `dark_hc.qss`
 - `dark.qss`
+- `islands_dark.qss`
+- `islands_light.qss`
 - `davy.qss`
 - `light_hc.qss`
 - `light.qss`

@@ -44,6 +44,8 @@ class TestResourceManager:
             "dark",
             "dark_hc",
             "davy",
+            "islands_dark",
+            "islands_light",
             "light",
             "light_hc",
             "material_dark",
@@ -55,7 +57,7 @@ class TestResourceManager:
         }
         assert shipped <= set(themes)
         assert not {"coffee_dark", "coffee_light", "tokyonight"} & set(themes)
-        assert len(themes) >= 14
+        assert len(themes) >= 16
 
     def test_get_icon_path_resolves_system_icon(self, project_root):
         """Icon resolution finds a shipped system icon."""

@@ -106,7 +106,8 @@ class TestPythonReferencesLive:
         editor = _open(qapp, window, sample_tree, "lonely.py", "import os\n")
         editor.setCursorPosition(0, 1)
         manager = get_notification_manager()
-        seen = {id(note) for note in manager.get_all_notifications()}
+        earlier = list(manager.get_all_notifications())  # NOTE: held so no id is reused
+        seen = {id(note) for note in earlier}
 
         window.set_find_usages()
 
@@ -119,4 +120,37 @@ class TestPythonReferencesLive:
             )
 
         assert _wait(qapp, reported), "no notice for a symbol without references"
+        assert_alive(qapp, window)
+
+    def test_unused_function_is_reported(self, qapp, qa_window, sample_tree):
+        """A function that is never called gets a notice instead of a silent no-op."""
+        from editor.utils.notifications.notification_manager import (
+            get_notification_manager,
+        )
+
+        window = qa_window
+        editor = _open(
+            qapp,
+            window,
+            sample_tree,
+            "unused_probe.py",
+            "def never_called_probe():\n    pass\n",
+        )
+        editor.setCursorPosition(0, 6)
+        manager = get_notification_manager()
+        earlier = list(manager.get_all_notifications())  # NOTE: held so no id is reused
+        seen = {id(note) for note in earlier}
+
+        window.set_find_usages()
+
+        def reported() -> bool:
+            notes = [n for n in manager.get_all_notifications() if id(n) not in seen]
+            return any(
+                n.title == "Find References"
+                and n.message
+                == "No usages found for 'never_called_probe' other than its definition."
+                for n in notes
+            )
+
+        assert _wait(qapp, reported), "no notice for a function without usages"
         assert_alive(qapp, window)

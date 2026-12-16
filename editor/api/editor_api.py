@@ -446,6 +446,14 @@ class EditorAPI:
     def _set_theme_acrylic(self) -> None:
         self._set_theme_by_name("acrylic")
 
+    def _set_theme_islands_dark(self) -> None:
+        """Apply the Islands Dark theme."""
+        self._set_theme_by_name("islands_dark")
+
+    def _set_theme_islands_light(self) -> None:
+        """Apply the Islands Light theme."""
+        self._set_theme_by_name("islands_light")
+
     def _open_color_picker(self) -> str | None:
         """Open a color dialog and return the selected color as hex string."""
         color = QColorDialog.getColor(parent=self)

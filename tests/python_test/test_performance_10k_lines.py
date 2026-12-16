@@ -32,12 +32,15 @@ from editor.Ironica.plugins.python.outline_parser import parse_python_outline
 from editor.Ironica.plugins.python.provider import PythonLanguageProvider
 from editor.Ironica.plugins.python.semantic_highlights import PythonSemanticProvider
 from editor.utils.file_properties.outline import SymbolKind
-from tests.python_plugin_test.helpers import build_large_python_module
+from tests.python_test.helpers import build_large_python_module
 
 pytestmark = [pytest.mark.performance, pytest.mark.slow]
 
 _EXPECTED_CLASSES = 60
 _EXPECTED_METHODS = 60 * 24
+#: Every generated method holds a ``for`` loop with a nested ``if``; both fold as blocks.
+_EXPECTED_BLOCKS = _EXPECTED_METHODS * 2
+_EXPECTED_FOLDS = _EXPECTED_CLASSES + _EXPECTED_METHODS + _EXPECTED_BLOCKS + 1
 
 
 @pytest.fixture(scope="module")
@@ -186,7 +189,7 @@ class TestFoldingPerformance:
     """Timing for indentation-based fold-region computation."""
 
     def test_fold_regions(self, timing_recorder, large_file):
-        """Every class, method, and import group is discovered."""
+        """Every class, method, control-flow block, and import group is discovered."""
         regions = timing_recorder.time_call(
             "folding",
             "compute",
@@ -199,7 +202,8 @@ class TestFoldingPerformance:
         assert kinds.count("class") == _EXPECTED_CLASSES
         assert kinds.count("function") == _EXPECTED_METHODS
         assert kinds.count("import") == 1
-        assert len(regions) == _EXPECTED_CLASSES + _EXPECTED_METHODS + 1
+        assert kinds.count("block") == _EXPECTED_BLOCKS
+        assert len(regions) == _EXPECTED_FOLDS
         assert all(region.start_line <= region.end_line for region in regions)
         assert len({region.uid for region in regions}) == len(regions)
 
@@ -274,7 +278,7 @@ class TestAnalysisServerPerformance:
         kind, request_id, highlights, folds = cold
         assert (kind, request_id) == ("analysis", 101)
         assert highlights
-        assert len(folds) == _EXPECTED_CLASSES + _EXPECTED_METHODS + 1
+        assert len(folds) == _EXPECTED_FOLDS
 
 
 class TestJediPerformance:

@@ -5,7 +5,11 @@ Ironica Code Editor - Lightweight static text editor for DreamStudio.
 
 from editor import *
 
-from editor.Ironica.language_engine import LanguageRegistry, BaseLanguageProvider
+from editor.Ironica.language_engine import (
+    IN_BUFFER_PATH,
+    LanguageRegistry,
+    BaseLanguageProvider,
+)
 from editor.Ironica.utils.documentation_flayout import DocumentationFlyout
 from editor.Ironica.utils.hover_controller import HoverController
 from editor.Ironica.utils.signature_help import SignatureHelpController
@@ -60,6 +64,7 @@ class CodeEditor(QsciScintilla):
         "reference": "get_references",
     }
     #: Kinds searched project-wide; without an async manager they run on a worker thread.
+    #: A provider widens the set with a ``background_navigation`` frozenset attribute.
     _BACKGROUND_NAVIGATION = frozenset({"reference"})
     _NAVIGATION_MISSES = {
         "definition": "No definition found for {symbol}.",
@@ -67,6 +72,7 @@ class CodeEditor(QsciScintilla):
         "implementation": "No implementation found for {symbol}.",
         "reference": "No references found for {symbol}.",
     }
+    _UNUSED_SYMBOL_NOTICE = "No usages found for {symbol} other than its definition."
 
     BRACKET_HL_SLOT = 16
     BRACKET_BAD_SLOT = 17
@@ -1892,7 +1898,12 @@ class CodeEditor(QsciScintilla):
             return False
         if not hasattr(self, "_navigation_symbols"):
             self._navigation_symbols = {}
+        if not hasattr(self, "_async_navigation_generations"):
+            self._async_navigation_generations = {}
         self._navigation_symbols[action] = self._symbol_at(line, col)
+        self._async_navigation_generations[action] = getattr(
+            self, "_navigation_generation", 0
+        )
         try:
             return bool(manager.request(action, self.text(), line, col, file_path))
         except Exception as exc:
@@ -1926,8 +1937,26 @@ class CodeEditor(QsciScintilla):
         line: int,
         file_path: str,
     ) -> None:
-        """Handle completed async navigation results from the worker thread."""
+        """Handle completed async navigation results from the worker thread.
+
+        A result is dropped when another navigation request was made after it, so a slow
+        lookup cannot override the user's latest jump.
+
+        Args:
+            request_id: Manager request id.
+            action: Navigation kind.
+            targets: Provider targets.
+            line: Line the request started from.
+            file_path: File the request started from.
+        """
         symbol = getattr(self, "_navigation_symbols", {}).pop(action, None)
+        generation = getattr(self, "_async_navigation_generations", {}).pop(
+            action, None
+        )
+        if generation is not None and generation != getattr(
+            self, "_navigation_generation", 0
+        ):
+            return
         self._finish_navigation(action, targets, line, symbol, file_path)
 
     def execute_goto_definition(self, line: int = None, col: int = None) -> None:
@@ -1950,8 +1979,10 @@ class CodeEditor(QsciScintilla):
         """Resolve *action* for the symbol at *line*/*col* and navigate to the result.
 
         The provider's async navigation manager is used when it has one. Otherwise kinds in
-        ``_BACKGROUND_NAVIGATION`` (project-wide searches) run on a worker thread and the rest
-        are resolved inline. An empty result is reported with ``_show_navigation_failure``.
+        ``_background_kinds`` run on a worker thread and the rest are resolved inline. Every
+        request advances one generation counter, so only the newest request's result is
+        applied, whichever path it took. An empty result is reported with
+        ``_show_navigation_failure``.
 
         Args:
             action: ``definition``, ``declaration``, ``implementation`` or ``reference``.
@@ -1970,6 +2001,7 @@ class CodeEditor(QsciScintilla):
         if not provider:
             return
 
+        self._navigation_generation = getattr(self, "_navigation_generation", 0) + 1
         try:
             if line is None or col is None:
                 line, col = self.getCursorPosition()
@@ -1984,7 +2016,7 @@ class CodeEditor(QsciScintilla):
             if self._request_async_navigation(action, line, col, file_path):
                 return
             symbol = self._symbol_at(line, col)
-            if action in self._BACKGROUND_NAVIGATION:
+            if action in self._background_kinds(provider):
                 self._navigate_in_background(
                     provider, action, line, col, symbol, file_path, project_root
                 )
@@ -1995,6 +2027,22 @@ class CodeEditor(QsciScintilla):
             self._finish_navigation(action, targets, line, symbol, file_path)
         except Exception as exc:
             logger.debug("%s failed: %s", self._NAVIGATION_LABELS.get(action, action), exc)
+
+    @classmethod
+    def _background_kinds(cls, provider) -> frozenset:
+        """Return the navigation kinds *provider* resolves on a worker thread.
+
+        Args:
+            provider: The language provider.
+
+        Returns:
+            The provider's ``background_navigation`` set when it declares one, else the
+            project-wide kinds in ``_BACKGROUND_NAVIGATION``.
+        """
+        kinds = getattr(type(provider), "background_navigation", None)
+        if isinstance(kinds, frozenset):
+            return kinds | cls._BACKGROUND_NAVIGATION
+        return cls._BACKGROUND_NAVIGATION
 
     @classmethod
     def _resolve_navigation(
@@ -2048,7 +2096,28 @@ class CodeEditor(QsciScintilla):
         if not targets:
             self._show_navigation_failure(action, symbol)
             return
+        if action == "reference" and self._only_origin(targets, line, file_path):
+            self._show_navigation_notice(action, self._UNUSED_SYMBOL_NOTICE, symbol)
+            return
         self._navigate_to_targets(targets, line, file_path, kind=action)
+
+    def _only_origin(self, targets, line: int, file_path: str | None) -> bool:
+        """Tell whether *targets* holds nothing but the line the request started from.
+
+        Args:
+            targets: Provider targets in any supported shape.
+            line: Line the request started from.
+            file_path: File the request started from, or None for an unsaved buffer.
+
+        Returns:
+            True when every target is on *line* of *file_path*.
+        """
+        origin = file_path or IN_BUFFER_PATH
+        normalized = self.normalize_targets(targets)
+        return bool(normalized) and all(
+            path == origin and target_line == line
+            for path, target_line, _col in normalized
+        )
 
     def _navigate_in_background(
         self,
@@ -2062,6 +2131,9 @@ class CodeEditor(QsciScintilla):
     ) -> None:
         """Resolve *action* on a worker thread; only the newest request is applied.
 
+        The request belongs to the generation ``_execute_navigation`` started for it; any later
+        navigation request, background or not, supersedes it.
+
         Args:
             provider: The language provider (thread-safe for navigation calls).
             action: Navigation kind.
@@ -2071,8 +2143,7 @@ class CodeEditor(QsciScintilla):
             file_path: Path of the buffer, when saved.
             project_root: Workspace root, when known.
         """
-        self._navigation_generation = getattr(self, "_navigation_generation", 0) + 1
-        generation = self._navigation_generation
+        generation = getattr(self, "_navigation_generation", 0)
         text = self.text()
         resolve = self._resolve_navigation
         signal = self._navigation_resolved
@@ -2139,7 +2210,14 @@ class CodeEditor(QsciScintilla):
             workspace = get_workspace_dir(self) or None
         except Exception:
             workspace = None
-        lookup.request(provider, file_path, workspace, self._open_implementation_file)
+        self._navigation_generation = getattr(self, "_navigation_generation", 0) + 1
+        generation = self._navigation_generation
+
+        def deliver(origin: str, companion: str) -> None:
+            if generation == getattr(self, "_navigation_generation", 0):
+                self._open_implementation_file(origin, companion)
+
+        lookup.request(provider, file_path, workspace, deliver)
         return True
 
     def _open_implementation_file(self, file_path: str, companion: str) -> None:
@@ -2169,7 +2247,17 @@ class CodeEditor(QsciScintilla):
             tab_widget.open_file_by_path(companion)
 
     def _coerce_target(self, item) -> tuple[str, int, int] | None:
-        """Return (file_path, line, col), or None if item has no usable path."""
+        """Return (file_path, line, col), or None if item has no usable path.
+
+        ``IN_BUFFER_PATH`` is a location in this buffer (a provider's answer for an unsaved
+        file); it becomes this buffer's path when it has one. A missing or empty path is dropped.
+
+        Args:
+            item: One provider target: a dict, a tuple/list or an object with attributes.
+
+        Returns:
+            The normalised triple, or None.
+        """
         if item is None:
             return None
         if isinstance(item, dict):
@@ -2187,13 +2275,24 @@ class CodeEditor(QsciScintilla):
             col = getattr(item, "col", getattr(item, "column", 0))
         if not path:
             return None
+        path = str(path)
+        if path == IN_BUFFER_PATH:
+            path = getattr(self, "current_file_path", None) or IN_BUFFER_PATH
         try:
-            return (str(path), int(line or 0), int(col or 0))
+            return (path, int(line or 0), int(col or 0))
         except (TypeError, ValueError):
             return None
 
     def normalize_targets(self, targets) -> list[tuple[str, int, int]]:
-        """Accept any plugin's result shape and return a list of 3-tuples."""
+        """Accept any plugin's result shape and return a list of 3-tuples.
+
+        Args:
+            targets: Provider result: one target or a sequence of targets.
+
+        Returns:
+            Unique ``(file_path, line, col)`` triples; ``file_path`` is ``IN_BUFFER_PATH`` for a
+            location in this unsaved buffer.
+        """
         if not targets:
             return []
         if (
@@ -2235,21 +2334,36 @@ class CodeEditor(QsciScintilla):
 
         if len(targets) == 1:
             file_path, target_line, target_col = targets[0]
-            if not file_path:
+            if (
+                file_path == (current_file or IN_BUFFER_PATH)
+                and target_line == current_line
+            ):
                 return
-            if file_path == current_file and target_line == current_line:
-                return
-
-            tab_widget = self._parent
-            if tab_widget and hasattr(tab_widget, "open_file_at_line"):
-                tab_widget.open_file_at_line(file_path, target_line)
-
-                current_editor = tab_widget.currentWidget()
-                if current_editor and hasattr(current_editor, "setCursorPosition"):
-                    current_editor.setCursorPosition(target_line, target_col)
+            self._open_target(file_path, target_line, target_col)
             return
 
         self._show_navigation_popup(targets, kind=kind)
+
+    def _open_target(self, file_path: str, line: int, col: int) -> None:
+        """Move the caret to *line*/*col* of *file_path*, opening the file when needed.
+
+        Args:
+            file_path: Target file; ``IN_BUFFER_PATH`` means this unsaved buffer.
+            line: 0-based line.
+            col: 0-based column.
+        """
+        if file_path == IN_BUFFER_PATH:
+            self.setCursorPosition(line, col)
+            self.ensureLineVisible(line)
+            self.setFocus()
+            return
+        tab_widget = self._parent
+        if tab_widget and hasattr(tab_widget, "open_file_at_line"):
+            tab_widget.open_file_at_line(file_path, line)
+
+            current_editor = tab_widget.currentWidget()
+            if current_editor and hasattr(current_editor, "setCursorPosition"):
+                current_editor.setCursorPosition(line, col)
 
     def _show_navigation_popup(self, targets: list, kind: str = "target") -> None:
         """Show or update the reusable popup for multiple navigation targets."""
@@ -2294,13 +2408,7 @@ class CodeEditor(QsciScintilla):
     def _navigate_to_result(self, result) -> None:
         """Navigate to a specific navigation result."""
         try:
-            tab_widget = self._parent
-            if tab_widget and hasattr(tab_widget, "open_file_at_line"):
-                tab_widget.open_file_at_line(result.file_path, result.line)
-
-                current_editor = tab_widget.currentWidget()
-                if current_editor and hasattr(current_editor, "setCursorPosition"):
-                    current_editor.setCursorPosition(result.line, result.col)
+            self._open_target(result.file_path, result.line, result.col)
         except Exception as exc:
             logger.debug("Navigation to result failed: %s", exc)
 
@@ -2330,13 +2438,25 @@ class CodeEditor(QsciScintilla):
                 ``reference``.
             symbol: Identifier the request was made for, when known.
         """
+        template = self._NAVIGATION_MISSES.get(action, "Nothing found for {symbol}.")
+        self._show_navigation_notice(action, template, symbol)
+
+    def _show_navigation_notice(
+        self, action: str, template: str, symbol: str | None = None
+    ) -> None:
+        """Show a navigation warning titled after *action* and sent from the active language.
+
+        Args:
+            action: Navigation kind, used for the title.
+            template: Message with a ``{symbol}`` placeholder.
+            symbol: Identifier the request was made for, when known.
+        """
         try:
             from editor.utils.notifications.notification_manager import (
                 get_notification_manager,
             )
 
             title = self._NAVIGATION_LABELS.get(action, "Navigation")
-            template = self._NAVIGATION_MISSES.get(action, "Nothing found for {symbol}.")
             subject = f"'{symbol}'" if symbol else "the symbol under the cursor"
             lang = getattr(self, "current_lang", None)
             source = LanguageRegistry.get_display_name(lang) if lang else "Navigation"
@@ -4447,7 +4567,7 @@ class CodeEditor(QsciScintilla):
         """
 
         return list(self._diagnostic_ticks)
-        
+
     def set_utf_styling(self, set_utf=False): 
         """
         Used as an API to indicate if UTF8 is needed to be used or not.

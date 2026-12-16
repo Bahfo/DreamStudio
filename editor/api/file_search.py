@@ -28,17 +28,28 @@ _SEARCHABLE_SUFFIXES = (
 )
 
 
+#: Characters a file-name glob may contain; anything else (spaces, slashes, operators) means
+#: the query is text to search for.
+_FILE_GLOB_CHARS = re.compile(r"^[\w.\-*?\[\]!]+$")
+
+
 def is_glob_query(query: str, is_regex: bool = False) -> bool:
-    """Tell whether *query* is a file-name glob rather than a text search.
+    """Tell whether *query* reads as a file-name glob rather than a text search.
+
+    A glob is a single file-name-like word with a ``*`` wildcard, or with ``?`` next to an
+    extension dot: ``*.py``, ``test_*``, ``main.?pp``. Text such as ``/*``, ``a * b`` or
+    ``what?`` is searched for literally.
 
     Args:
         query: The raw query typed by the user.
         is_regex: Regular-expression mode, in which ``*`` and ``?`` are regex operators.
 
     Returns:
-        True when the query contains glob wildcards and regex mode is off.
+        True when the query is a file-name glob and regex mode is off.
     """
-    return not is_regex and ("*" in query or "?" in query)
+    if is_regex or not _FILE_GLOB_CHARS.match(query):
+        return False
+    return "*" in query or ("?" in query and "." in query)
 
 
 def regex_compile_query(
@@ -140,9 +151,10 @@ def execute_search(
 ) -> list[dict]:
     """Search the workspace for *query*.
 
-    A plain or regex query matches lines inside source/text files. A glob query (``*`` or ``?``
-    outside regex mode) matches file names instead and returns one entry per file, with
-    ``line`` set to 0 and ``text`` holding the file name.
+    A plain or regex query matches lines inside source/text files. A glob query (see
+    ``is_glob_query``) matches file names instead and returns one entry per file, with ``line``
+    set to 0 and ``text`` holding the file name; when no file name matches, the glob is
+    searched for as literal text.
 
     Args:
         root_dir: Workspace root.
@@ -161,11 +173,15 @@ def execute_search(
     roots = _search_roots(root_dir, scope_dirs)
 
     if is_glob_query(query, is_regex):
-        return [
+        named = [
             {"file": str(path), "line": 0, "text": path.name}
             for path in _walk_files(roots)
             if compiled_pattern.match(path.name)
         ]
+        if named:
+            return named
+        flags = re.IGNORECASE if is_ignore_case else 0
+        compiled_pattern = re.compile(re.escape(query), flags)
 
     target_files = [
         path for path in _walk_files(roots) if path.name.endswith(_SEARCHABLE_SUFFIXES)

@@ -22,7 +22,7 @@ from editor.Ironica.plugins.python.semantic_highlights import (
     _tokenize_char_to_byte,
 )
 from editor.Ironica.utils.highlighting_api import Token, TokenStyle
-from tests.python_plugin_test.helpers import slice_bytes
+from tests.python_test.helpers import slice_bytes
 
 
 def _lexical_texts(

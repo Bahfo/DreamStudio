@@ -290,8 +290,8 @@ class TestContextMenuGrouping:
             assert groups["edit"] == [
                 "Undo",
                 "Redo",
-                "Comment Current Line",
-                "Uncomment Current Line",
+                "Comment Line(s)",
+                "Uncomment Line(s)",
                 "Format Code",
             ]
             assert len(menu._actions) == 24

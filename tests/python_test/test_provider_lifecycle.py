@@ -18,7 +18,7 @@ from editor.Ironica.plugins.python.provider import (
     PythonLanguageProvider,
     create_provider,
 )
-from tests.python_plugin_test.helpers import RecordingAdapter
+from tests.python_test.helpers import RecordingAdapter
 
 
 class TestProviderConstruction:

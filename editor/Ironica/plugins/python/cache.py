@@ -4,15 +4,20 @@ An independent, generic caching engine for editor requests.
 """
 
 import hashlib
+import threading
 from typing import Any, Dict, Optional
 
 from .domain_models import PythonContext
 
 
 class LanguageCache:
-    """Least Recently Used (LRU) cache keyed by context snapshots."""
+    """Least Recently Used (LRU) cache keyed by context snapshots.
+
+    Navigation lookups run on worker threads, so every public method holds one lock.
+    """
 
     def __init__(self, max_size: int = 128) -> None:
+        self._lock = threading.RLock()
         self._cache: Dict[str, Any] = {}
         self._max_size = max_size
         self._keys_order: list[str] = []
@@ -37,31 +42,34 @@ class LanguageCache:
 
     def get(self, context: PythonContext, request_type: str) -> Optional[Any]:
         """Retrieve a cached value if present, updating access history."""
-        key = self._generate_key(context, request_type)
-        if key in self._cache:
-            self._keys_order.remove(key)
-            self._keys_order.append(key)
-            return self._cache[key]
-        return None
+        with self._lock:
+            key = self._generate_key(context, request_type)
+            if key in self._cache:
+                self._keys_order.remove(key)
+                self._keys_order.append(key)
+                return self._cache[key]
+            return None
 
     def set(self, context: PythonContext, request_type: str, value: Any) -> None:
         """Store a value, evicting oldest keys when full."""
         if self._max_size <= 0:
             return
-        key = self._generate_key(context, request_type)
-        if key in self._cache:
-            return
+        with self._lock:
+            key = self._generate_key(context, request_type)
+            if key in self._cache:
+                return
 
-        if len(self._cache) >= self._max_size:
-            oldest_key = self._keys_order.pop(0)
-            self._cache.pop(oldest_key, None)
+            if len(self._cache) >= self._max_size:
+                oldest_key = self._keys_order.pop(0)
+                self._cache.pop(oldest_key, None)
 
-        self._cache[key] = value
-        self._keys_order.append(key)
+            self._cache[key] = value
+            self._keys_order.append(key)
 
     def clear(self) -> None:
         """Clear all cached calculations and the memoized source hash."""
-        self._cache.clear()
-        self._keys_order.clear()
-        self._last_source = ""
-        self._last_code_hash = ""
+        with self._lock:
+            self._cache.clear()
+            self._keys_order.clear()
+            self._last_source = ""
+            self._last_code_hash = ""

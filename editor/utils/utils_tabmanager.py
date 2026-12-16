@@ -71,6 +71,7 @@ class UtilityTabManager(QWidget):
         self.setObjectName("UtilityTabManager")
         self._panel_ids: list[str] = []
         self._chrome_style: str = ""
+        self._theme: Optional[tuple[str, str, str]] = None
 
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
@@ -86,7 +87,16 @@ class UtilityTabManager(QWidget):
         self._layout.addWidget(self._tab_bar)
 
     def set_theme(self, bg: str, fg: str, sel: str = "") -> None:
-        """Propagate theme colors to all registered panels."""
+        """Propagate theme colors to all registered panels.
+
+        The colours are kept so a panel added to the stack later receives them too.
+
+        Args:
+            bg: Panel background colour.
+            fg: Panel text colour.
+            sel: Selection colour.
+        """
+        self._theme = (bg, fg, sel)
         for i in range(self._stack.count()):
             widget = self._stack.widget(i)
             if widget is not None and hasattr(widget, "set_theme"):
@@ -116,6 +126,8 @@ class UtilityTabManager(QWidget):
         self._stack.addWidget(widget)
         if self._chrome_style and hasattr(widget, "set_chrome_style"):
             widget.set_chrome_style(self._chrome_style)
+        if self._theme is not None and hasattr(widget, "set_theme"):
+            widget.set_theme(*self._theme)
 
         if hasattr(widget, "close_requested"):
             widget.close_requested.connect(

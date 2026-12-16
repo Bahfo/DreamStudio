@@ -2,7 +2,8 @@
 (C) COPYRIGHT 2026 Gizmo Microsystems - All Rights Reserved.
 
 Theme-declared chrome styles. A QSS theme may declare ``@chrome-style: classic``
-in a comment to switch the IDE chrome to the classic theme of tool-window architecture.
+in a comment to switch the IDE chrome to the classic theme of tool-window architecture,
+or ``@chrome-style: islands`` for the modern layout drawn as rounded islands on a window frame.
 """
 
 import re
@@ -12,7 +13,8 @@ from PyQt6.QtWidgets import QWidget
 
 CHROME_MODERN = "modern"
 CHROME_CLASSIC = "classic"
-CHROME_STYLES = (CHROME_MODERN, CHROME_CLASSIC)
+CHROME_ISLANDS = "islands"
+CHROME_STYLES = (CHROME_MODERN, CHROME_CLASSIC, CHROME_ISLANDS)
 
 _CHROME_STYLE_PATTERN = re.compile(r"@chrome-style\s*:\s*([A-Za-z_-]+)")
 
@@ -24,7 +26,7 @@ def extract_chrome_style(qss: str) -> str:
         qss: Theme stylesheet text.
 
     Returns:
-        ``CHROME_CLASSIC`` when the stylesheet declares it, otherwise ``CHROME_MODERN``.
+        The declared style when it is one of ``CHROME_STYLES``, otherwise ``CHROME_MODERN``.
     """
     match = _CHROME_STYLE_PATTERN.search(qss or "")
     if match is None:

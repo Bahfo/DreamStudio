@@ -275,7 +275,45 @@ class EtherComposer(QFrame):
     def _update_send_button(self) -> None:
         self.send_button.setEnabled(bool(self.prompt.toPlainText().strip()))
 
+    def _send_button_colors(self, bg: str, fg: str) -> tuple[str, str, str, str]:
+        """Return the send button colours of the active theme.
+
+        The enabled button uses the theme's primary button (the ``GitCommitButton`` rule every
+        theme declares); the disabled one is blended from the panel background and text.
+
+        Args:
+            bg: Panel background colour.
+            fg: Panel text colour.
+
+        Returns:
+            ``(accent, accent_text, disabled_bg, disabled_text)`` as hex colour names.
+        """
+        from editor.utils.theme import extract_rule_value
+
+        qss = self.window().styleSheet() if self.window() is not None else ""
+        accent = QColor(extract_rule_value(qss, r"QPushButton#GitCommitButton", "background-color"))
+        accent_text = QColor(extract_rule_value(qss, r"QPushButton#GitCommitButton", "color"))
+        if not accent.isValid():
+            accent = self.palette().color(QPalette.ColorRole.Highlight)
+        if not accent_text.isValid():
+            accent_text = self.palette().color(QPalette.ColorRole.HighlightedText)
+
+        base, text = QColor(bg), QColor(fg)
+        if not base.isValid() or not text.isValid():
+            base = self.palette().color(QPalette.ColorRole.Window)
+            text = self.palette().color(QPalette.ColorRole.WindowText)
+
+        def blend(ratio: float) -> str:
+            return QColor(
+                round(base.red() + (text.red() - base.red()) * ratio),
+                round(base.green() + (text.green() - base.green()) * ratio),
+                round(base.blue() + (text.blue() - base.blue()) * ratio),
+            ).name()
+
+        return accent.name(), accent_text.name(), blend(0.16), blend(0.45)
+
     def set_theme(self, bg: str, fg: str, sel: str) -> None:
+        accent, accent_text, disabled_bg, disabled_text = self._send_button_colors(bg, fg)
         self.setStyleSheet(f"""
             QFrame#EtherComposer {{
                 background: {bg};
@@ -299,28 +337,28 @@ class EtherComposer(QFrame):
             }}
 
             QPushButton#EtherSendButton {{
-                background: palette(highlight);
-                border: 1px solid palette(highlight);
+                background: {accent};
+                border: 1px solid {accent};
                 border-radius: 9px;
-                color: palette(highlightedText);
+                color: {accent_text};
                 font-size: 13px;
                 font-weight: 600;
                 padding: 0px;
             }}
 
             QPushButton#EtherSendButton:hover {{
-                background: palette(highlight);
+                background: {accent};
             }}
 
             QPushButton#EtherSendButton:pressed {{
-                background: palette(mid);
-                border-color: palette(mid);
+                background: {disabled_bg};
+                border-color: {disabled_bg};
             }}
 
             QPushButton#EtherSendButton:disabled {{
-                background: palette(mid);
-                border-color: palette(mid);
-                color: palette(midlight);
+                background: {disabled_bg};
+                border-color: {disabled_bg};
+                color: {disabled_text};
             }}
             """)
 

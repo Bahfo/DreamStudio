@@ -10,7 +10,7 @@ import pytest
 
 from editor.Ironica.plugins.python.domain_models import CompletionDetails
 from editor.Ironica.plugins.python.provider import PythonLanguageProvider
-from tests.python_plugin_test.helpers import RecordingAdapter
+from tests.python_test.helpers import RecordingAdapter
 
 
 def _provider(
